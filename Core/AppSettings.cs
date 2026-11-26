@@ -278,6 +278,10 @@ public sealed class AppSettings
     // many °C (0 = off). The timer above stays the upper limit when both are set.
     public int FanBoostUntilTemp { get; set; }
 
+    // ---- Disk writes (Status → Disks). The per-disk totals always run; listing the files and
+    // programs behind them needs a kernel ETW session, so it is a switch, off by default.
+    public bool DiskTrackFiles { get; set; }
+
     // ---- karta "Zasilanie Windows" (#141; roadmapa #109 + #36) ----
     // (discussion #101) kolejnosc profili widziana przez uzytkownika: klucze profili; pusta = standardowa.
     // Stosowana przez Profiles.SetShown przy wczytaniu, imporcie i zapisie z edytora kolejnosci.
@@ -883,6 +887,7 @@ public sealed class AppSettings
         RestoreCurveOnResume = src.RestoreCurveOnResume;   // preferencja tak; sama krzywa (Curve*) zostaje lokalna
         FanBoostSeconds = src.FanBoostSeconds;
         FanBoostUntilTemp = src.FanBoostUntilTemp;
+        DiskTrackFiles = src.DiskTrackFiles;
         PowerModeSync = src.PowerModeSync;
         PowerModePrev = src.PowerModePrev;
         PowerModeMap = new Dictionary<string, int>(src.PowerModeMap);
@@ -1021,6 +1026,7 @@ public sealed class AppSettings
             RestoreCurveOnResume = RestoreCurveOnResume,
             FanBoostSeconds = FanBoostSeconds,
             FanBoostUntilTemp = FanBoostUntilTemp,
+            DiskTrackFiles = DiskTrackFiles,
             PowerModeSync = PowerModeSync,
             PowerModePrev = PowerModePrev,
             BoostAttrOriginal = BoostAttrOriginal,

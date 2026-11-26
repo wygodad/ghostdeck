@@ -1,0 +1,846 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+
+namespace GhostDeck;
+
+/// <summary>
+/// What is being written to the disks: how much per disk, and - when the user turns file
+/// tracking on - to which files and by which programs. Read-only towards the system: it never
+/// stops a program and writes nothing but its own small history file.
+///
+/// Two layers (measured on the reference machine, DOC/GhostDeck-zapis-na-dysk-pomiar.md):
+///
+/// 1. ALWAYS: the per-disk counter (IOCTL_DISK_PERFORMANCE, exact, free) every 3 s, and the
+///    drive's own health log (NVMe: data written since new, percentage used) once an hour.
+///
+/// 2. FILE TRACKING (a switch, off by default): a kernel ETW session of our own. The measure is
+///    always "bytes that reached the disk" (DiskIo write events), never what a program asked to
+///    write: the per-process I/O counter mixes disk with network and misses memory-mapped
+///    files, and file-level write events count cached data twice.
+///      - light mode, the normal state: DISK_IO | DISK_FILE_IO, a few hundred events a second;
+///      - full mode, for 30 s at most once in 5 minutes: + FILE_IO_INIT, to learn WHICH
+///        PROGRAM writes a file that has grown large and has no program yet.
+///    A disk write names its file by a key, and Windows hands a key to another file once the
+///    first is gone. So a name is never looked up later: bytes of a key without a name wait
+///    ("pending") until the file says its name on the way out (event 35) or the session is
+///    stopped and Windows lists every open file (event 36). The session is therefore restarted
+///    now and then - at most every minute, at least every ten - to get those names.
+/// </summary>
+internal static unsafe class DiskWrites
+{
+    public sealed record DiskStat(int Number, string Model, double SizeGb, string Letters, double NowBytesPerSec,
+        long Hour, long Today, long Week, double LifetimeTb, int WearPct, long[] Minutes);
+    public sealed record FileStat(string Path, string Program, int Disk, bool System, long Hour, long Today, long Week);
+
+    private const int SampleMs = 3000;
+    private const string SessionName = "GhostDeck-DiskIo";
+    private static readonly Guid SessionGuid = new("B1D0C3A5-7E2F-4A6B-9C41-2F8E5D7A0C63");
+    private static readonly Guid DiskIoGuid = new("3d6fa8d4-fe05-11d0-9dda-00c04fd7ba7c");
+    private static readonly Guid FileIoGuid = new("90cbdc39-4a3e-11d1-84f4-0000f80464e3");
+    private const uint FlagsLight = 0x00000100 | 0x00000200;                 // DISK_IO | DISK_FILE_IO
+    private const uint FlagsFull = FlagsLight | 0x04000000;                  // + FILE_IO_INIT
+    private const long PendingRestartBytes = 8L << 20;
+    private const long AttributeFromBytes = 16L << 20;
+    private const int MaxFiles = 4000;
+
+    // ---------------- state ----------------
+    private static readonly object _lock = new();
+    private static Thread? _worker;
+    private static volatile bool _run;
+    private static volatile bool _wantTracking;
+    private static string _file = "";
+
+    private sealed class DiskRec
+    {
+        public int Number; public IntPtr Handle; public string Model = ""; public double SizeGb; public string Letters = "";
+        public long Prev = -1; public double NowBps; public double LifetimeTb = -1; public int Wear = -1;
+        public readonly long[] Minutes = new long[60]; public long MinuteAt;      // ring, Minutes[59] = minute MinuteAt
+        public readonly Dictionary<long, long> Hours = new();                     // local yyyyMMddHH -> bytes
+    }
+
+    private sealed class FileRec
+    {
+        public string Path = ""; public string Program = ""; public int Disk; public bool System;
+        public readonly long[] Slots = new long[12]; public long SlotAt;          // 5-minute ring, Slots[11] = slot SlotAt
+        public readonly Dictionary<int, long> Days = new();                       // local yyyyMMdd -> bytes
+    }
+
+    private static readonly List<DiskRec> _disks = new();
+    private static readonly Dictionary<string, FileRec> _files = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<ulong, FileRec> _keyRec = new();           // file key -> its record, while the file is open
+    private static readonly Dictionary<ulong, (long Bytes, int Disk)> _pending = new();
+    private static readonly Dictionary<ulong, uint> _keyPid = new();              // full mode: who wrote to a key that has no name yet
+    private static readonly Dictionary<uint, string> _pidName = new();
+    private static readonly Dictionary<string, string> _devToDos = new(StringComparer.OrdinalIgnoreCase);
+    private static long _pendingBytes;
+    private static bool _rundown;                                                 // a stop is in progress: Windows is listing the open files
+    private static readonly HashSet<ulong> _keep = new();                         // keys that list named
+    private static bool _firstRefresh;
+    private static volatile int _dayKey;
+    private static long _slot5, _minute;
+
+    // ---------------- ETW ----------------
+    private enum Mode { Off, Light, Full }
+    private static Mode _mode = Mode.Off;
+    private static ulong _session, _consumer = ulong.MaxValue;
+    private static Thread? _etwThread;
+    private static EventRecordCallbackDelegate? _cb;
+    private static long _events, _diskEvents;
+    private static long _lastRestartMs, _fullUntilMs, _nextFullMs;
+
+    /// <summary>Raised on the worker thread after every sample (every 3 s).</summary>
+    public static event Action? Changed;
+    /// <summary>File tracking is running.</summary>
+    public static bool Tracking => _mode != Mode.Off;
+    /// <summary>Why file tracking could not start ("" = no error).</summary>
+    public static string TrackingError { get; private set; } = "";
+    /// <summary>One line for diagnostics: mode, events, names waiting.</summary>
+    public static string Diag
+    {
+        get { lock (_lock) return $"{_mode}, {Interlocked.Read(ref _events):N0} events ({Interlocked.Read(ref _diskEvents):N0} disk writes), {_keyRec.Count} files known by key, {_pending.Count} waiting for a name ({_pendingBytes / 1048576} MB), {_files.Count} files in the list"; }
+    }
+
+    // ---------------- lifecycle ----------------
+
+    public static void Start(bool trackFiles)
+    {
+        if (_run) return;
+        _file = Path.Combine(AppSettings.Dir, "disk-writes.json");
+        _wantTracking = trackFiles;
+        _run = true;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => ControlStop();          // the kernel session must never outlive the app
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => ControlStop();
+        _worker = new Thread(Worker) { IsBackground = true, Name = "GhostDeckDiskWrites", Priority = ThreadPriority.BelowNormal };
+        _worker.Start();
+    }
+
+    public static void SetTracking(bool on) => _wantTracking = on;
+
+    public static void Stop()
+    {
+        if (!_run) return;
+        _run = false;
+        try { _worker?.Join(20000); } catch { }
+    }
+
+    private static void Worker()
+    {
+        try { ControlStop(); } catch { }
+        try { Load(); } catch { }
+        try { OpenDisks(); } catch { }
+        var clock = Stopwatch.StartNew();
+        long lastSave = 0, lastHealth = -3600_000, lastTopology = 0;
+        while (_run)
+        {
+            try
+            {
+                long now = clock.ElapsedMilliseconds;
+                Tick(DateTime.Now);
+                if (now - lastTopology >= 60_000) { lastTopology = now; RefreshLetters(); }
+                if (now - lastHealth >= 3600_000) { lastHealth = now; ReadHealth(); }
+                SampleDisks();
+                Steer(now);
+                if (now - lastSave >= 600_000) { lastSave = now; Save(); }
+                try { Changed?.Invoke(); } catch { }
+            }
+            catch { }
+            for (int i = 0; i < SampleMs / 100 && _run; i++) Thread.Sleep(100);
+            if (AppLifecycle.ShuttingDown) break;
+        }
+        try { EtwStop(); } catch { }
+        try { Save(); } catch { }
+        foreach (var d in _disks) if (d.Handle != IntPtr.Zero) CloseHandle(d.Handle);
+    }
+
+    // the clock the event callback files bytes under; rings move on here so the callback never does
+    private static void Tick(DateTime local)
+    {
+        long minute = local.Ticks / TimeSpan.TicksPerMinute;
+        Interlocked.Exchange(ref _minute, minute);
+        Interlocked.Exchange(ref _slot5, minute / 5);
+        _dayKey = local.Year * 10000 + local.Month * 100 + local.Day;
+    }
+
+    // ---------------- the disks ----------------
+
+    private static void OpenDisks()
+    {
+        for (int i = 0; i < 16; i++)
+        {
+            IntPtr h = CreateFileW($@"\\.\PhysicalDrive{i}", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h == new IntPtr(-1)) continue;
+            var d = new DiskRec { Number = i, Handle = h };
+            DescribeDisk(d);
+            lock (_lock)
+            {
+                // history loaded from the file belongs to the disk with the same number
+                var old = _disks.FirstOrDefault(x => x.Number == i);
+                if (old != null) { foreach (var kv in old.Hours) d.Hours[kv.Key] = kv.Value; _disks.Remove(old); }
+                _disks.Add(d);
+                _disks.Sort((a, b) => a.Number.CompareTo(b.Number));
+            }
+        }
+        RefreshLetters();
+    }
+
+    private static void DescribeDisk(DiskRec d)
+    {
+        byte* buf = stackalloc byte[1024];
+        new Span<byte>(buf, 1024).Clear();
+        byte* q = stackalloc byte[12];
+        new Span<byte>(q, 12).Clear();   // StorageDeviceProperty, PropertyStandardQuery
+        if (DeviceIoControl(d.Handle, 0x002D1400, (IntPtr)q, 12, (IntPtr)buf, 1024, out _, IntPtr.Zero))
+        {
+            uint vendorAt = *(uint*)(buf + 12), productAt = *(uint*)(buf + 16);
+            string vendor = vendorAt is > 0 and < 1000 ? Marshal.PtrToStringAnsi((IntPtr)(buf + vendorAt))?.Trim() ?? "" : "";
+            string product = productAt is > 0 and < 1000 ? Marshal.PtrToStringAnsi((IntPtr)(buf + productAt))?.Trim() ?? "" : "";
+            d.Model = (vendor.Length > 0 && !product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) ? vendor + " " : "") + product;
+        }
+        IntPtr hr = CreateFileW($@"\\.\PhysicalDrive{d.Number}", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (hr != new IntPtr(-1))
+        {
+            long len = 0;
+            if (DeviceIoControl(hr, 0x0007405C /* IOCTL_DISK_GET_LENGTH_INFO */, IntPtr.Zero, 0, (IntPtr)(&len), 8, out _, IntPtr.Zero)) d.SizeGb = len / 1e9;
+            CloseHandle(hr);
+        }
+    }
+
+    // drive letters per disk, and "\Device\HarddiskVolumeN" -> "C:" for the file paths
+    private static void RefreshLetters()
+    {
+        var letters = new Dictionary<int, string>();
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        char* target = stackalloc char[512];
+        byte* sdn = stackalloc byte[12];
+        for (char c = 'A'; c <= 'Z'; c++)
+        {
+            string drive = c + ":";
+            uint n = QueryDosDeviceW(drive, target, 512);
+            if (n == 0) continue;
+            map[new string(target)] = drive;
+            IntPtr h = CreateFileW(@"\\.\" + drive, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (h == new IntPtr(-1)) continue;
+            if (DeviceIoControl(h, 0x002D1080 /* IOCTL_STORAGE_GET_DEVICE_NUMBER */, IntPtr.Zero, 0, (IntPtr)sdn, 12, out _, IntPtr.Zero) && *(uint*)sdn == 7 /* FILE_DEVICE_DISK */)
+            {
+                int disk = (int)*(uint*)(sdn + 4);
+                letters[disk] = letters.TryGetValue(disk, out var s) ? s + " " + drive : drive;
+            }
+            CloseHandle(h);
+        }
+        lock (_lock)
+        {
+            _devToDos.Clear();
+            foreach (var kv in map) _devToDos[kv.Key] = kv.Value;
+            foreach (var d in _disks) d.Letters = letters.TryGetValue(d.Number, out var s) ? s : "";
+        }
+    }
+
+    private static void SampleDisks()
+    {
+        long minute = Interlocked.Read(ref _minute);
+        var local = DateTime.Now;
+        long hourKey = local.Year * 1000000L + local.Month * 10000 + local.Day * 100 + local.Hour;
+        byte* buf = stackalloc byte[96];
+        lock (_lock)
+        {
+            foreach (var d in _disks)
+            {
+                Advance(d.Minutes, ref d.MinuteAt, minute);
+                if (!DeviceIoControl(d.Handle, 0x00070020 /* IOCTL_DISK_PERFORMANCE */, IntPtr.Zero, 0, (IntPtr)buf, 96, out _, IntPtr.Zero)) continue;
+                long written = *(long*)(buf + 8);
+                long delta = d.Prev < 0 ? 0 : Math.Max(0, written - d.Prev);
+                d.Prev = written;
+                d.NowBps = delta * 1000.0 / SampleMs;
+                if (delta == 0) continue;
+                d.Minutes[59] += delta;
+                d.Hours[hourKey] = (d.Hours.TryGetValue(hourKey, out long v) ? v : 0) + delta;
+            }
+            // seven days of hours is all the history there is
+            long oldest = HourKey(local.AddDays(-7));
+            foreach (var d in _disks)
+                if (d.Hours.Count > 200) foreach (var k in d.Hours.Keys.Where(k => k < oldest).ToList()) d.Hours.Remove(k);
+        }
+    }
+
+    private static long HourKey(DateTime t) => t.Year * 1000000L + t.Month * 10000 + t.Day * 100 + t.Hour;
+    private static int DayKey(DateTime t) => t.Year * 10000 + t.Month * 100 + t.Day;
+
+    // moves a ring whose last cell is `at` forward to `now`
+    private static void Advance(long[] ring, ref long at, long now)
+    {
+        if (at == now) return;
+        long shift = at == 0 ? ring.Length : Math.Min(ring.Length, Math.Max(0, now - at));
+        if (shift >= ring.Length) Array.Clear(ring);
+        else if (shift > 0)
+        {
+            Array.Copy(ring, shift, ring, 0, ring.Length - shift);
+            Array.Clear(ring, (int)(ring.Length - shift), (int)shift);
+        }
+        at = now;
+    }
+
+    // NVMe health log: data written since new and the drive's own "percentage used"
+    private static void ReadHealth()
+    {
+        const int size = 8 + 40 + 512;
+        byte* buf = stackalloc byte[size];
+        List<DiskRec> disks;
+        lock (_lock) disks = _disks.ToList();
+        foreach (var d in disks)
+        {
+            try
+            {
+                new Span<byte>(buf, size).Clear();
+                *(uint*)(buf + 0) = 50; *(uint*)(buf + 8) = 3; *(uint*)(buf + 12) = 2; *(uint*)(buf + 16) = 2;
+                *(uint*)(buf + 24) = 40; *(uint*)(buf + 28) = 512;
+                IntPtr h = CreateFileW($@"\\.\PhysicalDrive{d.Number}", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                bool own = h != new IntPtr(-1);
+                if (!own) h = d.Handle;
+                bool ok = DeviceIoControl(h, 0x002D1400, (IntPtr)buf, size, (IntPtr)buf, size, out _, IntPtr.Zero);
+                if (own) CloseHandle(h);
+                if (!ok) continue;
+                byte* page = buf + 8 + *(uint*)(buf + 8 + 16);
+                d.LifetimeTb = *(ulong*)(page + 48) * 512000.0 / 1e12;
+                d.Wear = page[5];
+            }
+            catch { }
+        }
+    }
+
+    // ---------------- the kernel session: when it runs and in which mode ----------------
+
+    private static void Steer(long now)
+    {
+        if (!_wantTracking)
+        {
+            if (_mode != Mode.Off) { EtwStop(); Note("tracking stopped by the switch; " + Diag); }
+            return;
+        }
+        if (_mode == Mode.Off)
+        {
+            if (TrackingError.Length > 0 && now - _lastRestartMs < 60_000) return;   // a refused start is tried again a minute later
+            _lastRestartMs = now;
+            bool started = EtwStart(Mode.Light);
+            if (started) { _nextFullMs = now + 45_000; _firstRefresh = true; }
+            Note($"tracking start: {(started ? "ok" : TrackingError)}");
+            return;
+        }
+        // fifteen seconds in, one stop-and-start: files that were open before tracking began get their names
+        if (_firstRefresh && _mode == Mode.Light && now - _lastRestartMs >= 15_000) { _firstRefresh = false; Restart(Mode.Light, now); return; }
+        if (_mode == Mode.Full)
+        {
+            if (now >= _fullUntilMs) Restart(Mode.Light, now);
+            return;
+        }
+        bool wantsProgram;
+        long pending;
+        lock (_lock)
+        {
+            pending = _pendingBytes;
+            wantsProgram = now >= _nextFullMs && _files.Values.Any(f => f.Program.Length == 0 && !f.System && HourOf(f) >= AttributeFromBytes);
+        }
+        if (wantsProgram)
+        {
+            lock (_lock) { _pidName.Clear(); _keyPid.Clear(); }
+            Restart(Mode.Full, now);
+            _fullUntilMs = now + 30_000;
+            _nextFullMs = now + 300_000;
+        }
+        else if ((pending >= PendingRestartBytes && now - _lastRestartMs >= 60_000) || now - _lastRestartMs >= 600_000)
+            Restart(Mode.Light, now);
+    }
+
+    // stop (Windows names every open file on the way) and start again in the wanted mode
+    private static void Restart(Mode mode, long now)
+    {
+        long pendingBefore; int pendingFiles;
+        lock (_lock) { pendingBefore = _pendingBytes; pendingFiles = _pending.Count; }
+        var sw = Stopwatch.StartNew();
+        EtwStop();
+        _lastRestartMs = now;
+        bool ok = EtwStart(mode);
+        Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; {Diag}");
+    }
+
+    /// <summary>Test builds (x.y.90 and up) keep a small log of what the session does, next to the history file.</summary>
+    public static bool Verbose { get; set; }
+
+    private static void Note(string line)
+    {
+        if (!Verbose) return;
+        try { File.AppendAllText(Path.Combine(AppSettings.Dir, "disk-writes.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}"); } catch { }
+    }
+
+    private static bool EtwStart(Mode mode)
+    {
+        try
+        {
+            ControlStop();
+            IntPtr props = AllocProps(mode == Mode.Full ? FlagsFull : FlagsLight);
+            uint err;
+            try { err = StartTraceW(out _session, SessionName, props); }
+            finally { Marshal.FreeHGlobal(props); }
+            if (err != 0) { TrackingError = "StartTrace " + err; return false; }
+            _cb = OnEvent;
+            var log = new EVENT_TRACE_LOGFILEW { LoggerName = SessionName, ProcessTraceMode = 0x00000100 | 0x10000000, EventRecordCallback = _cb };
+            log.LogfileHeader.TimeZone.StandardName = new ushort[32];
+            log.LogfileHeader.TimeZone.DaylightName = new ushort[32];
+            _consumer = OpenTraceW(ref log);
+            if (_consumer == ulong.MaxValue) { TrackingError = "OpenTrace " + Marshal.GetLastWin32Error(); ControlStop(); return false; }
+            ulong consumer = _consumer;
+            _etwThread = new Thread(() => { try { ProcessTrace(new[] { consumer }, 1, IntPtr.Zero, IntPtr.Zero); } catch { } })
+            { IsBackground = true, Name = "GhostDeckDiskEtw" };
+            _etwThread.Start();
+            _mode = mode;
+            TrackingError = "";
+            return true;
+        }
+        catch (Exception ex) { TrackingError = ex.Message; return false; }
+    }
+
+    private static void EtwStop()
+    {
+        if (_mode == Mode.Off && _consumer == ulong.MaxValue) return;
+        lock (_lock) { _keep.Clear(); _rundown = true; }
+        ControlStop();
+        // the stop makes Windows list every open file with its name; let the consumer read that list to its end
+        try { _etwThread?.Join(15000); } catch { }
+        try { if (_consumer != ulong.MaxValue) { CloseTrace(_consumer); _consumer = ulong.MaxValue; } } catch { }
+        _session = 0;
+        _mode = Mode.Off;
+        lock (_lock)
+        {
+            _rundown = false;
+            // whatever still has no name after the list has no file behind it any more
+            foreach (var kv in _pending) Credit(Rec("?", kv.Value.Disk), kv.Value.Bytes);
+            _pending.Clear(); _pendingBytes = 0;
+            // a key stays known only if the list of open files named it: every other file was closed,
+            // and Windows may give its key to another file while no session is watching
+            foreach (var k in _keyRec.Keys.Where(k => !_keep.Contains(k)).ToList()) _keyRec.Remove(k);
+            _keep.Clear();
+            Prune();
+        }
+    }
+
+    private static void ControlStop()
+    {
+        try
+        {
+            IntPtr props = AllocProps(0);
+            try { ControlTraceW(0, SessionName, props, 1); }
+            finally { Marshal.FreeHGlobal(props); }
+        }
+        catch { }
+    }
+
+    private static IntPtr AllocProps(uint flags)
+    {
+        int structSize = Marshal.SizeOf<EVENT_TRACE_PROPERTIES>();
+        int size = structSize + 2048;
+        IntPtr p = Marshal.AllocHGlobal(size);
+        new Span<byte>((void*)p, size).Clear();
+        var props = new EVENT_TRACE_PROPERTIES();
+        props.Wnode.BufferSize = (uint)size;
+        props.Wnode.Guid = SessionGuid;
+        props.Wnode.ClientContext = 1;
+        props.Wnode.Flags = 0x00020000;
+        props.BufferSize = 256;
+        props.LogFileMode = 0x00000100 | 0x02000000;   // real time, kernel events in a session of our own
+        props.FlushTimer = 1;
+        props.EnableFlags = flags;
+        props.LoggerNameOffset = (uint)structSize;
+        Marshal.StructureToPtr(props, p, false);
+        return p;
+    }
+
+    // ---------------- the event callback (hot path) ----------------
+    // Layouts read from real events on Windows 11 (DOC, par. 5.7): EVENT_HEADER 80 bytes, process id at 12,
+    // provider at 24, version at 42, opcode at 45, data length at 86, data pointer at 96.
+
+    private static void OnEvent(IntPtr record)
+    {
+        byte* r = (byte*)record;
+        Guid* provider = (Guid*)(r + 24);
+        byte version = *(r + 42), opcode = *(r + 45);
+        int len = *(ushort*)(r + 86);
+        byte* d = *(byte**)(r + 96);
+        Interlocked.Increment(ref _events);
+
+        if (*provider == DiskIoGuid)
+        {
+            if (opcode != 11 || len < 32) return;   // 11 = write
+            int disk = (int)*(uint*)d;
+            long bytes = *(uint*)(d + 8);
+            ulong key = *(ulong*)(d + 24);
+            Interlocked.Increment(ref _diskEvents);
+            lock (_lock)
+            {
+                if (_keyRec.TryGetValue(key, out var rec)) Credit(rec, bytes);
+                else
+                {
+                    _pending[key] = _pending.TryGetValue(key, out var p) ? (p.Bytes + bytes, disk) : (bytes, disk);
+                    _pendingBytes += bytes;
+                }
+            }
+            return;
+        }
+        if (*provider != FileIoGuid) return;
+
+        switch (opcode)
+        {
+            case 0: case 32: case 35: case 36:   // a file key and its name: Name, FileCreate, FileDelete, FileRundown
+            {
+                if (len <= 10) return;
+                ulong key = *(ulong*)d;
+                lock (_lock)
+                {
+                    if (opcode == 32)
+                    {
+                        // a new file takes this key; bytes waiting under it belonged to a file that went unnamed
+                        if (_pending.Remove(key, out var gone)) { _pendingBytes -= gone.Bytes; Credit(Rec("?", gone.Disk), gone.Bytes); }
+                        _keyRec.Remove(key);
+                        return;
+                    }
+                    bool waiting = _pending.TryGetValue(key, out var p);
+                    if (opcode != 35 && _rundown && _keyRec.TryGetValue(key, out var known))
+                    {
+                        // the list of open files at the stop: this key is still open, and still (or now) this file
+                        _keep.Add(key);
+                        string path = ToDos(ReadName(d + 8, len - 8));
+                        if (!known.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) _keyRec[key] = Rec(path, known.Disk);
+                    }
+                    if (!waiting && opcode != 35) return;                 // a name nobody is waiting for is not kept
+                    if (waiting)
+                    {
+                        var rec = Rec(ReadName(d + 8, len - 8), p.Disk);
+                        _pending.Remove(key); _pendingBytes -= p.Bytes;
+                        Credit(rec, p.Bytes);
+                        if (_keyPid.Remove(key, out uint pid)) Attribute(rec, pid);
+                        if (opcode != 35) _keyRec[key] = rec;             // still open: the next write finds it at once
+                    }
+                    if (opcode == 35) _keyRec.Remove(key);                // the file is gone, the key is free for another
+                }
+                return;
+            }
+            case 68:   // full mode: a program asks to write; this is where the program's name comes from
+            {
+                if (len < 40) return;
+                ulong key = version >= 3 ? *(ulong*)(d + 24) : *(ulong*)(d + 32);
+                uint pid = *(uint*)(r + 12);
+                if (pid == uint.MaxValue || key == 0) return;
+                lock (_lock)
+                {
+                    if (_keyRec.TryGetValue(key, out var rec)) Attribute(rec, pid);
+                    else if (_pending.ContainsKey(key) && (pid != 4 || !_keyPid.ContainsKey(key))) _keyPid[key] = pid;
+                }
+                return;
+            }
+        }
+    }
+
+    private static string ReadName(byte* p, int maxBytes)
+    {
+        int chars = 0, max = Math.Min(maxBytes / 2, 520);
+        char* c = (char*)p;
+        while (chars < max && c[chars] != '\0') chars++;
+        return new string(c, 0, chars);
+    }
+
+    // caller holds _lock. Process 4 is Windows itself flushing someone else's data: it names a
+    // file only when nobody else does.
+    private static void Attribute(FileRec rec, uint pid)
+    {
+        if (rec.System) return;
+        if (pid == 4) { if (rec.Program.Length == 0) rec.Program = "System"; return; }
+        if (rec.Program.Length > 0 && rec.Program != "System") return;
+        if (!_pidName.TryGetValue(pid, out var name))
+        {
+            try { using var p = Process.GetProcessById((int)pid); name = p.ProcessName; }
+            catch { name = ""; }
+            _pidName[pid] = name;
+        }
+        if (name.Length > 0) rec.Program = name;
+    }
+
+    // caller holds _lock
+    private static FileRec Rec(string devicePath, int disk)
+    {
+        string path = devicePath == "?" ? "?" : ToDos(devicePath);
+        if (_files.TryGetValue(path, out var rec)) return rec;
+        rec = new FileRec { Path = path, Disk = disk, System = IsSystemFile(path) };
+        _files[path] = rec;
+        return rec;
+    }
+
+    // caller holds _lock
+    private static void Credit(FileRec rec, long bytes)
+    {
+        Advance(rec.Slots, ref rec.SlotAt, Interlocked.Read(ref _slot5));
+        rec.Slots[11] += bytes;
+        int day = _dayKey;
+        rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + bytes;
+    }
+
+    private static long HourOf(FileRec f)
+    {
+        long slot = Interlocked.Read(ref _slot5);
+        long gap = slot - f.SlotAt;
+        if (gap >= 12) return 0;
+        long sum = 0;
+        for (int i = (int)Math.Max(0, gap); i < 12; i++) sum += f.Slots[i];
+        return sum;
+    }
+
+    // "\Device\HarddiskVolume5\Users\x" -> "C:\Users\x"
+    private static string ToDos(string devicePath)
+    {
+        if (!devicePath.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase)) return devicePath;
+        int cut = devicePath.IndexOf('\\', 8);
+        string dev = cut < 0 ? devicePath : devicePath[..cut];
+        return _devToDos.TryGetValue(dev, out var drive) ? drive + (cut < 0 ? "\\" : devicePath[cut..]) : devicePath;
+    }
+
+    // what every write on the volume drags along: the file system's own books, the page file, shadow copies
+    private static bool IsSystemFile(string path)
+    {
+        if (path == "?") return true;
+        int slash = path.LastIndexOf('\\');
+        string name = slash >= 0 ? path[(slash + 1)..] : path;
+        return name.StartsWith('$') || path.Contains(@"\System Volume Information\", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("pagefile.sys", StringComparison.OrdinalIgnoreCase) || name.Equals("swapfile.sys", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("hiberfil.sys", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // caller holds _lock: the list keeps the files that matter; small ones from days ago go first
+    private static void Prune()
+    {
+        int oldest = DayKey(DateTime.Now.AddDays(-7));
+        foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k < oldest).ToList()) f.Days.Remove(k);
+        foreach (var k in _files.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _files.Remove(k);
+        if (_files.Count <= MaxFiles) return;
+        foreach (var k in _files.OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).Select(kv => kv.Key).ToList()) _files.Remove(k);
+    }
+
+    // ---------------- what the pages read ----------------
+
+    public static IReadOnlyList<DiskStat> Disks()
+    {
+        var now = DateTime.Now;
+        long thisHour = HourKey(now), dayStart = now.Year * 1000000L + now.Month * 10000 + now.Day * 100, weekStart = HourKey(now.AddDays(-7));
+        lock (_lock)
+            return _disks.Select(d => new DiskStat(d.Number, d.Model, d.SizeGb, d.Letters, d.NowBps,
+                d.Minutes.Sum(),
+                d.Hours.Where(kv => kv.Key >= dayStart).Sum(kv => kv.Value),
+                d.Hours.Where(kv => kv.Key >= weekStart).Sum(kv => kv.Value),
+                d.LifetimeTb, d.Wear, (long[])d.Minutes.Clone())).ToList();
+    }
+
+    /// <summary>Bytes per hour for the last <paramref name="hours"/> hours, oldest first, all disks or one.</summary>
+    public static long[] Hourly(int hours, int disk = -1)
+    {
+        var now = DateTime.Now;
+        var res = new long[hours];
+        lock (_lock)
+            for (int i = 0; i < hours; i++)
+            {
+                long key = HourKey(now.AddHours(-(hours - 1 - i)));
+                foreach (var d in _disks) if ((disk < 0 || d.Number == disk) && d.Hours.TryGetValue(key, out long v)) res[i] += v;
+            }
+        return res;
+    }
+
+    /// <summary>The files written to most, by the given range: 0 = last hour, 1 = today, 2 = seven days.</summary>
+    public static IReadOnlyList<FileStat> Top(int range, int count)
+    {
+        int today = DayKey(DateTime.Now);
+        lock (_lock)
+        {
+            var all = _files.Values.Select(f => new FileStat(f.Path, f.Program, f.Disk, f.System, HourOf(f),
+                f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Values.Sum()));
+            Func<FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+            return all.Where(f => by(f) > 0).OrderByDescending(by).Take(count).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The preview tool only: fills the view with the figures of the measurement of 26.11.2026
+    /// (two disks, the files written to most), without a worker thread, hardware or a session.
+    /// </summary>
+    internal static void SeedForPreview()
+    {
+        var now = DateTime.Now;
+        Tick(now);
+        lock (_lock)
+        {
+            _disks.Clear(); _files.Clear();
+            var c = new DiskRec { Number = 1, Model = "SAMSUNG MZVL22T0HBLB-00B00", SizeGb = 2048, Letters = "C:", NowBps = 3.4e6, LifetimeTb = 168.7, Wear = 13, MinuteAt = Interlocked.Read(ref _minute) };
+            var d = new DiskRec { Number = 0, Model = "KINGSTON SKC3000D2048G", SizeGb = 2048, Letters = "D:", NowBps = 0, LifetimeTb = 19.7, Wear = 1, MinuteAt = c.MinuteAt };
+            for (int i = 0; i < 60; i++) c.Minutes[i] = (long)((90 + 70 * Math.Sin(i / 4.0) + (i is > 14 and < 22 || i is > 40 and < 46 ? 520 : 0)) * 1e6);
+            d.Minutes[12] = 9_000_000; d.Minutes[44] = 14_000_000;
+            long[] hours = { 11_000, 13_700, 7_100, 14_900, 9_400, 6_200, 12_300, 8_200, 7_000, 18_700, 4_600, 4_700 };
+            for (int i = 0; i < hours.Length; i++) c.Hours[HourKey(now.AddHours(-(hours.Length - 1 - i)))] = hours[i] * 1_000_000L;
+            d.Hours[HourKey(now)] = 300_000_000;
+            _disks.Add(d); _disks.Add(c);
+            void F(string path, string program, double hourGb, double todayGb)
+            {
+                var r = new FileRec { Path = path, Program = program, Disk = 1, System = IsSystemFile(path), SlotAt = Interlocked.Read(ref _slot5) };
+                r.Slots[11] = (long)(hourGb * 1e9);
+                r.Days[_dayKey] = (long)(todayGb * 1e9);
+                _files[path] = r;
+            }
+            F(@"C:\Users\dawid\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);
+            F(@"C:\Windows\System32\config\SOFTWARE.LOG1", "System", 0.9, 9.4);
+            F(@"C:\ProgramData\NVIDIA Corporation\nvtopps\nct\nvlog.nvlgstg", "NVDisplay.Container", 0.4, 9.6);
+            F(@"C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb0.bin", "nvcontainer", 0.15, 2.8);
+            F(@"C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb1.bin", "nvcontainer", 0.15, 2.8);
+            F(@"C:\ProgramData\RivetNetworks\Killer\ConfigurationFiles\user.xml", "KillerNetworkService", 0.4, 3.7);
+            F(@"C:\Windows\System32\config\SOFTWARE.LOG2", "System", 0.2, 2.2);
+            F(@"C:\Users\dawid\AppData\Local\Docker\wsl\disk\docker_data.vhdx", "vmmemWSL", 0.1, 0.8);
+            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons", "", 0.05, 0.4);
+            F(@"C:\$LogFile", "", 0.9, 12.1);
+            F(@"C:\$Mft", "", 0.2, 2.3);
+            F(@"C:\System Volume Information\{6738a87d-e8b4-11f1-b959-70d8231d3f16}", "", 0.4, 9.6);
+        }
+    }
+
+    // ---------------- the history file ----------------
+
+    private sealed class SaveFile
+    {
+        public int V { get; set; } = 1;
+        public Dictionary<string, Dictionary<string, long>> Disks { get; set; } = new();
+        public List<SavedFile> Files { get; set; } = new();
+    }
+    private sealed class SavedFile
+    {
+        public string P { get; set; } = ""; public string G { get; set; } = ""; public int D { get; set; }
+        public Dictionary<string, long> Days { get; set; } = new();
+    }
+
+    private static void Save()
+    {
+        var sf = new SaveFile();
+        lock (_lock)
+        {
+            Prune();
+            foreach (var d in _disks) sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
+            foreach (var f in _files.Values.OrderByDescending(f => f.Days.Values.Sum()).Take(600))
+                sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) });
+        }
+        string tmp = _file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(sf), new UTF8Encoding(false));
+        File.Move(tmp, _file, true);
+    }
+
+    private static void Load()
+    {
+        if (!File.Exists(_file)) return;
+        var sf = JsonSerializer.Deserialize<SaveFile>(File.ReadAllText(_file));
+        if (sf == null || sf.V != 1) return;
+        lock (_lock)
+        {
+            foreach (var kv in sf.Disks)
+            {
+                if (!int.TryParse(kv.Key, out int n)) continue;
+                var d = new DiskRec { Number = n };
+                foreach (var h in kv.Value) if (long.TryParse(h.Key, out long hk)) d.Hours[hk] = h.Value;
+                _disks.Add(d);
+            }
+            foreach (var f in sf.Files)
+            {
+                if (string.IsNullOrEmpty(f.P)) continue;
+                var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = f.D, System = IsSystemFile(f.P) };
+                foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
+                _files[rec.Path] = rec;
+            }
+        }
+    }
+
+    // ---------------- P/Invoke ----------------
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WNODE_HEADER { public uint BufferSize, ProviderId; public ulong HistoricalContext; public long TimeStamp; public Guid Guid; public uint ClientContext, Flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EVENT_TRACE_PROPERTIES
+    {
+        public WNODE_HEADER Wnode;
+        public uint BufferSize, MinimumBuffers, MaximumBuffers, MaximumFileSize, LogFileMode, FlushTimer, EnableFlags;
+        public int AgeLimit;
+        public uint NumberOfBuffers, FreeBuffers, EventsLost, BuffersWritten, LogBuffersLost, RealTimeBuffersLost;
+        public IntPtr LoggerThreadId;
+        public uint LogFileNameOffset, LoggerNameOffset;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EVENT_TRACE_HEADER { public ushort Size; public byte HeaderType, MarkerFlags; public uint Version, ThreadId, ProcessId; public long TimeStamp; public Guid Guid; public ulong ProcessorTime; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EVENT_TRACE { public EVENT_TRACE_HEADER Header; public uint InstanceId, ParentInstanceId; public Guid ParentGuid; public IntPtr MofData; public uint MofLength, ClientContext; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEMTIME { public ushort Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TIME_ZONE_INFORMATION
+    {
+        public int Bias;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public ushort[] StandardName;
+        public SYSTEMTIME StandardDate;
+        public int StandardBias;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)] public ushort[] DaylightName;
+        public SYSTEMTIME DaylightDate;
+        public int DaylightBias;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TRACE_LOGFILE_HEADER
+    {
+        public uint BufferSize, Version, ProviderVersion, NumberOfProcessors;
+        public long EndTime;
+        public uint TimerResolution, MaximumFileSize, LogFileMode, BuffersWritten;
+        public Guid LogInstanceGuid;
+        public IntPtr LoggerName, LogFileName;
+        public TIME_ZONE_INFORMATION TimeZone;
+        public long BootTime, PerfFreq, StartTime;
+        public uint ReservedFlags, BuffersLost;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    private delegate void EventRecordCallbackDelegate(IntPtr eventRecord);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct EVENT_TRACE_LOGFILEW
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string? LogFileName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? LoggerName;
+        public long CurrentTime;
+        public uint BuffersRead, ProcessTraceMode;
+        public EVENT_TRACE CurrentEvent;
+        public TRACE_LOGFILE_HEADER LogfileHeader;
+        public IntPtr BufferCallback;
+        public uint BufferSize, Filled, EventsLost;
+        public EventRecordCallbackDelegate? EventRecordCallback;
+        public uint IsKernelTrace;
+        public IntPtr Context;
+    }
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint StartTraceW(out ulong sessionHandle, string sessionName, IntPtr properties);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ControlTraceW(ulong sessionHandle, string? sessionName, IntPtr properties, uint controlCode);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern ulong OpenTraceW(ref EVENT_TRACE_LOGFILEW logfile);
+    [DllImport("advapi32.dll")]
+    private static extern uint ProcessTrace(ulong[] handles, uint handleCount, IntPtr startTime, IntPtr endTime);
+    [DllImport("advapi32.dll")]
+    private static extern uint CloseTrace(ulong traceHandle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DeviceIoControl(IntPtr device, uint code, IntPtr inBuf, int inSize, IntPtr outBuf, int outSize, out int returned, IntPtr overlapped);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern uint QueryDosDeviceW(string device, char* target, uint max);
+}

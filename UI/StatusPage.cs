@@ -9,7 +9,7 @@ namespace GhostDeck;
 // =====================================================================
 //  Status
 // =====================================================================
-public sealed class StatusPage : ThemedPage
+public sealed partial class StatusPage : ThemedPage
 {
     private const int Pad = 28;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1500 };
@@ -45,8 +45,8 @@ public sealed class StatusPage : ThemedPage
     // Sub-tabs split the (heavy) Status page into shorter views: charts, history, gaming, EC bytes, change log.
     // Sub-tab glyphs follow the Settings strip convention (Segoe MDL2 Assets, see SubTabs).
     private readonly SubTabs _statusTabs = new(
-        new[] { Lang.T("st_sub_charts"), Lang.T("st_sub_history"), Lang.T("st_sub_gaming"), Lang.T("st_sub_bytes"), Lang.T("st_sub_log") },
-        new[] { "\uE9D2", "\uE81C", "\uE7FC", "\uE943", "\uEA37" });
+        new[] { Lang.T("st_sub_charts"), Lang.T("st_sub_history"), Lang.T("st_sub_gaming"), Lang.T("st_sub_bytes"), Lang.T("st_sub_log"), Lang.T("st_sub_disks") },
+        new[] { "\uE9D2", "\uE81C", "\uE7FC", "\uE943", "\uEA37", "\uEDA2" });
     private int _statusSub;
     private readonly SegControl _histRange = new(new[] { "5 min", "15 min", "30 min", "60 min" }, 1) { Size = new Size(300, 30), Visible = false };   // dpi-ok: SegControl's MinimumSize grows it to its labels
     private readonly Button _histExport = new() { Visible = false };
@@ -66,8 +66,9 @@ public sealed class StatusPage : ThemedPage
         Controls.Add(_canvas);
 
         _statusTabs.Location = new Point(Pad, SubY);
-        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
+        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; _diskTrack.Visible = _diskRange.Visible = i == SubDisks; if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_statusTabs);
+        InitDisks();   // Status → Disks (StatusDisks.cs)
 
         // History range picker (5-60 min) lives on the canvas, shown only on the History sub-tab.
         _histRange.SelectedChanged += i => { _histMin = HistMins[i]; _canvas.Rebuild(); };
@@ -325,6 +326,7 @@ public sealed class StatusPage : ThemedPage
             if (_dev?.FanCurve is { } fc) h += 16 + GridH(true, fc.Points);
             return h + 40;
         }
+        if (sub == SubDisks) return LayoutDisks(null, width - Pad * 2) + 40;
         return SecTop - 16 + _hist.PreferredHeight + 40;
     }
 
@@ -333,15 +335,16 @@ public sealed class StatusPage : ThemedPage
     /// <summary>Clicking the Status tab while already on it goes back to the first sub-tab.</summary>
     public override void OnReenter() => _statusTabs.SetActive(0, raise: true);
 
-    public override void OnEnter() { _hist.Visible = _statusSub == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
+    public override void OnEnter() { _hist.Visible = _statusSub == 4; _diskTrack.Visible = _diskRange.Visible = _statusSub == SubDisks; _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
     public override void ApplyTheme() { base.ApplyTheme(); if (_canvas != null) { _canvas.BackColor = Theme.Surface; _hist.ApplyTheme(); _statusTabs.Invalidate(); _canvas.Rebuild(); } }
     public override void OnLanguageChanged()
     {
         _statusTabs.SetLabels(new[]
         {
             Lang.T("st_sub_charts"), Lang.T("st_sub_history"), Lang.T("st_sub_gaming"),
-            Lang.T("st_sub_bytes"), Lang.T("st_sub_log"),
+            Lang.T("st_sub_bytes"), Lang.T("st_sub_log"), Lang.T("st_sub_disks"),
         });
+        DisksLabels();
         _hist.SetLabels();
         _histExport.Text = Lang.T("st_hist_export");
         _sessExport.Text = Lang.T("st_hist_export");
@@ -457,6 +460,7 @@ public sealed class StatusPage : ThemedPage
         if (_statusSub == 2) { RenderGaming(g, avail); return; }
         if (_statusSub == 3) { RenderBytes(g, avail, info); return; }
         if (_statusSub == 4) { RenderLog(g, avail); return; }
+        if (_statusSub == SubDisks) { RenderDisks(g, avail); return; }
 
         // ---- sub-tab 0: charts (rings + RAM + metric boxes + details card) ----
         int ring = RingSize(width);
@@ -723,6 +727,7 @@ public sealed class StatusPage : ThemedPage
     private void ChartsClick(Point p)
     {
         if (_statusSub == 2) { SpreadClick(p); return; }
+        if (_statusSub == SubDisks) { DisksClick(p); return; }
         if (_statusSub != 0) return;
         foreach (var b in _fanHelpBtns)
             if (!b.IsEmpty && b.Contains(p)) { HelpPopup.Toggle(_canvas, Rectangle.Round(b), Lang.T("st_fan_target_tip"), this); return; }
@@ -1790,6 +1795,7 @@ public sealed class StatusPage : ThemedPage
     {
         bool onDot = p is { } pt && (_statusSub == 0
             ? _gpuHelpBtn.Contains(pt) || _fanHelpBtns[0].Contains(pt) || _fanHelpBtns[1].Contains(pt)
+            : _statusSub == SubDisks ? DisksHot(pt)
             : _statusSub == 2 && SpreadHit(pt) != -2);
         var want = onDot ? Cursors.Hand : Cursors.Default;
         if (owner.Cursor != want) owner.Cursor = want;

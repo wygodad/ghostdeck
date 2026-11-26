@@ -263,6 +263,15 @@ public sealed class TrayContext : ApplicationContext
 
         StartCliServer();
 
+        // Disk writes: the per-disk counters always; the files and programs behind them only with
+        // the user's switch on (Status → Disks). Reads only, on a thread of its own.
+        {
+            // test builds (x.y.90 and up) keep a small log of what the tracking session does
+            var ver = AppVersion().Split('.', '+', '-');
+            DiskWrites.Verbose = ver.Length >= 3 && int.TryParse(ver[2], out int patch) && patch >= 90;
+        }
+        DiskWrites.Start(_settings.DiskTrackFiles);
+
         // Scene schedule: the active window applies at startup too, AFTER the restore logic
         // above - so a boot inside "work hours" lands in the work scene, and the schedule
         // deliberately outranks the restored profile/curve.
@@ -3635,6 +3644,7 @@ public sealed class TrayContext : ApplicationContext
         _winLock.Dispose();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         FpsMonitor.Shutdown();   // stop the ETW session (also flushes an open game session)
+        DiskWrites.Stop();       // its kernel session must not outlive the app; the history file is written here
         _tray.Visible = false;
         _hotkeys.Dispose();
         // A power test restores the controller on a background thread; ExitThread would kill it
