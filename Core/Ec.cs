@@ -81,6 +81,10 @@ public static class Ec
     private static readonly long[] _seenAt = new long[256];   // Environment.TickCount64 of the last hardware read; 0 = none
     private static readonly byte[] _seenVal = new byte[256];
     [ThreadStatic] private static int _sharedMs;               // > 0 on this thread: inside a Shared scope of that age
+    // The hardware sample (ReadHw) has three kinds of bytes, and a scope may give each its own
+    // age: temperatures (the scope's age), the fans' duty and speed, and the bytes that only
+    // change when something is switched (the charge limit). 0 = the scope's age.
+    [ThreadStatic] private static int _sharedFansMs, _sharedStateMs;
     private static long _sent, _saved;
 
     /// <summary>Hardware reads sent (WMI calls) and reads answered from memory since the start.</summary>
@@ -90,18 +94,27 @@ public static class Ec
     /// For a reader that shows or follows values: until the scope is disposed, reads on this
     /// thread may be answered from a hardware read at most <paramref name="maxAgeMs"/> old.
     /// </summary>
-    public static SharedScope Shared(int maxAgeMs = SharedMs)
+    public static SharedScope Shared(int maxAgeMs = SharedMs) => Shared(maxAgeMs, 0, 0);
+
+    /// <summary>
+    /// The same, with separate ages for the parts of the hardware sample: used while nothing of
+    /// the app is on screen, where the fans and the switched states are asked for less often
+    /// than the temperatures.
+    /// </summary>
+    public static SharedScope Shared(int maxAgeMs, int fansAgeMs, int stateAgeMs)
     {
-        int before = _sharedMs;
+        var scope = new SharedScope(_sharedMs, _sharedFansMs, _sharedStateMs);
         _sharedMs = maxAgeMs;
-        return new SharedScope(before);
+        _sharedFansMs = fansAgeMs;
+        _sharedStateMs = stateAgeMs;
+        return scope;
     }
 
     public readonly struct SharedScope : IDisposable
     {
-        private readonly int _before;
-        internal SharedScope(int before) => _before = before;
-        public void Dispose() => _sharedMs = _before;
+        private readonly int _before, _fans, _state;
+        internal SharedScope(int before, int fans, int state) { _before = before; _fans = fans; _state = state; }
+        public void Dispose() { _sharedMs = _before; _sharedFansMs = _fans; _sharedStateMs = _state; }
     }
 
     /// <summary>The read of a read-modify-write: always the hardware, also inside a Shared scope.</summary>
@@ -814,13 +827,24 @@ public static class Ec
             // Fan duty is a raw PWM value; the ceiling for display is the model's own speed scale
             // (boards with a curve honour values above 100 - MSI Center's sliders go to 150).
             int dutyCap = dev.FanCurve?.MaxFanPct ?? 100;
-            int cpuF = Math.Min(dutyCap, (int)ReadRaw(dev.CpuFan));
-            int gpuF = Math.Min(dutyCap, (int)ReadRaw(dev.GpuFan));
-            int chg = ReadRaw(dev.ChargeCtrl) & 0x7F;
-            int cpuRpm = dev.CpuRpmAddr16 != 0 ? RpmFromWide(dev.CpuRpmAddr16, dev.RpmConst)
+            // inside a Shared scope the fans and the charge limit may have their own, longer ages
+            int live = _sharedMs;
+            int fansAge = live > 0 && _sharedFansMs > live ? _sharedFansMs : live;
+            int stateAge = live > 0 && _sharedStateMs > live ? _sharedStateMs : live;
+            int cpuF, gpuF, chg, cpuRpm, gpuRpm;
+            try
+            {
+                _sharedMs = fansAge;
+                cpuF = Math.Min(dutyCap, (int)ReadRaw(dev.CpuFan));
+                gpuF = Math.Min(dutyCap, (int)ReadRaw(dev.GpuFan));
+                cpuRpm = dev.CpuRpmAddr16 != 0 ? RpmFromWide(dev.CpuRpmAddr16, dev.RpmConst)
                                                : RpmFrom(dev.CpuRpmAddr, dev.RpmConst);
-            int gpuRpm = dev.GpuRpmAddr16 != 0 ? RpmFromWide(dev.GpuRpmAddr16, dev.RpmConst)
+                gpuRpm = dev.GpuRpmAddr16 != 0 ? RpmFromWide(dev.GpuRpmAddr16, dev.RpmConst)
                                                : RpmFrom(dev.GpuRpmAddr, dev.RpmConst);
+                _sharedMs = stateAge;
+                chg = ReadRaw(dev.ChargeCtrl) & 0x7F;
+            }
+            finally { _sharedMs = live; }
             string fw = WithSession((inst, _) => ReadFirmware(inst));
             return new HwSnapshot(cpuT, gpuT, cpuF, gpuF, chg, fw, cpuRpm, gpuRpm);
         }

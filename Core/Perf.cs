@@ -325,6 +325,14 @@ internal static class Perf
     private static DateTime _disksAt = DateTime.MinValue;
 
     /// <summary>
+    /// Set by the tray poll: neither the window nor the overlay is on screen. The disk list (WMI
+    /// queries) is then refreshed every 20 s instead of 10; the SSD alert needs its temperature
+    /// to stay high for 30 s, so it still sees two readings in a row within a minute.
+    /// </summary>
+    public static bool NothingShown { get; set; }
+    private static int DisksEverySeconds => NothingShown ? 20 : 10;
+
+    /// <summary>
     /// Everything here that queries Windows and waits: call from a worker so that the cached
     /// getters below have an answer when the window thread asks.
     /// </summary>
@@ -344,7 +352,7 @@ internal static class Perf
     /// </summary>
     public static IReadOnlyList<DiskInfo> DisksCached()
     {
-        if ((DateTime.UtcNow - _disksAt).TotalSeconds >= 10 && Interlocked.Exchange(ref _disksBusy, 1) == 0)
+        if ((DateTime.UtcNow - _disksAt).TotalSeconds >= DisksEverySeconds && Interlocked.Exchange(ref _disksBusy, 1) == 0)
             Task.Run(() => { try { Disks(); } catch { } finally { _disksBusy = 0; } });
         return _disks;
     }
@@ -359,7 +367,7 @@ internal static class Perf
 
     public static IReadOnlyList<DiskInfo> Disks()
     {
-        if ((DateTime.UtcNow - _disksAt).TotalSeconds < 10) return _disks;
+        if ((DateTime.UtcNow - _disksAt).TotalSeconds < DisksEverySeconds) return _disks;
         _disksAt = DateTime.UtcNow;
         var list = new List<DiskInfo>();
         try
@@ -485,8 +493,14 @@ internal static class Perf
 
     // Used/total volume space per physical-disk index (MSFT_PhysicalDisk.DeviceId == the
     // Win32_DiskDrive index): partition -> logical-disk associations in root\cimv2.
+    // Used space moves slowly and costs one WMI query per partition (each of them a registry
+    // write on Windows 11 26H2, see Ec.Shared): asked once a minute, not with every disk refresh.
+    private static Dictionary<int, (double used, double vol)> _usage = new();
+    private static DateTime _usageAt = DateTime.MinValue;
+
     private static Dictionary<int, (double used, double vol)> VolumeUsageByDiskIndex()
     {
+        if ((DateTime.UtcNow - _usageAt).TotalSeconds < 60 && _usage.Count > 0) return _usage;
         var map = new Dictionary<int, (double, double)>();
         try
         {
@@ -507,6 +521,8 @@ internal static class Perf
                     map[idx] = (cur.Item1 + Math.Max(0, size - free), cur.Item2 + size);
                 }
             }
+            _usage = map;
+            _usageAt = DateTime.UtcNow;
         }
         catch { }
         return map;
