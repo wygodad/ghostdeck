@@ -518,7 +518,11 @@ internal static unsafe class DiskWrites
                         _pending.Remove(key); _pendingBytes -= p.Bytes;
                         Credit(rec, p.Bytes);
                         if (_keyPid.Remove(key, out uint pid)) Attribute(rec, pid);
-                        if (opcode != 35) _keyRec[key] = rec;             // still open: the next write finds it at once
+                        if (opcode != 35)
+                        {
+                            _keyRec[key] = rec;                           // still open: the next write finds it at once
+                            if (_rundown) _keep.Add(key);                 // named by the list of open files: known in the next session too
+                        }
                     }
                     if (opcode == 35) _keyRec.Remove(key);                // the file is gone, the key is free for another
                 }
