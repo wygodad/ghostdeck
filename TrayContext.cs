@@ -3125,12 +3125,21 @@ public sealed class TrayContext : ApplicationContext
     // charts); the thermal alert consumes the same sample when enabled - one read, two features.
     private static readonly TimeSpan ThermalCooldown = TimeSpan.FromMinutes(5);
 
+    // Every EC byte read is a WMI call, and Windows 11 26H2 writes to the registry on each one
+    // (see Ec.Shared). While neither the window nor the overlay is on screen nobody watches the
+    // fans or the switches second by second, so those are asked for less often: fans every second
+    // poll (6 s), switched states (Fan Boost, camera, profile, charge limit) every third (9 s).
+    private const int HiddenFansMs = 5500, HiddenStateMs = 8500;
+    private bool AnythingShown =>
+        OverlayVisible || (_main is { IsDisposed: false, Visible: true } m && m.WindowState != FormWindowState.Minimized);
+
     private void SampleHw()
     {
         if (!Known || _simulate) return;
         if (Interlocked.Exchange(ref _thermalBusy, 1) != 0) return;
         var dev = _device!;
         var ui = _ui;
+        bool shown = AnythingShown;   // read here, on the window thread
         Task.Run(() =>
         {
             // The processor-power trail (the CPU power widget's "trail" look) lives in Perf and
@@ -3143,7 +3152,11 @@ public sealed class TrayContext : ApplicationContext
             try
             {
                 bool read; HwSnapshot hw;
-                using (Ec.Shared()) read = Ec.TryReadHw(dev, out hw);
+                // With nothing of the app on screen the temperatures are still read every poll (the
+                // alert, the tray numbers and "Fan Boost until cooled" follow them), the fans every
+                // second poll and the charge limit every third.
+                using (shown ? Ec.Shared() : Ec.Shared(Ec.SharedMs, HiddenFansMs, HiddenStateMs))
+                    read = Ec.TryReadHw(dev, out hw);
                 if (!read)
                 {
                     // refused read = no history sample this tick. A long run of them would leave
@@ -3547,6 +3560,7 @@ public sealed class TrayContext : ApplicationContext
         // Windows is going down: WMI already refuses every call, so stop polling the EC for good.
         if (AppLifecycle.ShuttingDown) { _poll.Stop(); return; }
 
+        Perf.NothingShown = !AnythingShown;   // the disk list is asked for less often then
         SampleHw();   // reads only; also works on non-writable (Experimental locked) models
         SampleSsd();  // reads only; storage APIs, so it works even on unrecognised firmware
         UpdateTrayText();   // battery-time suffix follows discharge state (#15)
@@ -3590,8 +3604,9 @@ public sealed class TrayContext : ApplicationContext
             // Cooler Boost may be toggled elsewhere (or cleared by the firmware) — keep the menu in sync.
             // These reads only follow a state; inside Ec.Shared they ride on a hardware read another
             // reader made in the last seconds instead of asking again.
+            int age = AnythingShown ? Ec.SharedMs : HiddenStateMs;
             bool cb;
-            using (Ec.Shared()) cb = Ec.GetCoolerBoost(_device!);
+            using (Ec.Shared(age)) cb = Ec.GetCoolerBoost(_device!);
             // (#172) Turned on by the laptop's own fan key or by MSI's app: the auto-off timer is the
             // user's rule for Fan Boost as such, so it starts here too (and stops when it goes off).
             if (cb != _coolerBoost) { _coolerBoost = cb; ArmBoostTimer(cb); UpdateCoolerBoostMenu(); }
@@ -3600,7 +3615,7 @@ public sealed class TrayContext : ApplicationContext
             if (_webcamSupported)
             {
                 bool wc;
-                using (Ec.Shared()) wc = Ec.GetWebcam();
+                using (Ec.Shared(age)) wc = Ec.GetWebcam();
                 if (wc != _webcamOn) { _webcamOn = wc; if (_main is { IsDisposed: false }) _main.RefreshActive(); }
             }
 
@@ -3612,7 +3627,7 @@ public sealed class TrayContext : ApplicationContext
     private void SyncProfileFromEc()
     {
         ProfileId actual;
-        using (Ec.Shared())
+        using (Ec.Shared(AnythingShown ? Ec.SharedMs : HiddenStateMs))
         {
             // While a custom fan curve runs (Advanced fan mode) the fan byte no longer tells
             // Silent from Balanced, so don't re-detect — keep the profile the user chose.
