@@ -471,6 +471,8 @@ public sealed class MainForm : Form
 
     public void RefreshActive()
     {
+        // not while minimized: nobody sees the page, and OnResize refreshes it when the window comes back
+        if (WindowState == FormWindowState.Minimized) return;
         if (_pages.TryGetValue(_active, out var p) && p.Visible) p.LiveRefresh();
     }
 

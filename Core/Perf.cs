@@ -321,7 +321,12 @@ internal static class Perf
     // numbers); VolGb <= SizeGb because unpartitioned space carries no volume.
     public readonly record struct DiskInfo(int Index, string Name, double SizeGb, int TempC, double UsedGb, double VolGb);
 
-    private static IReadOnlyList<DiskInfo> _disks = Array.Empty<DiskInfo>();
+    /// <summary>One reading of the drives: the list and when it was taken (UTC), handed out as one
+    /// object so a reader never pairs a list with the time of another reading. Ok = the storage
+    /// query answered (an empty list of a failed query is not "no drives").</summary>
+    public sealed record DiskReading(IReadOnlyList<DiskInfo> List, DateTime At, bool Ok);
+
+    private static volatile DiskReading _reading = new(Array.Empty<DiskInfo>(), DateTime.MinValue, false);
     private static DateTime _disksAt = DateTime.MinValue;
 
     /// <summary>
@@ -332,9 +337,8 @@ internal static class Perf
     public static bool NothingShown { get; set; }
     private static int DisksEverySeconds => NothingShown ? 20 : 10;
 
-    private static DateTime _disksMeasured = DateTime.MinValue;
-    /// <summary>When the list handed out by <see cref="Disks"/> was read from the drives (local time).</summary>
-    public static DateTime DisksMeasuredAt => _disksMeasured;
+    /// <summary>The disk list with the time it was read (refreshes it when stale, like <see cref="Disks"/>).</summary>
+    public static DiskReading DisksReading() { Disks(); return _reading; }
 
     /// <summary>
     /// Everything here that queries Windows and waits: call from a worker so that the cached
@@ -358,7 +362,7 @@ internal static class Perf
     {
         if ((DateTime.UtcNow - _disksAt).TotalSeconds >= DisksEverySeconds && Interlocked.Exchange(ref _disksBusy, 1) == 0)
             Task.Run(() => { try { Disks(); } catch { } finally { _disksBusy = 0; } });
-        return _disks;
+        return _reading.List;
     }
 
     /// <summary>Battery time left for the window thread - same rule as <see cref="DisksCached"/>.</summary>
@@ -371,9 +375,10 @@ internal static class Perf
 
     public static IReadOnlyList<DiskInfo> Disks()
     {
-        if ((DateTime.UtcNow - _disksAt).TotalSeconds < DisksEverySeconds) return _disks;
+        if ((DateTime.UtcNow - _disksAt).TotalSeconds < DisksEverySeconds) return _reading.List;
         _disksAt = DateTime.UtcNow;
         var list = new List<DiskInfo>();
+        bool ok = false;
         try
         {
             const string ns = @"root\microsoft\windows\storage";
@@ -404,8 +409,12 @@ internal static class Perf
                 }
 
             // Used space is remembered for a minute, but only for the same set of disks: a disk
-            // number handed to another drive must not show the previous drive's numbers.
-            var usage = VolumeUsageByDiskIndex(string.Join("|", rows.Select(r => r.Id + ":" + r.Name + ":" + r.Gb.ToString("F0"))));
+            // number handed to another drive must not show the previous drive's numbers. The set
+            // is named by each drive's own object id (two drives of one model and size differ in
+            // it), in disk order so the order of the answer does not matter.
+            var usage = VolumeUsageByDiskIndex(string.Join("|", rows
+                .Select(r => r.Id + ":" + (r.ObjectId is { Length: > 0 } oid ? oid : r.Name + ":" + r.Gb.ToString("F0")))
+                .OrderBy(k => k, StringComparer.Ordinal)));
 
             foreach (var (id, name, gb, objectId) in rows)
             {
@@ -420,11 +429,13 @@ internal static class Perf
                 (double used, double vol) = idx >= 0 && usage.TryGetValue(idx, out var u) ? u : (0, 0);
                 list.Add(new DiskInfo(idx, name, gb, t is > 0 and < 120 ? t : -1, used, vol));
             }
+            ok = true;
         }
         catch { }
-        _disks = list.OrderBy(d => d.Index).ToList();   // Windows disk order (Disk 0, Disk 1…)
-        _disksMeasured = DateTime.Now;
-        return _disks;
+        // Windows disk order (Disk 0, Disk 1…); the list and its time replaced as one object
+        var reading = new DiskReading(list.OrderBy(d => d.Index).ToList(), DateTime.UtcNow, ok);
+        _reading = reading;
+        return reading.List;
     }
 
     // Last-resort temperature source: IOCTL_STORAGE_QUERY_PROPERTY with

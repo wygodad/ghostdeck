@@ -763,19 +763,42 @@ public static class Ec
         try
         {
             var shift = ReadRaw(dev.ShiftMode);
-            if (shift == dev.ShiftTurboValue) return ProfileId.Extreme;
-            // A board's fourth shift value sits on top of the turbo state rather than beside it, so
-            // it reports as Extreme. Without this the comfort branch below would claim it, and the
-            // 3 s poll would log a profile change every time the vendor software set that mode.
-            if (dev.FourthMode is { } fm && shift == fm.ShiftValue) return ProfileId.Extreme;
-            if (shift == dev.ShiftEcoValue) return ProfileId.SuperBattery;
             // comfort shift -> Silent vs Balanced is told apart ONLY by the fan byte (0x34 is the
             // same in both). 0x1D = Silent; anything else (0x0D auto, or 0x8D custom curve) = Balanced.
             // This is correct by design: a custom curve overwrites 0x1D, which really does drop the
             // Silent power policy, so the machine genuinely becomes Balanced + custom fans.
-            return ReadRaw(dev.FanMode) == dev.FanSilentValue ? ProfileId.Silent : ProfileId.Balanced;
+            return ByShift(dev, shift) ?? (ReadRaw(dev.FanMode) == dev.FanSilentValue ? ProfileId.Silent : ProfileId.Balanced);
         }
         catch { return ProfileId.Balanced; }
+    }
+
+    // The profiles the shift byte names by itself; null = comfort shift (Silent or Balanced).
+    private static ProfileId? ByShift(DeviceProfile dev, byte shift)
+    {
+        if (shift == dev.ShiftTurboValue) return ProfileId.Extreme;
+        // A board's fourth shift value sits on top of the turbo state rather than beside it, so
+        // it reports as Extreme. Without this the comfort branch would claim it, and the
+        // 3 s poll would log a profile change every time the vendor software set that mode.
+        if (dev.FourthMode is { } fm && shift == fm.ShiftValue) return ProfileId.Extreme;
+        if (shift == dev.ShiftEcoValue) return ProfileId.SuperBattery;
+        return null;
+    }
+
+    /// <summary>
+    /// The profile and the fan-mode byte it was told from, both read in this call. False when a
+    /// read failed: <see cref="GetCurrent"/> answers Balanced then, which a caller that acts on a
+    /// CHANGE of profile must not take for one.
+    /// </summary>
+    public static bool TryGetCurrent(DeviceProfile dev, out ProfileId id, out byte fanMode)
+    {
+        id = ProfileId.Balanced; fanMode = 0;
+        try
+        {
+            fanMode = ReadRaw(dev.FanMode);
+            id = ByShift(dev, ReadRaw(dev.ShiftMode)) ?? (fanMode == dev.FanSilentValue ? ProfileId.Silent : ProfileId.Balanced);
+            return true;
+        }
+        catch { return false; }
     }
 
     // "Hardware readings unavailable": when the current run of refused reads began (UTC ticks),
