@@ -179,14 +179,18 @@ public sealed partial class StatusPage : ThemedPage
             Perf.Warm();   // disks, counters, battery estimate: queried here, the window thread reads the cached answers
             if (dev != null)
             {
+                // Shown values: they ride on the hardware reads of the last seconds (Ec.Shared). The
+                // curve tables change only when something writes them, and a write through the app
+                // forgets every remembered byte, so they are asked for again far less often.
                 try
                 {
-                    live = Ec.OnBackupPath
-                        ? new[] { Ec.ReadByte(dev.ShiftMode), (byte)0, (byte)0, Ec.ReadByte(dev.FanMode) }   // 0x34 / 0xEB have no slot there
-                        : Ec.ReadMany(new[] { dev.ShiftMode, (byte)0x34, (byte)0xEB, dev.FanMode });
+                    using (Ec.Shared())
+                        live = Ec.OnBackupPath
+                            ? new[] { Ec.ReadByte(dev.ShiftMode), (byte)0, (byte)0, Ec.ReadByte(dev.FanMode) }   // 0x34 / 0xEB have no slot there
+                            : Ec.ReadMany(new[] { dev.ShiftMode, (byte)0x34, (byte)0xEB, dev.FanMode });
                 }
                 catch { }
-                try { curve = Ec.ReadFanCurve(dev); } catch { }
+                try { using (Ec.Shared(15_000)) curve = Ec.ReadFanCurve(dev); } catch { }
             }
             try
             {

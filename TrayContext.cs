@@ -2342,7 +2342,9 @@ public sealed class TrayContext : ApplicationContext
     // data blocks - temperatures only, everything else stays zero.
     private HwSnapshot ReadHwOrTelemetry()
     {
-        if (Known && Ec.TryReadHw(_device!, out var hw)) return hw;
+        // a display reading: the poll, the overlay and the pages share one hardware read (Ec.Shared)
+        using (Ec.Shared())
+            if (Known && Ec.TryReadHw(_device!, out var hw)) return hw;
         if (_telemetryOnly)
         {
             var t = MsiTelemetry.Read();
@@ -2359,7 +2361,9 @@ public sealed class TrayContext : ApplicationContext
         bool lost = false;
         if (Known)
         {
-            if (!Ec.TryReadHw(_device!, out hw))
+            bool read;
+            using (Ec.Shared()) read = Ec.TryReadHw(_device!, out hw);
+            if (!read)
             {
                 // a refused read keeps the previous sample; a long run of them shows "--" instead
                 if (!Ec.ReadsLost) return null;
@@ -3147,7 +3151,9 @@ public sealed class TrayContext : ApplicationContext
             try { Perf.Tick(); } catch { }
             try
             {
-                if (!Ec.TryReadHw(dev, out var hw))
+                bool read; HwSnapshot hw;
+                using (Ec.Shared()) read = Ec.TryReadHw(dev, out hw);
+                if (!read)
                 {
                     // refused read = no history sample this tick. A long run of them would leave
                     // the tray temperatures frozen at their last values: blank them instead.
@@ -3591,7 +3597,10 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             // Cooler Boost may be toggled elsewhere (or cleared by the firmware) — keep the menu in sync.
-            bool cb = Ec.GetCoolerBoost(_device!);
+            // These reads only follow a state; inside Ec.Shared they ride on a hardware read another
+            // reader made in the last seconds instead of asking again.
+            bool cb;
+            using (Ec.Shared()) cb = Ec.GetCoolerBoost(_device!);
             // (#172) Turned on by the laptop's own fan key or by MSI's app: the auto-off timer is the
             // user's rule for Fan Boost as such, so it starts here too (and stops when it goes off).
             if (cb != _coolerBoost) { _coolerBoost = cb; ArmBoostTimer(cb); UpdateCoolerBoostMenu(); }
@@ -3599,7 +3608,8 @@ public sealed class TrayContext : ApplicationContext
             // (#27) The Fn camera key flips the same EC bit — keep the Scenarios brick in sync.
             if (_webcamSupported)
             {
-                bool wc = Ec.GetWebcam();
+                bool wc;
+                using (Ec.Shared()) wc = Ec.GetWebcam();
                 if (wc != _webcamOn) { _webcamOn = wc; if (_main is { IsDisposed: false }) _main.RefreshActive(); }
             }
 
@@ -3610,10 +3620,14 @@ public sealed class TrayContext : ApplicationContext
 
     private void SyncProfileFromEc()
     {
-        // While a custom fan curve runs (Advanced fan mode) the fan byte no longer tells
-        // Silent from Balanced, so don't re-detect — keep the profile the user chose.
-        if (Ec.ReadByte(_device!.FanMode) == 0x8D) return;
-        var actual = Ec.GetCurrent(_device!);
+        ProfileId actual;
+        using (Ec.Shared())
+        {
+            // While a custom fan curve runs (Advanced fan mode) the fan byte no longer tells
+            // Silent from Balanced, so don't re-detect — keep the profile the user chose.
+            if (Ec.ReadByte(_device!.FanMode) == 0x8D) return;
+            actual = Ec.GetCurrent(_device!);
+        }
         if (actual != _current)
         {
             ChangeLog.Add(ChangeSource.ExternalSync,
