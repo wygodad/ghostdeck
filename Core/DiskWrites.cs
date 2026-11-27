@@ -66,6 +66,7 @@ internal static unsafe class DiskWrites
         public string Path = ""; public string Program = ""; public int Disk; public bool System;
         public readonly long[] Slots = new long[12]; public long SlotAt;          // 5-minute ring, Slots[11] = slot SlotAt
         public readonly Dictionary<int, long> Days = new();                       // local yyyyMMdd -> bytes
+        public bool Gone;                                                         // left the list (Prune); a file key may still point here, see Live
     }
 
     private static readonly List<DiskRec> _disks = new();
@@ -107,6 +108,14 @@ internal static unsafe class DiskWrites
     private static ulong _session, _consumer = ulong.MaxValue;
     private static Thread? _etwThread;
     private static EventRecordCallbackDelegate? _cb;
+    // Every session has a number. A consumer that did not end within the stop's wait keeps
+    // delivering buffered events for a while: its callbacks carry the old number and are dropped,
+    // so they cannot touch what the next session is counting. Its delegate is kept alive here
+    // (Windows still calls it), and the count goes into the test log.
+    private static int _gen;
+    private static readonly List<EventRecordCallbackDelegate> _lateCallbacks = new();
+    private static int _lateConsumers;
+    private static volatile uint _consumerRc;   // what ProcessTrace returned when the consumer ended (0 = at our stop)
     private static long _events, _diskEvents;
     private static long _lastRestartMs, _fullUntilMs, _nextFullMs;
 
@@ -395,6 +404,12 @@ internal static unsafe class DiskWrites
         // names are refreshed when a lot waits for one (64 MB: a minute apart at most), a little (five minutes), or every ten minutes
         else if ((pending >= PendingRestartBytes * 8 && now - _lastRestartMs >= 60_000) || (pending >= PendingRestartBytes && now - _lastRestartMs >= 300_000) || now - _lastRestartMs >= 600_000)
             Restart(Mode.Light, now);
+        // the consumer ended on its own (ProcessTrace returned): nothing is being counted; start again, a minute apart at most
+        else if (_consumerRc != 0 && now - _lastRestartMs >= 60_000)
+        {
+            Note($"the consumer ended on its own (ProcessTrace returned {_consumerRc}); starting the session again");
+            Restart(Mode.Light, now);
+        }
     }
 
     // stop (Windows names every open file on the way) and start again in the wanted mode
@@ -444,14 +459,23 @@ internal static unsafe class DiskWrites
             try { err = StartTraceW(out _session, SessionName, props); }
             finally { Marshal.FreeHGlobal(props); }
             if (err != 0) { TrackingError = "StartTrace " + err; return false; }
-            _cb = OnEvent;
+            int gen = Interlocked.Increment(ref _gen);
+            _consumerRc = 0;
+            _cb = record => OnEvent(record, gen);
             var log = new EVENT_TRACE_LOGFILEW { LoggerName = SessionName, ProcessTraceMode = 0x00000100 | 0x10000000, EventRecordCallback = _cb };
             log.LogfileHeader.TimeZone.StandardName = new ushort[32];
             log.LogfileHeader.TimeZone.DaylightName = new ushort[32];
             _consumer = OpenTraceW(ref log);
             if (_consumer == ulong.MaxValue) { TrackingError = "OpenTrace " + Marshal.GetLastWin32Error(); ControlStop(); return false; }
             ulong consumer = _consumer;
-            _etwThread = new Thread(() => { try { ProcessTrace(new[] { consumer }, 1, IntPtr.Zero, IntPtr.Zero); } catch { } })
+            _etwThread = new Thread(() =>
+            {
+                uint rc = 1;
+                try { rc = ProcessTrace(new[] { consumer }, 1, IntPtr.Zero, IntPtr.Zero); } catch { }
+                // ended while its session is still the current one and nobody asked for a stop:
+                // nothing arrives any more. The worker sees the dead thread and starts again.
+                if (gen == Volatile.Read(ref _gen) && !_rundown) { _consumerRc = rc == 0 ? 1 : rc; TrackingError = "ProcessTrace " + rc; }
+            })
             { IsBackground = true, Name = "GhostDeckDiskEtw" };
             _etwThread.Start();
             _mode = mode;
@@ -467,8 +491,20 @@ internal static unsafe class DiskWrites
         lock (_lock) { _keep.Clear(); _rundown = true; }
         ControlStop();
         // the stop makes Windows list every open file with its name; let the consumer read that list to its end
-        try { _etwThread?.Join(15000); } catch { }
+        bool ended = true;
+        try { ended = _etwThread?.Join(15000) ?? true; } catch { }
+        if (!ended)
+        {
+            // Still reading after 15 s. From here on its events are dropped (the session number
+            // moves on), and the delegate Windows keeps calling stays referenced.
+            Interlocked.Increment(ref _gen);
+            if (_cb is { } late) lock (_lateCallbacks) _lateCallbacks.Add(late);
+            _lateConsumers++;
+            Note($"the consumer did not end within 15 s of the stop (so far {_lateConsumers}); its remaining events are dropped");
+        }
         try { if (_consumer != ulong.MaxValue) { CloseTrace(_consumer); _consumer = ulong.MaxValue; } } catch { }
+        _etwThread = null;
+        _consumerRc = 0;
         _session = 0;
         _mode = Mode.Off;
         lock (_lock)
@@ -522,8 +558,9 @@ internal static unsafe class DiskWrites
 
     // An exception must never leave the callback: it would unwind the reading call and end the
     // session's reading thread without a word, and nothing more would arrive until the next start.
-    private static void OnEvent(IntPtr record)
+    private static void OnEvent(IntPtr record, int gen)
     {
+        if (gen != Volatile.Read(ref _gen)) return;   // a consumer of a session that is over
         try { Dispatch(record); }
         catch (Exception ex)
         {
@@ -549,7 +586,7 @@ internal static unsafe class DiskWrites
             Interlocked.Increment(ref _diskEvents);
             lock (_lock)
             {
-                if (_keyRec.TryGetValue(key, out var rec)) Credit(rec, bytes);
+                if (_keyRec.TryGetValue(key, out var rec)) Credit(Live(key, rec), bytes);
                 else
                 {
                     _pending[key] = _pending.TryGetValue(key, out var p) ? (p.Bytes + bytes, disk) : (bytes, disk);
@@ -831,6 +868,28 @@ internal static unsafe class DiskWrites
         return rec;
     }
 
+    // caller holds _lock. A record can leave the list (Prune) while its file is still open and its
+    // key still points at it: the next write brings the file back into the list under the same
+    // path, so those bytes are counted instead of landing in a record nothing sums any more.
+    private static FileRec Live(ulong key, FileRec rec)
+    {
+        if (!rec.Gone) return rec;
+        var back = Rec(rec.Path, rec.Disk);
+        if (back.Program.Length == 0) back.Program = rec.Program;
+        _keyRec[key] = back;
+        return back;
+    }
+
+    // caller holds _lock: everything `from` holds (days and the last hour) is added to `into`
+    private static void Fold(FileRec from, FileRec into)
+    {
+        foreach (var d in from.Days) into.Days[d.Key] = (into.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+        long now = Interlocked.Read(ref _slot5);
+        Advance(from.Slots, ref from.SlotAt, now);
+        Advance(into.Slots, ref into.SlotAt, now);
+        for (int i = 0; i < from.Slots.Length; i++) into.Slots[i] += from.Slots[i];
+    }
+
     // caller holds _lock
     private static void Credit(FileRec rec, long bytes)
     {
@@ -875,7 +934,7 @@ internal static unsafe class DiskWrites
     {
         int oldest = DayKey(DateTime.Now.AddDays(-7));
         foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k < oldest).ToList()) f.Days.Remove(k);
-        foreach (var k in _files.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _files.Remove(k);
+        foreach (var kv in _files.Where(kv => kv.Value.Days.Count == 0).ToList()) { kv.Value.Gone = true; _files.Remove(kv.Key); }
         foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k < oldest).ToList()) r.Days.Remove(k);
         foreach (var k in _reg.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _reg.Remove(k);
         if (_files.Count <= MaxFiles) return;
@@ -883,16 +942,9 @@ internal static unsafe class DiskWrites
         FileRec? small = null;
         foreach (var kv in _files.Where(kv => kv.Key.Length > 1).OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).ToList())
         {
-            if (!kv.Value.System)
-            {
-                small ??= Rec(SmallPath, kv.Value.Disk);
-                foreach (var d in kv.Value.Days) small.Days[d.Key] = (small.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
-            }
-            else
-            {
-                var unnamed = Rec("?", kv.Value.Disk);
-                foreach (var d in kv.Value.Days) unnamed.Days[d.Key] = (unnamed.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
-            }
+            if (!kv.Value.System) Fold(kv.Value, small ??= Rec(SmallPath, kv.Value.Disk));
+            else Fold(kv.Value, Rec("?", kv.Value.Disk));
+            kv.Value.Gone = true;   // a file still open comes back with its next write (Live)
             _files.Remove(kv.Key);
         }
     }
