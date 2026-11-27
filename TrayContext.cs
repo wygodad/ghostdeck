@@ -1717,8 +1717,11 @@ public sealed class TrayContext : ApplicationContext
             Step("profile", () => SetProfile(pid, osd: false, source, applyCurve: s.CurvePreset == null));
         if (s.CurvePreset is { } cp)
             Step("fan curve", () => ApplyPresetFromTray(cp.Length == 0 ? null : cp, osd: false));
-        if (s.FanBoost is { } fb && fb != _coolerBoost)
-            Step("fan boost", () => SetCoolerBoostState(fb, osd: false));
+        if (s.FanBoost is { } fb)
+        {
+            RefreshBoostState();   // the fan key may have changed it since the poll last looked
+            if (fb != _coolerBoost) Step("fan boost", () => SetCoolerBoostState(fb, osd: false));
+        }
         if (s.Turbo is { } tb) Step("turbo", () => SetTurboFromScene(tb, source));
         // Schedule/battery-rule scenes must not defeat an active travel mode: the limit is
         // skipped and the pending revert survives. A scene run by hand is an explicit choice.
@@ -1762,7 +1765,11 @@ public sealed class TrayContext : ApplicationContext
         // scene never shows a card for it, and nothing below waits for it
         if (s.TrueColor is { } tcp) Step("True Color", () => ApplyTrueColor(tcp, source, manual: false));
         if (s.KbdLight is { } kl) Step("keyboard light", () => SetKbdLight(kl, source, osd: false));
-        if (s.Webcam is { } wc && _webcamSupported && wc != _webcamOn) Step("webcam", () => SetWebcamState(wc, source, osd: false));
+        if (s.Webcam is { } wc && _webcamSupported)
+        {
+            RefreshWebcamState();   // the camera key may have changed it since the poll last looked
+            if (wc != _webcamOn) Step("webcam", () => SetWebcamState(wc, source, osd: false));
+        }
         if (s.Mic is { } mc && Microphone.State() is >= 0 and var mst && (mst == 1) != mc)
             Step("microphone", () => SetMicState(mc, source, osd: false));
         if (s.WinLock is { } wl) Step("Windows key lock", () => SetWinLockState(wl, source, osd: false));
@@ -1799,7 +1806,25 @@ public sealed class TrayContext : ApplicationContext
     // Soft switch = the same EC bit the Fn camera key flips (device drops off the USB bus).
     // The hard block is a separate Settings-only option; while it is on, this switch (and Fn)
     // cannot re-enable the camera, so turning ON warns instead of silently failing.
-    private void ToggleWebcam() => SetWebcamState(!_webcamOn, ChangeSource.Hotkey);
+    private void ToggleWebcam()
+    {
+        RefreshWebcamState();   // toggle from what the controller holds now, not from the poll's last look
+        SetWebcamState(!_webcamOn, ChangeSource.Hotkey);
+    }
+
+    // The camera switch as the controller holds it NOW. The poll follows it with a delay (a few
+    // seconds, more with nothing on screen), so whatever decides on it asks the hardware first.
+    private void RefreshWebcamState()
+    {
+        if (_simulate || !_webcamSupported || !Writable || Ec.OnBackupPath) return;
+        try
+        {
+            bool wc;
+            using (Ec.Fresh()) wc = Ec.GetWebcam();
+            if (wc != _webcamOn) { _webcamOn = wc; if (_main is { IsDisposed: false }) _main.RefreshActive(); }
+        }
+        catch { }
+    }
 
     private void SetWebcamState(bool on, ChangeSource source, bool osd = true)
     {
@@ -1858,7 +1883,26 @@ public sealed class TrayContext : ApplicationContext
     }
 
     // ---------------- cooler boost (max fans) ----------------
-    private void ToggleCoolerBoost() => SetCoolerBoostState(!_coolerBoost);
+    private void ToggleCoolerBoost()
+    {
+        RefreshBoostState();   // toggle from what the controller holds now, not from the poll's last look
+        SetCoolerBoostState(!_coolerBoost);
+    }
+
+    // Fan Boost as the controller holds it NOW. The poll follows it with a delay (a few seconds,
+    // more with nothing on screen), so whatever decides or writes on it asks the hardware first.
+    // A change found here is taken up the way the poll takes it up (timer, menu).
+    private void RefreshBoostState()
+    {
+        if (_simulate || !Writable || Ec.OnBackupPath) return;
+        try
+        {
+            bool cb;
+            using (Ec.Fresh()) cb = Ec.GetCoolerBoost(_device!);
+            if (cb != _coolerBoost) { _coolerBoost = cb; ArmBoostTimer(cb); UpdateCoolerBoostMenu(); }
+        }
+        catch { }
+    }
 
     // (#51) Optional auto-off timer: Fan Boost is the one control users forget to switch back,
     // so it can hand itself back to the profile after N minutes. Started whenever boost goes ON
@@ -1925,6 +1969,10 @@ public sealed class TrayContext : ApplicationContext
             UpdateCoolerBoostMenu();
             return;
         }
+        // Decide on the state the controller holds now. An automatic OFF that finds Fan Boost
+        // already switched off elsewhere must not write the fan mode back: the mode may have
+        // been set since (a curve switched on), and re-asserting the old one would undo it.
+        RefreshBoostState();
         if (next == _coolerBoost) { UpdateCoolerBoostMenu(); return; }
         using var _ec = EcBusy();
         try
@@ -3329,7 +3377,7 @@ public sealed class TrayContext : ApplicationContext
     {
         bool canBoost = Writable && !Ec.OnBackupPath && !_coolerBoost;
         bool canSilent = Writable && _current != ProfileId.Silent;
-        void Boost() { if (!_coolerBoost) SetCoolerBoostState(true); }
+        void Boost() { RefreshBoostState(); if (!_coolerBoost) SetCoolerBoostState(true); }
         void Silent() { if (_current != ProfileId.Silent) SetProfile(ProfileId.Silent, osd: true, ChangeSource.Thermal); }
         string title = Lang.T("ta_alert_title");
         GhostCardForm dlg =
@@ -3358,7 +3406,8 @@ public sealed class TrayContext : ApplicationContext
                 string name = ""; int max = -1;
                 foreach (var d in Perf.Disks())
                     if (d.TempC > max) { max = d.TempC; name = d.Name; }
-                if (max > 0) ui?.Post(_ => OnSsdSample(name, max), null);
+                DateTime measured = Perf.DisksMeasuredAt;   // several polls share one reading of the disks
+                if (max > 0) ui?.Post(_ => OnSsdSample(name, max, measured), null);
             }
             catch { }
             finally { Interlocked.Exchange(ref _ssdBusy, 0); }
@@ -3403,7 +3452,7 @@ public sealed class TrayContext : ApplicationContext
         ShowCard("//CHARGE", Lang.T("charge_ext_title"), text);
     }
 
-    private void OnSsdSample(string name, int temp)
+    private void OnSsdSample(string name, int temp, DateTime measured)
     {
         if (!_settings.SsdAlertEnabled) return;
         var now = DateTime.Now;
@@ -3412,8 +3461,12 @@ public sealed class TrayContext : ApplicationContext
         if (now - _lastSsdSampleAt > TimeSpan.FromSeconds(60)) _ssdOverSince = null;
         _lastSsdSampleAt = now;
         if (temp < _settings.SsdAlertDegrees) { _ssdOverSince = null; return; }
-        _ssdOverSince ??= now;
-        if ((now - _ssdOverSince.Value).TotalSeconds < SsdAlertDwellSeconds) return;
+        // The dwell is counted between READINGS of the disks, not between polls: the same reading
+        // arrives with several polls (the list is refreshed every 10 s, 20 s with nothing on
+        // screen), and the alert needs one taken at least 30 s after the first hot one. A drive
+        // that cooled in between shows up cool in that later reading and restarts the dwell.
+        _ssdOverSince ??= measured;
+        if ((measured - _ssdOverSince.Value).TotalSeconds < SsdAlertDwellSeconds) return;
         if (now - _lastSsdAlert < ThermalCooldown) return;
         _lastSsdAlert = now;
         string text = string.Format(Lang.T("ssd_alert_text"), name, temp, _settings.SsdAlertDegrees);
@@ -3642,6 +3695,17 @@ public sealed class TrayContext : ApplicationContext
             // Silent from Balanced, so don't re-detect — keep the profile the user chose.
             if (Ec.ReadByte(_device!.FanMode) == 0x8D) return;
             actual = Ec.GetCurrent(_device!);
+        }
+        if (actual != _current)
+        {
+            // A change is taken up only when the hardware says so NOW: the bytes above may be of
+            // different ages (one refreshed by another reader, the other remembered), and a profile
+            // put together from an old half and a new half would be logged as a change that never was.
+            using (Ec.Fresh())
+            {
+                if (Ec.ReadByte(_device!.FanMode) == 0x8D) return;
+                actual = Ec.GetCurrent(_device!);
+            }
         }
         if (actual != _current)
         {

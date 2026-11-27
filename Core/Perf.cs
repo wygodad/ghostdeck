@@ -332,6 +332,10 @@ internal static class Perf
     public static bool NothingShown { get; set; }
     private static int DisksEverySeconds => NothingShown ? 20 : 10;
 
+    private static DateTime _disksMeasured = DateTime.MinValue;
+    /// <summary>When the list handed out by <see cref="Disks"/> was read from the drives (local time).</summary>
+    public static DateTime DisksMeasuredAt => _disksMeasured;
+
     /// <summary>
     /// Everything here that queries Windows and waits: call from a worker so that the cached
     /// getters below have an answer when the window thread asks.
@@ -388,19 +392,26 @@ internal static class Perf
             }
             catch { }
 
-            var usage = VolumeUsageByDiskIndex();
+            var rows = new List<(string Id, string Name, double Gb, string? ObjectId)>();
+            using (var pd = new System.Management.ManagementObjectSearcher(
+                ns, "SELECT ObjectId, DeviceId, FriendlyName, Size FROM MSFT_PhysicalDisk"))
+                foreach (var o in pd.Get())
+                {
+                    string rid = o["DeviceId"]?.ToString() ?? "";
+                    string rname = o["FriendlyName"]?.ToString() is { Length: > 0 } n ? n : "Disk " + rid;
+                    double rgb = o["Size"] != null ? Convert.ToUInt64(o["Size"]) / 1e9 : 0;
+                    rows.Add((rid, rname, rgb, o["ObjectId"]?.ToString()));
+                }
 
-            using var pd = new System.Management.ManagementObjectSearcher(
-                ns, "SELECT ObjectId, DeviceId, FriendlyName, Size FROM MSFT_PhysicalDisk");
-            foreach (var o in pd.Get())
+            // Used space is remembered for a minute, but only for the same set of disks: a disk
+            // number handed to another drive must not show the previous drive's numbers.
+            var usage = VolumeUsageByDiskIndex(string.Join("|", rows.Select(r => r.Id + ":" + r.Name + ":" + r.Gb.ToString("F0"))));
+
+            foreach (var (id, name, gb, objectId) in rows)
             {
-                string id = o["DeviceId"]?.ToString() ?? "";
-                string name = o["FriendlyName"]?.ToString() is { Length: > 0 } n ? n : "Disk " + id;
-                double gb = o["Size"] != null ? Convert.ToUInt64(o["Size"]) / 1e9 : 0;
-
                 int idx = int.TryParse(id, out int pi) ? pi : -1;
                 if (!temps.TryGetValue(id, out int t) || t <= 0)
-                    t = TempViaAssociation(ns, o["ObjectId"]?.ToString());
+                    t = TempViaAssociation(ns, objectId);
                 if (t <= 0 && idx >= 0)
                     t = TempViaIoctl(idx);       // WMI counter absent on many systems - ask the device itself
                 if (t <= 0 && idx >= 0)
@@ -412,6 +423,7 @@ internal static class Perf
         }
         catch { }
         _disks = list.OrderBy(d => d.Index).ToList();   // Windows disk order (Disk 0, Disk 1…)
+        _disksMeasured = DateTime.Now;
         return _disks;
     }
 
@@ -495,12 +507,14 @@ internal static class Perf
     // Win32_DiskDrive index): partition -> logical-disk associations in root\cimv2.
     // Used space moves slowly and costs one WMI query per partition (each of them a registry
     // write on Windows 11 26H2, see Ec.Shared): asked once a minute, not with every disk refresh.
-    private static Dictionary<int, (double used, double vol)> _usage = new();
-    private static DateTime _usageAt = DateTime.MinValue;
+    // One snapshot: the map, when it was read and for which set of disks. Replaced as a whole, so
+    // a reader on another thread sees the old one or the new one, never a mix.
+    private sealed record UsageSnapshot(Dictionary<int, (double used, double vol)> Map, DateTime At, string Disks);
+    private static volatile UsageSnapshot? _usage;
 
-    private static Dictionary<int, (double used, double vol)> VolumeUsageByDiskIndex()
+    private static Dictionary<int, (double used, double vol)> VolumeUsageByDiskIndex(string disks)
     {
-        if ((DateTime.UtcNow - _usageAt).TotalSeconds < 60 && _usage.Count > 0) return _usage;
+        if (_usage is { } known && known.Disks == disks && (DateTime.UtcNow - known.At).TotalSeconds < 60) return known.Map;
         var map = new Dictionary<int, (double, double)>();
         try
         {
@@ -521,8 +535,7 @@ internal static class Perf
                     map[idx] = (cur.Item1 + Math.Max(0, size - free), cur.Item2 + size);
                 }
             }
-            _usage = map;
-            _usageAt = DateTime.UtcNow;
+            _usage = new UsageSnapshot(map, DateTime.UtcNow, disks);   // also when it is empty: an answer, not a failure
         }
         catch { }
         return map;
