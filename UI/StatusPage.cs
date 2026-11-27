@@ -103,7 +103,7 @@ public sealed partial class StatusPage : ThemedPage
         _hist.HeightChanged += () => { if (_statusSub == 4) { Relayout(); _canvas.Rebuild(); } };
         _canvas.Controls.Add(_hist);
 
-        _timer.Tick += (_, _) => RefreshAsync();
+        _timer.Tick += (_, _) => { if (OnScreen) RefreshAsync(); };   // a minimized window asks for nothing
         // Hidden page: stop the timer AND drop the offscreen buffer. It is sized to the whole
         // scrollable content (measured 6.4 MB at 1600x980) and, since pages are never disposed,
         // it would otherwise stay allocated for the rest of the session. OnPaint re-renders when

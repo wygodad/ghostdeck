@@ -128,6 +128,7 @@ public sealed class FanCurvePage : ThemedPage
 
         _live = new FanLiveFeed(this, () => _dev,
                                 () => _fc != null && D.Status().Known && !D.Simulating());
+        _live.TickWhen = () => OnScreen;   // a minimized window asks for nothing; a read after a write still goes out
         _live.Updated += OnLiveSample;
 
         // Chart-view options. Zones and intents are plain checkboxes; the table is a toggle

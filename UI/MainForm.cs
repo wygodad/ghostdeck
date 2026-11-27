@@ -474,6 +474,18 @@ public sealed class MainForm : Form
         if (_pages.TryGetValue(_active, out var p) && p.Visible) p.LiveRefresh();
     }
 
+    // The pages stop their periodic hardware reads while the window is minimized
+    // (ThemedPage.OnScreen); the shown one is refreshed once when the window comes back, so it
+    // does not wait for its next tick with old values.
+    private bool _wasMinimized;
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        bool min = WindowState == FormWindowState.Minimized;
+        if (_wasMinimized && !min) RefreshActive();
+        _wasMinimized = min;
+    }
+
     /// <summary>True while the fan-curve editor is actively driving the EC (see FanCurvePage).</summary>
     public bool CurveEditorHot =>
         _pages.TryGetValue(MainTab.FanCurve, out var p) && p is FanCurvePage fc && fc.CurveHot;
