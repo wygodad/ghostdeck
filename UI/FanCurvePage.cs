@@ -533,6 +533,10 @@ public sealed class FanCurvePage : ThemedPage
 
     // Ask the feed for a reading now (after a write, so the switch reflects it without
     // waiting for the next tick). The feed itself keeps every WMI call off the UI thread.
+    // A state changed elsewhere, or the window came back from minimized (MainForm.OnResize): the
+    // live values are read now instead of waiting for the next tick. One worker at a time (FanLiveFeed).
+    public override void LiveRefresh() { if (OnScreen && _fc != null && _dev != null) _live.Poll(); }
+
     private void RefreshMode()
     {
         if (_fc != null && _dev != null) _live.Poll();

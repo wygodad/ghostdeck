@@ -61,9 +61,9 @@ public sealed class TrayContext : ApplicationContext
     private DateTime? _tempOverSince;          // when CPU/GPU first crossed the thermal-alert threshold
     private DateTime _lastTempAlert = DateTime.MinValue;
     private int _thermalBusy;                  // 1 while a background EC temperature read is in flight
-    private DateTime? _ssdOverSince;           // when the hottest disk first crossed the SSD-alert threshold
+    private readonly Dictionary<string, DateTime> _ssdOverSince = new();   // per disk: the reading (UTC) in which it first crossed the SSD-alert threshold
     private DateTime _lastSsdAlert = DateTime.MinValue;
-    private DateTime _lastSsdSampleAt = DateTime.MinValue;   // gap detection: a pause restarts the dwell
+    private DateTime _ssdReadingAt = DateTime.MinValue;      // the disk reading (UTC) judged last; gap detection: a pause restarts the dwell
     private int _ssdBusy;                      // 1 while a background disk-temperature read is in flight
     private ToolStripMenuItem? _coolerItem;
     private OverlayForm? _overlay;             // gaming status overlay (lazy)
@@ -1718,10 +1718,13 @@ public sealed class TrayContext : ApplicationContext
         if (s.CurvePreset is { } cp)
             Step("fan curve", () => ApplyPresetFromTray(cp.Length == 0 ? null : cp, osd: false));
         if (s.FanBoost is { } fb)
-        {
-            RefreshBoostState();   // the fan key may have changed it since the poll last looked
-            if (fb != _coolerBoost) Step("fan boost", () => SetCoolerBoostState(fb, osd: false));
-        }
+            Step("fan boost", () =>
+            {
+                // the fan key may have changed it since the poll last looked; a controller that
+                // does not answer is a failed step, not "already as asked"
+                if (!RefreshBoostState(out string? why)) { _opError = why ?? Lang.T("log_read_fail"); return; }
+                if (fb != _coolerBoost) SetCoolerBoostState(fb, osd: false);
+            });
         if (s.Turbo is { } tb) Step("turbo", () => SetTurboFromScene(tb, source));
         // Schedule/battery-rule scenes must not defeat an active travel mode: the limit is
         // skipped and the pending revert survives. A scene run by hand is an explicit choice.
@@ -1766,10 +1769,13 @@ public sealed class TrayContext : ApplicationContext
         if (s.TrueColor is { } tcp) Step("True Color", () => ApplyTrueColor(tcp, source, manual: false));
         if (s.KbdLight is { } kl) Step("keyboard light", () => SetKbdLight(kl, source, osd: false));
         if (s.Webcam is { } wc && _webcamSupported)
-        {
-            RefreshWebcamState();   // the camera key may have changed it since the poll last looked
-            if (wc != _webcamOn) Step("webcam", () => SetWebcamState(wc, source, osd: false));
-        }
+            Step("webcam", () =>
+            {
+                // the camera key may have changed it since the poll last looked; a controller that
+                // does not answer is a failed step, not "already as asked"
+                if (!RefreshWebcamState(out string? why)) { _opError = why ?? Lang.T("log_read_fail"); return; }
+                if (wc != _webcamOn) SetWebcamState(wc, source, osd: false);
+            });
         if (s.Mic is { } mc && Microphone.State() is >= 0 and var mst && (mst == 1) != mc)
             Step("microphone", () => SetMicState(mc, source, osd: false));
         if (s.WinLock is { } wl) Step("Windows key lock", () => SetWinLockState(wl, source, osd: false));
@@ -1808,22 +1814,27 @@ public sealed class TrayContext : ApplicationContext
     // cannot re-enable the camera, so turning ON warns instead of silently failing.
     private void ToggleWebcam()
     {
-        RefreshWebcamState();   // toggle from what the controller holds now, not from the poll's last look
+        // toggle from what the controller holds now, not from the poll's last look; when it cannot
+        // be read there is no direction to toggle to
+        if (!RefreshWebcamState(out string? why)) { ShowReadFailed(why); return; }
         SetWebcamState(!_webcamOn, ChangeSource.Hotkey);
     }
 
     // The camera switch as the controller holds it NOW. The poll follows it with a delay (a few
     // seconds, more with nothing on screen), so whatever decides on it asks the hardware first.
-    private void RefreshWebcamState()
+    // False = the controller did not answer: the caller must not decide on the remembered state.
+    private bool RefreshWebcamState(out string? why)
     {
-        if (_simulate || !_webcamSupported || !Writable || Ec.OnBackupPath) return;
+        why = null;
+        if (_simulate || !_webcamSupported || !Writable || Ec.OnBackupPath) return true;   // nothing to ask
         try
         {
             bool wc;
             using (Ec.Fresh()) wc = Ec.GetWebcam();
             if (wc != _webcamOn) { _webcamOn = wc; if (_main is { IsDisposed: false }) _main.RefreshActive(); }
+            return true;
         }
-        catch { }
+        catch (Exception ex) { why = ex.Message; return false; }
     }
 
     private void SetWebcamState(bool on, ChangeSource source, bool osd = true)
@@ -1885,23 +1896,46 @@ public sealed class TrayContext : ApplicationContext
     // ---------------- cooler boost (max fans) ----------------
     private void ToggleCoolerBoost()
     {
-        RefreshBoostState();   // toggle from what the controller holds now, not from the poll's last look
+        // toggle from what the controller holds now, not from the poll's last look; when it cannot
+        // be read there is no direction to toggle to
+        if (!RefreshBoostState(out string? why)) { ShowReadFailed(why); return; }
         SetCoolerBoostState(!_coolerBoost);
     }
 
     // Fan Boost as the controller holds it NOW. The poll follows it with a delay (a few seconds,
     // more with nothing on screen), so whatever decides or writes on it asks the hardware first.
     // A change found here is taken up the way the poll takes it up (timer, menu).
-    private void RefreshBoostState()
+    // False = the controller did not answer: the caller must not decide on the remembered state.
+    private bool RefreshBoostState(out string? why)
     {
-        if (_simulate || !Writable || Ec.OnBackupPath) return;
+        why = null;
+        if (_simulate || !Writable || Ec.OnBackupPath) return true;   // nothing to ask: the remembered state is all there is
         try
         {
             bool cb;
             using (Ec.Fresh()) cb = Ec.GetCoolerBoost(_device!);
-            if (cb != _coolerBoost) { _coolerBoost = cb; ArmBoostTimer(cb); UpdateCoolerBoostMenu(); }
+            TakeUpBoost(cb);
+            return true;
         }
-        catch { }
+        catch (Exception ex) { why = ex.Message; return false; }
+    }
+
+    // Fan Boost found in another state than remembered (the fan key, the vendor's app, the
+    // firmware): the auto-off timer follows it (#172), and a boost that ended elsewhere takes the
+    // remembered fan mode with it - that mode belonged to the boost that is over.
+    private void TakeUpBoost(bool cb)
+    {
+        if (cb == _coolerBoost) return;
+        _coolerBoost = cb;
+        if (!cb) _fanBeforeBoost = null;
+        ArmBoostTimer(cb);
+        UpdateCoolerBoostMenu();
+    }
+
+    private void ShowReadFailed(string? why)
+    {
+        _opError = why ?? Lang.T("log_read_fail");
+        _osd.ShowProfile(OsdPrefix + Lang.T("err"), _opError, Color.Firebrick);
     }
 
     // (#51) Optional auto-off timer: Fan Boost is the one control users forget to switch back,
@@ -1920,6 +1954,7 @@ public sealed class TrayContext : ApplicationContext
     {
         _boostOnAt = on ? Environment.TickCount64 : 0;
         _boostCoolReads = 0;
+        _boostRetries = 0;
         _boostTimer?.Stop();
         _boostTimer?.Dispose();
         _boostTimer = null;
@@ -1932,11 +1967,23 @@ public sealed class TrayContext : ApplicationContext
             // Turning the fans down in the middle of a composed EC operation would change what that
             // operation is measuring or writing. Wait for it instead of dropping the auto-off.
             if (_ecBusy > 0) return;
-            ArmBoostTimer(false);
-            if (_coolerBoost) SetCoolerBoostState(false, auto: true);
+            if (!_coolerBoost) { ArmBoostTimer(false); return; }
+            // Done (switched off, or found already off): the call disarmed this timer itself.
+            if (SetCoolerBoostState(false, auto: true)) return;
+            // The controller could not be read or written. The auto-off is not dropped: it tries
+            // again every 10 s, for a minute, and then gives up with a line in the history.
+            if (++_boostRetries > BoostRetriesMax)
+            {
+                ArmBoostTimer(false);
+                ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("log_read_fail"), _opError ?? "");
+            }
+            else if (_boostTimer is { } t) t.Interval = 10_000;
         };
         _boostTimer.Start();
     }
+
+    private int _boostRetries;
+    private const int BoostRetriesMax = 6;
 
     // (roadmap #37) Fan Boost hands the fans back once the hotter of CPU and GPU has stayed below
     // the chosen temperature. Called with every hardware reading while the option is on; the
@@ -1945,35 +1992,61 @@ public sealed class TrayContext : ApplicationContext
     {
         int target = _settings.FanBoostUntilTemp;
         if (target <= 0 || !_coolerBoost || !Writable || _ecBusy > 0) { _boostCoolReads = 0; return; }
+        if (_boostRetries > BoostRetriesMax) return;   // the switch-off failed repeatedly: left to the user until Fan Boost changes state
         int worst = Math.Max(hw.CpuTemp, hw.GpuTemp);
         if (worst <= 0) return;                                   // no reading this time
         if (worst >= target) { _boostCoolReads = 0; return; }
         if (Environment.TickCount64 - _boostOnAt < BoostCoolMinMs) return;
         if (++_boostCoolReads < BoostCoolReadsNeeded) return;
-        ArmBoostTimer(false);
-        SetCoolerBoostState(false, auto: true, autoText: string.Format(Lang.T("fb_cooled"), worst));
+        // The reading that ends the boost is asked from the hardware now: the one that came with
+        // the poll may be a few seconds old, and the laptop may have warmed up again since. One
+        // read of two bytes, only at the moment the condition is met. Not read, or not switched
+        // off: the next reading tries again (the count stays one short of the goal).
+        _boostCoolReads = BoostCoolReadsNeeded - 1;
+        try
+        {
+            using (Ec.Fresh())
+            {
+                var t = Ec.ReadMany(new[] { _device!.CpuTemp, _device!.GpuTemp });
+                worst = Math.Max(t[0], t[1]);
+            }
+        }
+        catch { return; }
+        if (worst <= 0) return;
+        if (worst >= target) { _boostCoolReads = 0; return; }
+        if (!SetCoolerBoostState(false, auto: true, autoText: string.Format(Lang.T("fb_cooled"), worst))) _boostRetries++;
     }
 
     // auto = the boost timer fired (#51) or the laptop cooled down (#37); it only changes the
     // on-screen wording (autoText replaces the timer's line).
     // osd = false lets a scene (#21) flip boost silently under its own single toast.
-    private void SetCoolerBoostState(bool next, bool auto = false, bool osd = true, string? autoText = null)
+    // True = Fan Boost is in the asked state now (switched, or found there already). False = it
+    // is not known to be: unsupported here, or the controller could not be read or written
+    // (_opError says why). The automatic callers use it to try again.
+    private bool SetCoolerBoostState(bool next, bool auto = false, bool osd = true, string? autoText = null)
     {
         autoText ??= Lang.T("fb_auto_off");
-        if (!Writable) { ShowState(); UpdateCoolerBoostMenu(); return; }
+        if (!Writable) { ShowState(); UpdateCoolerBoostMenu(); return false; }
         if (next && !auto) Stats.CountUse(_settings, "fanBoost");
         if (Ec.OnBackupPath)   // the Fan Boost register has no slot there
         {
             _opError = Lang.T("backup_na");
             if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("cooler_boost"), Lang.T("backup_na"), Color.Gray);
             UpdateCoolerBoostMenu();
-            return;
+            return false;
         }
         // Decide on the state the controller holds now. An automatic OFF that finds Fan Boost
         // already switched off elsewhere must not write the fan mode back: the mode may have
         // been set since (a curve switched on), and re-asserting the old one would undo it.
-        RefreshBoostState();
-        if (next == _coolerBoost) { UpdateCoolerBoostMenu(); return; }
+        // When the controller does not answer nothing is written: the remembered state may be the
+        // old one, and the fan mode kept from before the boost with it.
+        if (!RefreshBoostState(out string? why))
+        {
+            _opError = why ?? Lang.T("log_read_fail");
+            if (osd && !auto) _osd.ShowProfile(OsdPrefix + Lang.T("err"), _opError, Color.Firebrick);
+            return false;
+        }
+        if (next == _coolerBoost) { UpdateCoolerBoostMenu(); return true; }
         using var _ec = EcBusy();
         try
         {
@@ -2013,11 +2086,14 @@ public sealed class TrayContext : ApplicationContext
                 auto ? autoText : Lang.T(next ? "cooler_boost_on" : "cooler_boost_off"),
                 next ? Color.FromArgb(0x17, 0xC0, 0xEB) : Color.Gray);
             UpdateCoolerBoostMenu();
+            return true;
         }
         catch (Exception ex)
         {
             _opError = ex.Message;
-            _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+            // an automatic OFF tries again on its own; one message, not one every 10 s
+            if (!auto || _boostRetries == 0) _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+            return false;
         }
     }
 
@@ -3231,9 +3307,12 @@ public sealed class TrayContext : ApplicationContext
                     (short)hw.CpuFan, (short)hw.GpuFan, hw.CpuRpm, hw.GpuRpm, (short)load, _current,
                     (short)FpsMonitor.CurrentFps));
                 if (_settings.TempAlertEnabled) ui?.Post(_ => OnThermalSample(hw), null);
-                if (_settings.FanBoostUntilTemp > 0 && _coolerBoost) ui?.Post(_ => OnBoostCoolSample(hw), null);
+                // The two below act on the sample (an EC write, a saved setting): one read for a
+                // model entry that was replaced meanwhile (a model-database update) is dropped.
+                if (_settings.FanBoostUntilTemp > 0 && _coolerBoost)
+                    ui?.Post(_ => { if (ReferenceEquals(dev, _device)) OnBoostCoolSample(hw); }, null);
                 if (!Ec.OnBackupPath)   // the charge register has no slot on the backup path
-                    ui?.Post(_ => OnChargeSample(hw.ChargeLimit), null);   // someone else may have moved the threshold
+                    ui?.Post(_ => { if (ReferenceEquals(dev, _device)) OnChargeSample(hw.ChargeLimit); }, null);   // someone else may have moved the threshold
                 if (_settings.TempTrayCpu || _settings.TempTrayGpu || _settings.TempTraySsd)
                 {
                     // hottest disk, as the SSD alert sees it; Disks() caches for 10 s, so this
@@ -3377,7 +3456,7 @@ public sealed class TrayContext : ApplicationContext
     {
         bool canBoost = Writable && !Ec.OnBackupPath && !_coolerBoost;
         bool canSilent = Writable && _current != ProfileId.Silent;
-        void Boost() { RefreshBoostState(); if (!_coolerBoost) SetCoolerBoostState(true); }
+        void Boost() { if (RefreshBoostState(out _) && _coolerBoost) return; SetCoolerBoostState(true); }   // unread: the call asks again and reports it
         void Silent() { if (_current != ProfileId.Silent) SetProfile(ProfileId.Silent, osd: true, ChangeSource.Thermal); }
         string title = Lang.T("ta_alert_title");
         GhostCardForm dlg =
@@ -3396,18 +3475,16 @@ public sealed class TrayContext : ApplicationContext
 
     private void SampleSsd()
     {
-        if (!_settings.SsdAlertEnabled) { _ssdOverSince = null; return; }
+        if (!_settings.SsdAlertEnabled) { _ssdOverSince.Clear(); return; }
         if (Interlocked.Exchange(ref _ssdBusy, 1) != 0) return;
         var ui = _ui;
         Task.Run(() =>
         {
             try
             {
-                string name = ""; int max = -1;
-                foreach (var d in Perf.Disks())
-                    if (d.TempC > max) { max = d.TempC; name = d.Name; }
-                DateTime measured = Perf.DisksMeasuredAt;   // several polls share one reading of the disks
-                if (max > 0) ui?.Post(_ => OnSsdSample(name, max, measured), null);
+                // the list and the time it was read, as one object; several polls share one reading
+                var reading = Perf.DisksReading();
+                ui?.Post(_ => OnSsdSample(reading), null);
             }
             catch { }
             finally { Interlocked.Exchange(ref _ssdBusy, 0); }
@@ -3452,21 +3529,32 @@ public sealed class TrayContext : ApplicationContext
         ShowCard("//CHARGE", Lang.T("charge_ext_title"), text);
     }
 
-    private void OnSsdSample(string name, int temp, DateTime measured)
+    private void OnSsdSample(Perf.DiskReading reading)
     {
         if (!_settings.SsdAlertEnabled) return;
-        var now = DateTime.Now;
-        // A gap in samples (sleep, the toggle off and on, drives briefly not reporting)
-        // restarts the dwell - a stale start time would let a single hot blip alert instantly.
-        if (now - _lastSsdSampleAt > TimeSpan.FromSeconds(60)) _ssdOverSince = null;
-        _lastSsdSampleAt = now;
-        if (temp < _settings.SsdAlertDegrees) { _ssdOverSince = null; return; }
         // The dwell is counted between READINGS of the disks, not between polls: the same reading
         // arrives with several polls (the list is refreshed every 10 s, 20 s with nothing on
-        // screen), and the alert needs one taken at least 30 s after the first hot one. A drive
-        // that cooled in between shows up cool in that later reading and restarts the dwell.
-        _ssdOverSince ??= measured;
-        if ((measured - _ssdOverSince.Value).TotalSeconds < SsdAlertDwellSeconds) return;
+        // screen), and the alert needs one taken at least 30 s after the first hot one.
+        if (reading.At <= _ssdReadingAt) return;   // judged already (or an older one arriving late)
+        // A gap between readings (sleep, the toggle off and on) or a query that did not answer
+        // restarts the dwell - a stale start time would let a single hot blip alert instantly.
+        if (!reading.Ok || (reading.At - _ssdReadingAt).TotalSeconds > 60) _ssdOverSince.Clear();
+        _ssdReadingAt = reading.At;
+        int limit = _settings.SsdAlertDegrees;
+        static string Key(Perf.DiskInfo d) => d.Index + ":" + d.Name;
+        // Each drive has its own dwell: one that cooled, reports no temperature or is gone from
+        // this reading starts over, and two drives each hot for a moment do not add up.
+        foreach (var k in _ssdOverSince.Keys.ToList())
+            if (!reading.List.Any(d => d.TempC >= limit && Key(d) == k)) _ssdOverSince.Remove(k);
+        string name = ""; int temp = -1;
+        foreach (var d in reading.List)
+        {
+            if (d.TempC < limit) continue;
+            if (!_ssdOverSince.TryGetValue(Key(d), out var since)) { _ssdOverSince[Key(d)] = reading.At; continue; }
+            if ((reading.At - since).TotalSeconds >= SsdAlertDwellSeconds && d.TempC > temp) { temp = d.TempC; name = d.Name; }
+        }
+        if (temp < 0) return;
+        var now = DateTime.Now;
         if (now - _lastSsdAlert < ThermalCooldown) return;
         _lastSsdAlert = now;
         string text = string.Format(Lang.T("ssd_alert_text"), name, temp, _settings.SsdAlertDegrees);
@@ -3671,7 +3759,7 @@ public sealed class TrayContext : ApplicationContext
             using (Ec.Shared(age)) cb = Ec.GetCoolerBoost(_device!);
             // (#172) Turned on by the laptop's own fan key or by MSI's app: the auto-off timer is the
             // user's rule for Fan Boost as such, so it starts here too (and stops when it goes off).
-            if (cb != _coolerBoost) { _coolerBoost = cb; ArmBoostTimer(cb); UpdateCoolerBoostMenu(); }
+            TakeUpBoost(cb);
 
             // (#27) The Fn camera key flips the same EC bit — keep the Scenarios brick in sync.
             if (_webcamSupported)
@@ -3701,11 +3789,10 @@ public sealed class TrayContext : ApplicationContext
             // A change is taken up only when the hardware says so NOW: the bytes above may be of
             // different ages (one refreshed by another reader, the other remembered), and a profile
             // put together from an old half and a new half would be logged as a change that never was.
+            // Both bytes in one go, and a read that fails is no answer: "Balanced" standing in for
+            // a failed read would be logged as a change.
             using (Ec.Fresh())
-            {
-                if (Ec.ReadByte(_device!.FanMode) == 0x8D) return;
-                actual = Ec.GetCurrent(_device!);
-            }
+                if (!Ec.TryGetCurrent(_device!, out actual, out byte fanNow) || fanNow == 0x8D) return;
         }
         if (actual != _current)
         {
