@@ -90,6 +90,7 @@ internal static unsafe class DiskWrites
     // full mode only: writes through a key handle whose name has not arrived yet (key handle -> program -> count).
     // Windows names the keys that were open before the window in its list at the stop.
     private static readonly Dictionary<ulong, Dictionary<string, long>> _regWait = new();
+    private static readonly Dictionary<string, long> _regSetInfo = new();        // test log only: set-information calls per program in a window
     private static long _callbackErrors;
     private static string _firstCallbackError = "";
     private static readonly Dictionary<(Guid, byte, byte), (long Count, string Sample)> _seenEvents = new();   // test builds: what arrives in a full window
@@ -359,12 +360,15 @@ internal static unsafe class DiskWrites
             {
                 long unnamed = 0;
                 foreach (var waiters in _regWait.Values)
-                    foreach (var w in waiters) { CreditRegistry("", w.Key, w.Value); unnamed += w.Value; }
+                    foreach (var w in waiters) { CreditRegistry("", "", w.Key[..w.Key.IndexOf('\u0001')], w.Value); unnamed += w.Value; }
                 _regWait.Clear();
+                string setInfo = string.Join(", ", _regSetInfo.OrderByDescending(k => k.Value).Take(6).Select(k => $"{k.Key}={k.Value}"));
+                _regSetInfo.Clear();
                 string seen = string.Join(" | ", _seenEvents.OrderByDescending(k => k.Value.Count).Take(24).Select(k => $"{k.Key.Item2}:{k.Key.Item3} x{k.Value.Count} {k.Value.Sample}"));
                 int day = _dayKey;
-                string top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(8).Select(k => $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]}"));
-                line = $"full window: registry events {Interlocked.Read(ref _regEvents):N0}, writes counted {Interlocked.Read(ref _regWrites):N0} (key never named: {unnamed:N0}), key names {_kcb.Count:N0}, callback errors {Interlocked.Read(ref _callbackErrors)} {_firstCallbackError}; writers today: {top}; seen (opcode:version): {seen}";
+                string top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(8).Select(k =>
+                    $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]} [{string.Join(" ; ", k.Value.Keys.OrderByDescending(x => x.Value).Take(3).Select(x => HiveDisplay(x.Key) + " x" + x.Value))}]"));
+                line = $"full window: registry events {Interlocked.Read(ref _regEvents):N0}, changes counted (set value, delete value, delete key) {Interlocked.Read(ref _regWrites):N0} (key never named: {unnamed:N0}), key names {_kcb.Count:N0}, callback errors {Interlocked.Read(ref _callbackErrors)} {_firstCallbackError}; set-information calls, not counted: {setInfo}; changes since this build started: {top}; seen (opcode:version): {seen}";
                 _kcb.Clear();
             }
             Note(line);
@@ -651,50 +655,75 @@ internal static unsafe class DiskWrites
                 {
                     // writes that waited for this key's name
                     if (_regWait.Remove(handle, out var waiters))
-                        foreach (var w in waiters) CreditRegistry(name, w.Key, w.Value);
+                        foreach (var w in waiters) { int cut = w.Key.IndexOf('\u0001'); CreditRegistry(name, w.Key[(cut + 1)..], w.Key[..cut], w.Value); }
                     if (opcode == 23) _kcb.Remove(handle);
                     else if (_kcb.Count < 400_000) _kcb[handle] = name;
                 }
                 return;
             }
-            case 12: case 14: case 15: case 20:
+            // Only what changes the content of a hive counts as a write: set value, delete value,
+            // delete key. 20 (set key information) is asked for on plain opens too and changes nothing
+            // that is stored, so it is only tallied for the test log.
+            case 20:
+            {
+                if (!Verbose) return;
+                uint pid = *(uint*)(r + 12);
+                if (pid == uint.MaxValue) return;
+                lock (_lock)
+                {
+                    string prog = ProgramOf(pid);
+                    _regSetInfo[prog] = (_regSetInfo.TryGetValue(prog, out long n) ? n : 0) + 1;
+                }
+                return;
+            }
+            case 12: case 14: case 15:
             {
                 uint pid = *(uint*)(r + 12);
                 if (pid == uint.MaxValue) return;
                 Interlocked.Increment(ref _regWrites);
                 lock (_lock)
                 {
-                    if (!_pidName.TryGetValue(pid, out var prog))
-                    {
-                        try { using var p = Process.GetProcessById((int)pid); prog = p.ProcessName; }
-                        catch { prog = ""; }
-                        _pidName[pid] = prog;
-                    }
-                    if (prog.Length == 0) prog = "pid " + pid;
-                    if (_kcb.TryGetValue(handle, out var key)) { CreditRegistry(key, prog, 1); return; }
-                    // without a known handle the event may carry the whole path itself
+                    string prog = ProgramOf(pid);
                     string own = ReadName(d + 24, len - 24);
-                    if (own.StartsWith(@"\REGISTRY\", StringComparison.OrdinalIgnoreCase)) { CreditRegistry(own, prog, 1); return; }
-                    if (handle == 0 || _regWait.Count >= 200_000) { CreditRegistry("", prog, 1); return; }
+                    // set value / delete value carry the value's name; the key comes from the handle
+                    string value = opcode == 12 ? "" : own;
+                    if (_kcb.TryGetValue(handle, out var key)) { CreditRegistry(key, value, prog, 1); return; }
+                    // without a known handle the event may carry the whole path itself
+                    if (own.StartsWith(@"\REGISTRY\", StringComparison.OrdinalIgnoreCase)) { CreditRegistry(own, "", prog, 1); return; }
+                    if (handle == 0 || _regWait.Count >= 200_000) { CreditRegistry("", "", prog, 1); return; }
                     if (!_regWait.TryGetValue(handle, out var waiters)) _regWait[handle] = waiters = new Dictionary<string, long>();
-                    waiters[prog] = (waiters.TryGetValue(prog, out long n) ? n : 0) + 1;
+                    string who = prog + "\u0001" + value;
+                    waiters[who] = (waiters.TryGetValue(who, out long n) ? n : 0) + 1;
                 }
                 return;
             }
         }
     }
 
-    // caller holds _lock. One or more write operations by a program to a key ("" = key unknown).
-    private static void CreditRegistry(string key, string prog, long count)
+    // caller holds _lock
+    private static string ProgramOf(uint pid)
+    {
+        if (!_pidName.TryGetValue(pid, out var prog))
+        {
+            try { using var p = Process.GetProcessById((int)pid); prog = p.ProcessName; }
+            catch { prog = ""; }
+            _pidName[pid] = prog;
+        }
+        return prog.Length == 0 ? "pid " + pid : prog;
+    }
+
+    // caller holds _lock. One or more changes by a program to a key ("" = key unknown); value = the
+    // value's name when the change was to a value.
+    private static void CreditRegistry(string key, string value, string prog, long count)
     {
         string hive = HiveOfKey(key);
         if (!_reg.TryGetValue((hive, prog), out var rec)) _reg[(hive, prog)] = rec = new RegRec();
         int day = _dayKey;
         rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + count;
         if (key.Length == 0) return;
-        string shortKey = KeyPrefix(key, 7);
-        if (rec.Keys.TryGetValue(shortKey, out long kc)) rec.Keys[shortKey] = kc + count;
-        else if (rec.Keys.Count < 60) rec.Keys[shortKey] = count;
+        string where = value.Length > 0 ? KeyPrefix(key, 14) + " | " + value : KeyPrefix(key, 14);
+        if (rec.Keys.TryGetValue(where, out long kc)) rec.Keys[where] = kc + count;
+        else if (rec.Keys.Count < 60) rec.Keys[where] = count;
     }
 
     // "\REGISTRY\MACHINE\SOFTWARE\x\y" -> "\REGISTRY\MACHINE\SOFTWARE"; a user's hive is "\REGISTRY\USER\<sid>"
@@ -1004,7 +1033,8 @@ internal static unsafe class DiskWrites
         public int V { get; set; } = 1;
         public Dictionary<string, Dictionary<string, long>> Disks { get; set; } = new();
         public List<SavedFile> Files { get; set; } = new();
-        public List<SavedReg> Reg { get; set; } = new();
+        // "Reg2": the first test builds counted set-information calls as writes under "Reg"; that list is not read any more
+        public List<SavedReg> Reg2 { get; set; } = new();
     }
     private sealed class SavedReg
     {
@@ -1041,7 +1071,7 @@ internal static unsafe class DiskWrites
             }
             foreach (var s in sums.Where(s => s.Value.Count > 0)) sf.Files.Add(new SavedFile { P = s.Key, Days = s.Value });
             foreach (var r in _reg.OrderByDescending(r => r.Value.Days.Values.Sum()).Take(200))
-                sf.Reg.Add(new SavedReg { H = r.Key.Hive, G = r.Key.Program, Days = r.Value.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+                sf.Reg2.Add(new SavedReg { H = r.Key.Hive, G = r.Key.Program, Days = r.Value.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
                     Keys = r.Value.Keys.OrderByDescending(k => k.Value).Take(12).ToDictionary(k => k.Key, k => k.Value) });
         }
         string tmp = _file + ".tmp";
@@ -1070,7 +1100,7 @@ internal static unsafe class DiskWrites
                 foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
                 _files[rec.Path] = rec;
             }
-            foreach (var r in sf.Reg ?? new())
+            foreach (var r in sf.Reg2 ?? new())
             {
                 if (string.IsNullOrEmpty(r.H) || string.IsNullOrEmpty(r.G)) continue;
                 var rec = new RegRec();
