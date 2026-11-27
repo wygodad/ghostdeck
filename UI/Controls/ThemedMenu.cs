@@ -27,7 +27,7 @@ public static class ThemedMenu
     }
 
     private static readonly ConditionalWeakTable<ToolStripItem, Look> Looks = new();
-    private static readonly Font MenuFont = Dpi.Font("Segoe UI", 9f);
+    private static readonly Font MenuFont = Dpi.Font("Segoe UI", 10f);
     // Keeps the image column's slot for a line whose marker is drawn; never shown, never disposed.
     private static readonly Bitmap Blank = new(1, 1);
     private static readonly Painter Shared = new();
@@ -39,8 +39,14 @@ public static class ThemedMenu
         if (menu is ContextMenuStrip) menu.Font = MenuFont;
         int box = Math.Max(16, MenuFont.Height);
         if (menu.ImageScalingSize.Width != box) menu.ImageScalingSize = new Size(box, box);
+        // A line you click is taller than its text: room above and below, taken from the menu font
+        // so it follows the scale. Labels and separators keep their own height.
+        int pad = Math.Max(3, MenuFont.Height / 4);
         foreach (ToolStripItem it in menu.Items)
+        {
+            if (it is ToolStripMenuItem && it.Padding.Top != pad) it.Padding = new Padding(it.Padding.Left, pad, it.Padding.Right, pad);
             if (it is ToolStripDropDownItem { HasDropDownItems: true } parent) Apply(parent.DropDown);
+        }
     }
 
     /// <summary>The on/off marker of a switch line: a filled accent dot, or a dim ring.</summary>
@@ -145,7 +151,7 @@ public static class ThemedMenu
             if (Looks.TryGetValue(e.Item, out var l) && (l.Swatch != null || l.Dot != null)) return;
             var r = e.ImageRectangle;
             float s = Math.Min(r.Width, r.Height) * 0.5f;
-            float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
+            float cx = r.Left + r.Width / 2f, cy = e.Item.Height / 2f;   // the middle of the line, where the text sits
             var g = e.Graphics;
             var old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -163,7 +169,7 @@ public static class ThemedMenu
             }
             var r = e.ImageRectangle;
             float box = Math.Min(r.Width, r.Height);
-            float cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f;
+            float cx = r.Left + r.Width / 2f, cy = e.Item.Height / 2f;   // the middle of the line, where the text sits
             var g = e.Graphics;
             var old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;

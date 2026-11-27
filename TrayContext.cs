@@ -926,8 +926,8 @@ public sealed class TrayContext : ApplicationContext
         var oldMenu = _tray.ContextMenuStrip;
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripLabel("GhostDeck") { Font = Dpi.Font("Segoe UI", 9, FontStyle.Bold) });
-        var deviceLine = new ToolStripLabel(DeviceDescriptor()) { Font = Dpi.Font("Segoe UI", 8) };
+        menu.Items.Add(new ToolStripLabel("GhostDeck") { Font = Dpi.Font("Segoe UI", 10, FontStyle.Bold) });
+        var deviceLine = new ToolStripLabel(DeviceDescriptor()) { Font = Dpi.Font("Segoe UI", 9) };
         ThemedMenu.Tone(deviceLine, MenuTone.Muted);
         menu.Items.Add(deviceLine);
         menu.Items.Add(new ToolStripSeparator());
@@ -936,7 +936,7 @@ public sealed class TrayContext : ApplicationContext
         {
             var fw = new ToolStripMenuItem(Lang.T("menu_fw_ack"))
             {
-                Font = Dpi.Font("Segoe UI", 9, FontStyle.Bold),
+                Font = Dpi.Font("Segoe UI", 10, FontStyle.Bold),
                 ToolTipText = Lang.T("fw_changed_text"),
             };
             ThemedMenu.Tone(fw, MenuTone.Warn);
@@ -949,7 +949,7 @@ public sealed class TrayContext : ApplicationContext
         {
             var upd = new ToolStripMenuItem(Lang.T("menu_update"))
             {
-                Font = Dpi.Font("Segoe UI", 9, FontStyle.Bold),
+                Font = Dpi.Font("Segoe UI", 10, FontStyle.Bold),
             };
             ThemedMenu.Tone(upd, MenuTone.Good);
             upd.Click += (_, _) => OpenUrl(url);
