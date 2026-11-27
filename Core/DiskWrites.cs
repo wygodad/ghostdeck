@@ -410,7 +410,7 @@ internal static unsafe class DiskWrites
         // between the stop and the start nobody is listening: the disks' own counters say how much that was
         long gap = Math.Max(0, WrittenNow() - before);
         if (gap > 0 && before > 0) lock (_lock) Credit(Rec(GapPath, 0), gap);
-        Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, written meanwhile {gap / 1048576} MB, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; {Diag}");
+        Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, written meanwhile {gap / 1048576} MB, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; EC reads sent {Ec.ReadCounters.Sent:N0}, answered from memory {Ec.ReadCounters.Saved:N0}; {Diag}");
     }
 
     // the sum of all disks' "bytes written" counters, read right now (the sampling keeps its own previous values)
