@@ -87,6 +87,11 @@ internal static unsafe class DiskWrites
     private static readonly Dictionary<(string Hive, string Program), RegRec> _reg = new();
     private static readonly Dictionary<ulong, string> _kcb = new();               // full mode only: key handle -> full key path
     private static long _regEvents, _regWrites, _nextRegMs;
+    // full mode only: writes through a key handle whose name has not arrived yet (key handle -> program -> count).
+    // Windows names the keys that were open before the window in its list at the stop.
+    private static readonly Dictionary<ulong, Dictionary<string, long>> _regWait = new();
+    private static long _callbackErrors;
+    private static string _firstCallbackError = "";
     private static readonly Dictionary<(Guid, byte, byte), (long Count, string Sample)> _seenEvents = new();   // test builds: what arrives in a full window
     private static long _pendingBytes;
     private static bool _rundown;                                                // a stop is in progress: Windows is listing the open files
@@ -346,19 +351,23 @@ internal static unsafe class DiskWrites
         if (_mode == Mode.Full)
         {
             if (now < _fullUntilMs) return;
-            if (Verbose)
-            {
-                string seen, top;
-                lock (_lock)
-                {
-                    seen = string.Join(" | ", _seenEvents.OrderByDescending(k => k.Value.Count).Take(14).Select(k => $"{k.Key.Item1.ToString()[..8]} {k.Key.Item2}:{k.Key.Item3} x{k.Value.Count} {k.Value.Sample}"));
-                    int day = _dayKey;
-                    top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(6).Select(k => $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]}"));
-                    Note($"full window: registry events {Interlocked.Read(ref _regEvents):N0}, writes counted {Interlocked.Read(ref _regWrites):N0}, key names {_kcb.Count}; writers today: {top}; seen: {seen}");
-                }
-            }
-            lock (_lock) _kcb.Clear();
+            // the stop comes first: on the way Windows lists the keys that were open before the window,
+            // and the writes that waited for a key's name get it from that list
             Restart(Mode.Light, now);
+            string line;
+            lock (_lock)
+            {
+                long unnamed = 0;
+                foreach (var waiters in _regWait.Values)
+                    foreach (var w in waiters) { CreditRegistry("", w.Key, w.Value); unnamed += w.Value; }
+                _regWait.Clear();
+                string seen = string.Join(" | ", _seenEvents.OrderByDescending(k => k.Value.Count).Take(24).Select(k => $"{k.Key.Item2}:{k.Key.Item3} x{k.Value.Count} {k.Value.Sample}"));
+                int day = _dayKey;
+                string top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(8).Select(k => $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]}"));
+                line = $"full window: registry events {Interlocked.Read(ref _regEvents):N0}, writes counted {Interlocked.Read(ref _regWrites):N0} (key never named: {unnamed:N0}), key names {_kcb.Count:N0}, callback errors {Interlocked.Read(ref _callbackErrors)} {_firstCallbackError}; writers today: {top}; seen (opcode:version): {seen}";
+                _kcb.Clear();
+            }
+            Note(line);
             return;
         }
         bool wantsProgram, wantsRegistry;
@@ -372,7 +381,7 @@ internal static unsafe class DiskWrites
         }
         if (wantsProgram || wantsRegistry)
         {
-            lock (_lock) { _pidName.Clear(); _keyPid.Clear(); _kcb.Clear(); _seenEvents.Clear(); }
+            lock (_lock) { _pidName.Clear(); _keyPid.Clear(); _kcb.Clear(); _regWait.Clear(); _seenEvents.Clear(); }
             Interlocked.Exchange(ref _regEvents, 0); Interlocked.Exchange(ref _regWrites, 0);
             Restart(Mode.Full, now);
             _fullUntilMs = now + 30_000;
@@ -507,7 +516,18 @@ internal static unsafe class DiskWrites
     // Layouts read from real events on Windows 11 (DOC, par. 5.7): EVENT_HEADER 80 bytes, process id at 12,
     // provider at 24, version at 42, opcode at 45, data length at 86, data pointer at 96.
 
+    // An exception must never leave the callback: it would unwind the reading call and end the
+    // session's reading thread without a word, and nothing more would arrive until the next start.
     private static void OnEvent(IntPtr record)
+    {
+        try { Dispatch(record); }
+        catch (Exception ex)
+        {
+            if (Interlocked.Increment(ref _callbackErrors) == 1) _firstCallbackError = ex.GetType().Name + ": " + ex.Message;
+        }
+    }
+
+    private static void Dispatch(IntPtr record)
     {
         byte* r = (byte*)record;
         Guid* provider = (Guid*)(r + 24);
@@ -605,7 +625,7 @@ internal static unsafe class DiskWrites
     private static void OnRegistryEvent(byte* r, byte* d, int len, byte opcode, byte version)
     {
         Interlocked.Increment(ref _regEvents);
-        if (Verbose && opcode is 14 or 22 or 24 or 10)
+        if (Verbose)
         {
             lock (_lock)
             {
@@ -613,7 +633,7 @@ internal static unsafe class DiskWrites
                 if (_seenEvents.TryGetValue(k, out var s)) _seenEvents[k] = (s.Count + 1, s.Sample);
                 else
                 {
-                    int n = Math.Min(len, 56);
+                    int n = Math.Min(len, 48);
                     var sb = new StringBuilder(n * 2);
                     for (int i = 0; i < n; i++) sb.Append(d[i].ToString("X2"));
                     _seenEvents[k] = (1, sb.ToString());
@@ -624,15 +644,19 @@ internal static unsafe class DiskWrites
         ulong handle = *(ulong*)(d + 16);
         switch (opcode)
         {
-            case 22: case 24: case 25:
+            case 22: case 23: case 24: case 25:
             {
                 string name = ReadName(d + 24, len - 24);
-                lock (_lock) { if (_kcb.Count < 400_000) _kcb[handle] = name; }
+                lock (_lock)
+                {
+                    // writes that waited for this key's name
+                    if (_regWait.Remove(handle, out var waiters))
+                        foreach (var w in waiters) CreditRegistry(name, w.Key, w.Value);
+                    if (opcode == 23) _kcb.Remove(handle);
+                    else if (_kcb.Count < 400_000) _kcb[handle] = name;
+                }
                 return;
             }
-            case 23:
-                lock (_lock) _kcb.Remove(handle);
-                return;
             case 12: case 14: case 15: case 20:
             {
                 uint pid = *(uint*)(r + 12);
@@ -640,13 +664,6 @@ internal static unsafe class DiskWrites
                 Interlocked.Increment(ref _regWrites);
                 lock (_lock)
                 {
-                    if (!_kcb.TryGetValue(handle, out var key))
-                    {
-                        // without a handle the event carries the whole path itself
-                        string own = ReadName(d + 24, len - 24);
-                        key = own.StartsWith(@"\REGISTRY\", StringComparison.OrdinalIgnoreCase) ? own : "";
-                    }
-                    string hive = HiveOfKey(key);
                     if (!_pidName.TryGetValue(pid, out var prog))
                     {
                         try { using var p = Process.GetProcessById((int)pid); prog = p.ProcessName; }
@@ -654,16 +671,30 @@ internal static unsafe class DiskWrites
                         _pidName[pid] = prog;
                     }
                     if (prog.Length == 0) prog = "pid " + pid;
-                    if (!_reg.TryGetValue((hive, prog), out var rec)) _reg[(hive, prog)] = rec = new RegRec();
-                    int day = _dayKey;
-                    rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + 1;
-                    string shortKey = KeyPrefix(key, 7);
-                    if (rec.Keys.TryGetValue(shortKey, out long kc)) rec.Keys[shortKey] = kc + 1;
-                    else if (rec.Keys.Count < 60) rec.Keys[shortKey] = 1;
+                    if (_kcb.TryGetValue(handle, out var key)) { CreditRegistry(key, prog, 1); return; }
+                    // without a known handle the event may carry the whole path itself
+                    string own = ReadName(d + 24, len - 24);
+                    if (own.StartsWith(@"\REGISTRY\", StringComparison.OrdinalIgnoreCase)) { CreditRegistry(own, prog, 1); return; }
+                    if (handle == 0 || _regWait.Count >= 200_000) { CreditRegistry("", prog, 1); return; }
+                    if (!_regWait.TryGetValue(handle, out var waiters)) _regWait[handle] = waiters = new Dictionary<string, long>();
+                    waiters[prog] = (waiters.TryGetValue(prog, out long n) ? n : 0) + 1;
                 }
                 return;
             }
         }
+    }
+
+    // caller holds _lock. One or more write operations by a program to a key ("" = key unknown).
+    private static void CreditRegistry(string key, string prog, long count)
+    {
+        string hive = HiveOfKey(key);
+        if (!_reg.TryGetValue((hive, prog), out var rec)) _reg[(hive, prog)] = rec = new RegRec();
+        int day = _dayKey;
+        rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + count;
+        if (key.Length == 0) return;
+        string shortKey = KeyPrefix(key, 7);
+        if (rec.Keys.TryGetValue(shortKey, out long kc)) rec.Keys[shortKey] = kc + count;
+        else if (rec.Keys.Count < 60) rec.Keys[shortKey] = count;
     }
 
     // "\REGISTRY\MACHINE\SOFTWARE\x\y" -> "\REGISTRY\MACHINE\SOFTWARE"; a user's hive is "\REGISTRY\USER\<sid>"
@@ -677,6 +708,7 @@ internal static unsafe class DiskWrites
     // the first n segments of a "\A\B\C..." path
     private static string KeyPrefix(string key, int segments)
     {
+        if (key.Length == 0) return key;
         int at = 0;
         for (int i = 0; i < segments; i++)
         {
