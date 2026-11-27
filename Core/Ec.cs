@@ -64,13 +64,15 @@ public static class Ec
     {
         _inst?.Dispose(); _inst = null;
         _pkg?.Dispose(); _pkg = null;
-        Array.Clear(_seenAt);
+        ForgetLocked();
     }
 
     // ---------------- one read, many readers ----------------
-    // Every EC byte is one WMI call, and each WMI call costs more than its round-trip: Windows
-    // 11 26H2 sets and deletes a registry value under HKLM\SOFTWARE\Microsoft\Wbem\Tracing on
-    // every call into a provider, so a busy reader keeps the registry log on the disk growing.
+    // Every EC byte is one WMI call. On the machine this was measured on (Windows 11 26H2,
+    // build 26300) each call into a WMI provider was followed by a value set and deleted under
+    // HKLM\SOFTWARE\Microsoft\Wbem\Tracing\Providers, and with the app closed those changes
+    // stopped; how many bytes of registry log that costs was not isolated. Fewer calls is the
+    // part the app controls.
     // The tray poll, the overlay, the Status page, the Dashboard and the live fan view ask for
     // the same bytes within the same seconds. A reader that only SHOWS or FOLLOWS a value opens
     // a Shared scope; inside it a byte read from the hardware less than the scope's age ago is
@@ -85,7 +87,22 @@ public static class Ec
     // age: temperatures (the scope's age), the fans' duty and speed, and the bytes that only
     // change when something is switched (the charge limit). 0 = the scope's age.
     [ThreadStatic] private static int _sharedFansMs, _sharedStateMs;
+    // A wide tachometer is one number in two bytes. It is remembered as a pair, published only
+    // by the read that fetched both halves one after the other; a single-byte read elsewhere (a
+    // dump, a byte view) never refreshes half of it.
+    private static readonly long[] _pairAt = new long[256];
+    private static readonly int[] _pairVal = new int[256];
     private static long _sent, _saved;
+
+    // caller holds _wmiLock: nothing read so far may be handed out again
+    private static void ForgetLocked()
+    {
+        Array.Clear(_seenAt);
+        Array.Clear(_pairAt);
+    }
+
+    /// <summary>Until disposed, reads on this thread go to the hardware, also inside a Shared scope.</summary>
+    public static SharedScope Fresh() => Shared(0, 0, 0);
 
     /// <summary>Hardware reads sent (WMI calls) and reads answered from memory since the start.</summary>
     public static (long Sent, long Saved) ReadCounters => (Interlocked.Read(ref _sent), Interlocked.Read(ref _saved));
@@ -378,9 +395,9 @@ public static class Ec
         inParams["Data"] = p;
         // a write changes what the controller holds, and not only at this address (a mode byte
         // moves the fans): nothing read before it may be handed out again, also when it fails half-way
-        Array.Clear(_seenAt);
+        ForgetLocked();
         try { inst.InvokeMethod("Set_Data", inParams, null); }
-        finally { Array.Clear(_seenAt); }
+        finally { ForgetLocked(); }
     }
 
     private static byte ReadWith(ManagementObject inst, ManagementClass pkg, byte addr)
@@ -391,11 +408,11 @@ public static class Ec
         p["Bytes"] = bytes;
         using var inParams = inst.GetMethodParameters("Get_Data");
         inParams["Data"] = p;
+        // every caller is inside WithSession, so _wmiLock is held here
+        _sent++;   // counted when the call is made: a call that throws was still sent
         using var outParams = inst.InvokeMethod("Get_Data", inParams, null);
         var outPkg = (ManagementBaseObject)outParams["Data"];
         byte v = ((byte[])outPkg["Bytes"])[1];
-        // every caller is inside WithSession, so _wmiLock is held here
-        _sent++;
         _seenVal[addr] = v;
         _seenAt[addr] = Environment.TickCount64;
         return v;
@@ -903,21 +920,22 @@ public static class Ec
         int raw;
         lock (_wmiLock)
         {
-            // The pair is one number: both halves come from memory or both from the hardware. Left
-            // to the per-byte age, the high byte could be a remembered one and the low byte a new one.
+            // The pair is one number, remembered as one (_pairVal): it is answered from memory only
+            // when THIS reader fetched both halves, one right after the other, recently enough.
+            // The per-byte memory is not used for it: another reader may have refreshed one half.
             int age = _sharedMs;
-            byte low = (byte)(addr + 1);
-            if (_backup == null && age > 0 && SeenLocked(addr, age) && SeenLocked(low, age + 1000))
+            if (_backup == null && age > 0 && _pairAt[addr] != 0 && Environment.TickCount64 - _pairAt[addr] < age)
             {
                 _saved += 2;
-                raw = (_seenVal[addr] << 8) | _seenVal[low];
+                raw = _pairVal[addr];
             }
             else
             {
                 int before = _sharedMs;
                 _sharedMs = 0;
-                try { raw = (ReadRaw(addr) << 8) | ReadRaw(low); }
+                try { raw = (ReadRaw(addr) << 8) | ReadRaw((byte)(addr + 1)); }
                 finally { _sharedMs = before; }
+                if (_backup == null) { _pairVal[addr] = raw; _pairAt[addr] = Environment.TickCount64; }
             }
         }
         if (raw == 0) return 0;
