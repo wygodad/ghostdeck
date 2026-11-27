@@ -64,7 +64,58 @@ public static class Ec
     {
         _inst?.Dispose(); _inst = null;
         _pkg?.Dispose(); _pkg = null;
+        Array.Clear(_seenAt);
     }
+
+    // ---------------- one read, many readers ----------------
+    // Every EC byte is one WMI call, and each WMI call costs more than its round-trip: Windows
+    // 11 26H2 sets and deletes a registry value under HKLM\SOFTWARE\Microsoft\Wbem\Tracing on
+    // every call into a provider, so a busy reader keeps the registry log on the disk growing.
+    // The tray poll, the overlay, the Status page, the Dashboard and the live fan view ask for
+    // the same bytes within the same seconds. A reader that only SHOWS or FOLLOWS a value opens
+    // a Shared scope; inside it a byte read from the hardware less than the scope's age ago is
+    // answered from memory. Everything else reads the hardware as before: a read-modify-write,
+    // a test that watches a fan answer, a dump. Any write through this class forgets all of it,
+    // so a read-back after a write is never an old value.
+    public const int SharedMs = 2500;
+    private static readonly long[] _seenAt = new long[256];   // Environment.TickCount64 of the last hardware read; 0 = none
+    private static readonly byte[] _seenVal = new byte[256];
+    [ThreadStatic] private static int _sharedMs;               // > 0 on this thread: inside a Shared scope of that age
+    private static long _sent, _saved;
+
+    /// <summary>Hardware reads sent (WMI calls) and reads answered from memory since the start.</summary>
+    public static (long Sent, long Saved) ReadCounters => (Interlocked.Read(ref _sent), Interlocked.Read(ref _saved));
+
+    /// <summary>
+    /// For a reader that shows or follows values: until the scope is disposed, reads on this
+    /// thread may be answered from a hardware read at most <paramref name="maxAgeMs"/> old.
+    /// </summary>
+    public static SharedScope Shared(int maxAgeMs = SharedMs)
+    {
+        int before = _sharedMs;
+        _sharedMs = maxAgeMs;
+        return new SharedScope(before);
+    }
+
+    public readonly struct SharedScope : IDisposable
+    {
+        private readonly int _before;
+        internal SharedScope(int before) => _before = before;
+        public void Dispose() => _sharedMs = _before;
+    }
+
+    /// <summary>The read of a read-modify-write: always the hardware, also inside a Shared scope.</summary>
+    private static byte ReadFresh(byte addr)
+    {
+        int before = _sharedMs;
+        _sharedMs = 0;
+        try { return ReadRaw(addr); }
+        finally { _sharedMs = before; }
+    }
+
+    // caller holds _wmiLock
+    private static bool SeenLocked(byte addr, int maxAgeMs) =>
+        _seenAt[addr] != 0 && Environment.TickCount64 - _seenAt[addr] < maxAgeMs;
 
     /// <summary>Force a reconnect on the next EC call (used after sleep/resume).</summary>
     public static void DropSession() { lock (_wmiLock) DropLocked(); EcBlocks.DropCache(); }
@@ -94,8 +145,19 @@ public static class Ec
         WithSession<object?>((i, p) => { body(i, p); return null; });
 
     /// <summary>Read one EC byte (own session handling).</summary>
-    private static byte ReadRaw(byte addr) =>
-        _backup is { } b ? BackupRead(b, addr) : WithSession((inst, pkg) => ReadWith(inst, pkg, addr));
+    private static byte ReadRaw(byte addr)
+    {
+        if (_backup is { } b) return BackupRead(b, addr);
+        int age = _sharedMs;
+        if (age > 0)
+        {
+            lock (_wmiLock)
+            {
+                if (SeenLocked(addr, age)) { _saved++; return _seenVal[addr]; }
+            }
+        }
+        return WithSession((inst, pkg) => ReadWith(inst, pkg, addr));
+    }
 
     /// <summary>Write one EC byte (own session handling).</summary>
     private static void WriteRaw(byte addr, byte val)
@@ -301,7 +363,11 @@ public static class Ec
         p["Bytes"] = bytes;
         using var inParams = inst.GetMethodParameters("Set_Data");
         inParams["Data"] = p;
-        inst.InvokeMethod("Set_Data", inParams, null);
+        // a write changes what the controller holds, and not only at this address (a mode byte
+        // moves the fans): nothing read before it may be handed out again, also when it fails half-way
+        Array.Clear(_seenAt);
+        try { inst.InvokeMethod("Set_Data", inParams, null); }
+        finally { Array.Clear(_seenAt); }
     }
 
     private static byte ReadWith(ManagementObject inst, ManagementClass pkg, byte addr)
@@ -314,7 +380,12 @@ public static class Ec
         inParams["Data"] = p;
         using var outParams = inst.InvokeMethod("Get_Data", inParams, null);
         var outPkg = (ManagementBaseObject)outParams["Data"];
-        return ((byte[])outPkg["Bytes"])[1];
+        byte v = ((byte[])outPkg["Bytes"])[1];
+        // every caller is inside WithSession, so _wmiLock is held here
+        _sent++;
+        _seenVal[addr] = v;
+        _seenAt[addr] = Environment.TickCount64;
+        return v;
     }
 
     public static string ReadFirmware() => _backup != null ? _firmwareCache ?? "" : ProbeFirmware().Firmware;
@@ -590,7 +661,7 @@ public static class Ec
             {
                 if (addr == SuperBattAddr)
                 {
-                    byte cur = ReadRaw(addr);
+                    byte cur = ReadFresh(addr);
                     WriteRaw(addr, (byte)((cur & ~SuperBattMask) | (val & SuperBattMask)));
                 }
                 else WriteRaw(addr, val);
@@ -611,7 +682,7 @@ public static class Ec
     {
         lock (_wmiLock)
         {
-            byte cur = ReadRaw(dev.CoolerBoost);
+            byte cur = ReadFresh(dev.CoolerBoost);
             byte next = on ? (byte)(cur | dev.CoolerBoostMask) : (byte)(cur & ~dev.CoolerBoostMask);
             WriteRaw(dev.CoolerBoost, next);
         }
@@ -651,7 +722,7 @@ public static class Ec
     {
         lock (_wmiLock)
         {
-            byte cur = ReadRaw(addr);
+            byte cur = ReadFresh(addr);
             byte next = set ? (byte)(cur | mask) : (byte)(cur & ~mask);
             WriteRaw(addr, next);
         }
@@ -805,7 +876,26 @@ public static class Ec
     private static int RpmFromWide(byte addr, int rpmConst)
     {
         if (addr == 0) return 0;
-        int raw = (ReadRaw(addr) << 8) | ReadRaw((byte)(addr + 1));
+        int raw;
+        lock (_wmiLock)
+        {
+            // The pair is one number: both halves come from memory or both from the hardware. Left
+            // to the per-byte age, the high byte could be a remembered one and the low byte a new one.
+            int age = _sharedMs;
+            byte low = (byte)(addr + 1);
+            if (_backup == null && age > 0 && SeenLocked(addr, age) && SeenLocked(low, age + 1000))
+            {
+                _saved += 2;
+                raw = (_seenVal[addr] << 8) | _seenVal[low];
+            }
+            else
+            {
+                int before = _sharedMs;
+                _sharedMs = 0;
+                try { raw = (ReadRaw(addr) << 8) | ReadRaw(low); }
+                finally { _sharedMs = before; }
+            }
+        }
         if (raw == 0) return 0;
         int rpm = rpmConst / raw;
         return rpm <= MaxPlausibleRpm ? rpm : 0;

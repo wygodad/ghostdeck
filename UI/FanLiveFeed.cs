@@ -67,6 +67,9 @@ public sealed class FanLiveFeed : IDisposable
             FanLiveSample? s = null;
             try
             {
+                // a view of live values: shares the hardware reads of the last seconds; a write
+                // through the app forgets them, so the "read now, after a write" case stays fresh
+                using var shared = Ec.Shared();
                 // Mode + the four sensor bytes are cheap (5 round-trips); the tachometers ride on
                 // the full snapshot only where the model has them (RPM addresses are per model).
                 bool tach = Ec.HasTach(dev);
