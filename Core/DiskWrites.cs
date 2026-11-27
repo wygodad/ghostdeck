@@ -40,7 +40,8 @@ internal static unsafe class DiskWrites
     private static readonly Guid DiskIoGuid = new("3d6fa8d4-fe05-11d0-9dda-00c04fd7ba7c");
     private static readonly Guid FileIoGuid = new("90cbdc39-4a3e-11d1-84f4-0000f80464e3");
     private const uint FlagsLight = 0x00000100 | 0x00000200;                 // DISK_IO | DISK_FILE_IO
-    private const uint FlagsFull = FlagsLight | 0x04000000;                  // + FILE_IO_INIT
+    private const uint FlagsFull = FlagsLight | 0x04000000 | 0x00020000;     // + FILE_IO_INIT + REGISTRY
+    private static readonly Guid RegistryGuid = new("ae53722e-c863-11d2-8659-00c04fa321a1");
     private const long PendingRestartBytes = 8L << 20;
     private const long AttributeFromBytes = 16L << 20;
     private const int MaxFiles = 4000;
@@ -74,8 +75,21 @@ internal static unsafe class DiskWrites
     private static readonly Dictionary<ulong, uint> _keyPid = new();              // full mode: who wrote to a key that has no name yet
     private static readonly Dictionary<uint, string> _pidName = new();
     private static readonly Dictionary<string, string> _devToDos = new(StringComparer.OrdinalIgnoreCase);
+    // Who writes to the registry. A hive's log file (SOFTWARE.LOG1 ...) is written by Windows on
+    // behalf of whoever changes the registry, so the file events never name the cause. In the
+    // full-mode window the registry's own events do: every write (set value, delete) with its
+    // process and key. They are counted per hive and program; the shares are from those samples.
+    private sealed class RegRec
+    {
+        public readonly Dictionary<int, long> Days = new();                       // local yyyyMMdd -> write operations seen
+        public readonly Dictionary<string, long> Keys = new(StringComparer.OrdinalIgnoreCase);
+    }
+    private static readonly Dictionary<(string Hive, string Program), RegRec> _reg = new();
+    private static readonly Dictionary<ulong, string> _kcb = new();               // full mode only: key handle -> full key path
+    private static long _regEvents, _regWrites, _nextRegMs;
+    private static readonly Dictionary<(Guid, byte, byte), (long Count, string Sample)> _seenEvents = new();   // test builds: what arrives in a full window
     private static long _pendingBytes;
-    private static bool _rundown;                                                 // a stop is in progress: Windows is listing the open files
+    private static bool _rundown;                                                // a stop is in progress: Windows is listing the open files
     private static readonly HashSet<ulong> _keep = new();                         // keys that list named
     private static bool _firstRefresh;
     private static volatile int _dayKey;
@@ -331,24 +345,42 @@ internal static unsafe class DiskWrites
         if (_firstRefresh && _mode == Mode.Light && now - _lastRestartMs >= 15_000) { _firstRefresh = false; Restart(Mode.Light, now); return; }
         if (_mode == Mode.Full)
         {
-            if (now >= _fullUntilMs) Restart(Mode.Light, now);
+            if (now < _fullUntilMs) return;
+            if (Verbose)
+            {
+                string seen, top;
+                lock (_lock)
+                {
+                    seen = string.Join(" | ", _seenEvents.OrderByDescending(k => k.Value.Count).Take(14).Select(k => $"{k.Key.Item1.ToString()[..8]} {k.Key.Item2}:{k.Key.Item3} x{k.Value.Count} {k.Value.Sample}"));
+                    int day = _dayKey;
+                    top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(6).Select(k => $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]}"));
+                    Note($"full window: registry events {Interlocked.Read(ref _regEvents):N0}, writes counted {Interlocked.Read(ref _regWrites):N0}, key names {_kcb.Count}; writers today: {top}; seen: {seen}");
+                }
+            }
+            lock (_lock) _kcb.Clear();
+            Restart(Mode.Light, now);
             return;
         }
-        bool wantsProgram;
+        bool wantsProgram, wantsRegistry;
         long pending;
         lock (_lock)
         {
             pending = _pendingBytes;
-            wantsProgram = now >= _nextFullMs && _files.Values.Any(f => f.Program.Length == 0 && !f.System && HourOf(f) >= AttributeFromBytes);
+            wantsProgram = now >= _nextFullMs && _files.Values.Any(f => f.Program.Length == 0 && !f.System && f.Path.Length > 1 && HourOf(f) >= AttributeFromBytes);
+            // a registry log that keeps growing: sample who writes to that hive, at most every 15 minutes
+            wantsRegistry = now >= _nextRegMs && now >= _nextFullMs - 240_000 && _files.Values.Any(f => HiveOfFile(f.Path).Length > 0 && HourOf(f) >= AttributeFromBytes);
         }
-        if (wantsProgram)
+        if (wantsProgram || wantsRegistry)
         {
-            lock (_lock) { _pidName.Clear(); _keyPid.Clear(); }
+            lock (_lock) { _pidName.Clear(); _keyPid.Clear(); _kcb.Clear(); _seenEvents.Clear(); }
+            Interlocked.Exchange(ref _regEvents, 0); Interlocked.Exchange(ref _regWrites, 0);
             Restart(Mode.Full, now);
             _fullUntilMs = now + 30_000;
             _nextFullMs = now + 300_000;
+            _nextRegMs = now + 900_000;
         }
-        else if ((pending >= PendingRestartBytes && now - _lastRestartMs >= 60_000) || now - _lastRestartMs >= 600_000)
+        // names are refreshed when a lot waits for one (64 MB: a minute apart at most), a little (five minutes), or every ten minutes
+        else if ((pending >= PendingRestartBytes * 8 && now - _lastRestartMs >= 60_000) || (pending >= PendingRestartBytes && now - _lastRestartMs >= 300_000) || now - _lastRestartMs >= 600_000)
             Restart(Mode.Light, now);
     }
 
@@ -358,10 +390,26 @@ internal static unsafe class DiskWrites
         long pendingBefore; int pendingFiles;
         lock (_lock) { pendingBefore = _pendingBytes; pendingFiles = _pending.Count; }
         var sw = Stopwatch.StartNew();
+        long before = WrittenNow();
         EtwStop();
         _lastRestartMs = now;
         bool ok = EtwStart(mode);
-        Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; {Diag}");
+        // between the stop and the start nobody is listening: the disks' own counters say how much that was
+        long gap = Math.Max(0, WrittenNow() - before);
+        if (gap > 0 && before > 0) lock (_lock) Credit(Rec(GapPath, 0), gap);
+        Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, written meanwhile {gap / 1048576} MB, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; {Diag}");
+    }
+
+    // the sum of all disks' "bytes written" counters, read right now (the sampling keeps its own previous values)
+    private static long WrittenNow()
+    {
+        byte* buf = stackalloc byte[96];
+        List<DiskRec> disks;
+        lock (_lock) disks = _disks.ToList();
+        long sum = 0;
+        foreach (var d in disks)
+            if (DeviceIoControl(d.Handle, 0x00070020 /* IOCTL_DISK_PERFORMANCE */, IntPtr.Zero, 0, (IntPtr)buf, 96, out _, IntPtr.Zero)) sum += *(long*)(buf + 8);
+        return sum;
     }
 
     /// <summary>Test builds (x.y.90 and up) keep a small log of what the session does, next to the history file.</summary>
@@ -486,6 +534,11 @@ internal static unsafe class DiskWrites
             }
             return;
         }
+        if (*provider == RegistryGuid)
+        {
+            OnRegistryEvent(r, d, len, opcode, version);
+            return;
+        }
         if (*provider != FileIoGuid) return;
 
         switch (opcode)
@@ -544,6 +597,145 @@ internal static unsafe class DiskWrites
         }
     }
 
+    // Registry events (full mode only). Layout v2: InitialTime @0 (8), Status @8 (4), Index @12 (4),
+    // KeyHandle @16 (8), KeyName @24 (text). 22 / 24 / 25 name a key handle (KCB create, the list of
+    // existing keys at the start and the end of a session), 23 retires it; 14 = set value,
+    // 15 = delete value, 12 = delete key, 20 = set information are the writes. Reads are ignored
+    // before any lock is taken: they are the bulk of the events.
+    private static void OnRegistryEvent(byte* r, byte* d, int len, byte opcode, byte version)
+    {
+        Interlocked.Increment(ref _regEvents);
+        if (Verbose && opcode is 14 or 22 or 24 or 10)
+        {
+            lock (_lock)
+            {
+                var k = (RegistryGuid, opcode, version);
+                if (_seenEvents.TryGetValue(k, out var s)) _seenEvents[k] = (s.Count + 1, s.Sample);
+                else
+                {
+                    int n = Math.Min(len, 56);
+                    var sb = new StringBuilder(n * 2);
+                    for (int i = 0; i < n; i++) sb.Append(d[i].ToString("X2"));
+                    _seenEvents[k] = (1, sb.ToString());
+                }
+            }
+        }
+        if (len < 26) return;
+        ulong handle = *(ulong*)(d + 16);
+        switch (opcode)
+        {
+            case 22: case 24: case 25:
+            {
+                string name = ReadName(d + 24, len - 24);
+                lock (_lock) { if (_kcb.Count < 400_000) _kcb[handle] = name; }
+                return;
+            }
+            case 23:
+                lock (_lock) _kcb.Remove(handle);
+                return;
+            case 12: case 14: case 15: case 20:
+            {
+                uint pid = *(uint*)(r + 12);
+                if (pid == uint.MaxValue) return;
+                Interlocked.Increment(ref _regWrites);
+                lock (_lock)
+                {
+                    if (!_kcb.TryGetValue(handle, out var key))
+                    {
+                        // without a handle the event carries the whole path itself
+                        string own = ReadName(d + 24, len - 24);
+                        key = own.StartsWith(@"\REGISTRY\", StringComparison.OrdinalIgnoreCase) ? own : "";
+                    }
+                    string hive = HiveOfKey(key);
+                    if (!_pidName.TryGetValue(pid, out var prog))
+                    {
+                        try { using var p = Process.GetProcessById((int)pid); prog = p.ProcessName; }
+                        catch { prog = ""; }
+                        _pidName[pid] = prog;
+                    }
+                    if (prog.Length == 0) prog = "pid " + pid;
+                    if (!_reg.TryGetValue((hive, prog), out var rec)) _reg[(hive, prog)] = rec = new RegRec();
+                    int day = _dayKey;
+                    rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + 1;
+                    string shortKey = KeyPrefix(key, 7);
+                    if (rec.Keys.TryGetValue(shortKey, out long kc)) rec.Keys[shortKey] = kc + 1;
+                    else if (rec.Keys.Count < 60) rec.Keys[shortKey] = 1;
+                }
+                return;
+            }
+        }
+    }
+
+    // "\REGISTRY\MACHINE\SOFTWARE\x\y" -> "\REGISTRY\MACHINE\SOFTWARE"; a user's hive is "\REGISTRY\USER\<sid>"
+    private static string HiveOfKey(string key)
+    {
+        if (key.Length == 0) return "?";
+        string p = KeyPrefix(key, 3);
+        return p.Length == 0 ? "?" : p;
+    }
+
+    // the first n segments of a "\A\B\C..." path
+    private static string KeyPrefix(string key, int segments)
+    {
+        int at = 0;
+        for (int i = 0; i < segments; i++)
+        {
+            at = key.IndexOf('\\', at + 1);
+            if (at < 0) return key;
+        }
+        return key[..at];
+    }
+
+    private static readonly string[] MachineHives = { "SOFTWARE", "SYSTEM", "SAM", "SECURITY", "COMPONENTS", "DRIVERS" };
+
+    /// <summary>The registry hive this file belongs to ("" = not a registry file): SOFTWARE.LOG1 -> \REGISTRY\MACHINE\SOFTWARE.</summary>
+    public static string HiveOfFile(string path)
+    {
+        int slash = path.LastIndexOf('\\');
+        string name = slash >= 0 ? path[(slash + 1)..] : path;
+        int log = name.IndexOf(".LOG", StringComparison.OrdinalIgnoreCase);
+        string hive = log > 0 ? name[..log] : name;                       // the hive file itself, or one of its logs
+        bool Is(string s) => hive.Equals(s, StringComparison.OrdinalIgnoreCase);
+        if (path.Contains(@"\System32\config\", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Is("DEFAULT")) return @"\REGISTRY\USER\.DEFAULT";
+            foreach (var h in MachineHives) if (Is(h)) return @"\REGISTRY\MACHINE\" + h;
+            return "";
+        }
+        if (Is("NTUSER.DAT")) return @"\REGISTRY\USER\S-";               // matched by prefix: the signed-in user's hive
+        if (Is("USRCLASS.DAT")) return @"\REGISTRY\USER\S-*_CLASSES";
+        return "";
+    }
+
+    /// <summary>"\REGISTRY\MACHINE\SOFTWARE\x" as people write it: "HKLM\SOFTWARE\x".</summary>
+    public static string HiveDisplay(string key)
+    {
+        if (key.StartsWith(@"\REGISTRY\MACHINE", StringComparison.OrdinalIgnoreCase)) return "HKLM" + key[17..];
+        if (key.StartsWith(@"\REGISTRY\USER", StringComparison.OrdinalIgnoreCase)) return "HKU" + key[14..];
+        return key;
+    }
+
+    /// <summary>
+    /// Who writes to a hive, from the samples of the last seven days: program, share of the write
+    /// operations seen, and the key it wrote to most. Empty until a full-mode window has run.
+    /// </summary>
+    public static IReadOnlyList<(string Program, double Share, string TopKey)> RegistryWriters(string hive, int count)
+    {
+        lock (_lock)
+        {
+            bool Match(string h) =>
+                hive.EndsWith("*_CLASSES", StringComparison.Ordinal) ? h.StartsWith(@"\REGISTRY\USER\S-", StringComparison.OrdinalIgnoreCase) && h.EndsWith("_CLASSES", StringComparison.OrdinalIgnoreCase)
+                : hive == @"\REGISTRY\USER\S-" ? h.StartsWith(hive, StringComparison.OrdinalIgnoreCase) && !h.EndsWith("_CLASSES", StringComparison.OrdinalIgnoreCase)
+                : h.Equals(hive, StringComparison.OrdinalIgnoreCase);
+            var rows = _reg.Where(k => Match(k.Key.Hive)).GroupBy(k => k.Key.Program)
+                .Select(g => (Program: g.Key, Ops: g.Sum(x => x.Value.Days.Values.Sum()),
+                    Key: g.SelectMany(x => x.Value.Keys).OrderByDescending(x => x.Value).Select(x => x.Key).FirstOrDefault() ?? ""))
+                .OrderByDescending(x => x.Ops).ToList();
+            double total = Math.Max(1, rows.Sum(x => (double)x.Ops));
+            return rows.Take(count).Select(x => (x.Program, x.Ops / total, HiveDisplay(x.Key))).ToList();
+        }
+    }
+
     private static string ReadName(byte* p, int maxBytes)
     {
         int chars = 0, max = Math.Min(maxBytes / 2, 520);
@@ -571,7 +763,7 @@ internal static unsafe class DiskWrites
     // caller holds _lock
     private static FileRec Rec(string devicePath, int disk)
     {
-        string path = devicePath == "?" ? "?" : ToDos(devicePath);
+        string path = devicePath.Length == 1 ? devicePath : ToDos(devicePath);   // "?", "*", "~": the three sums that are not a file
         if (_files.TryGetValue(path, out var rec)) return rec;
         rec = new FileRec { Path = path, Disk = disk, System = IsSystemFile(path) };
         _files[path] = rec;
@@ -623,8 +815,50 @@ internal static unsafe class DiskWrites
         int oldest = DayKey(DateTime.Now.AddDays(-7));
         foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k < oldest).ToList()) f.Days.Remove(k);
         foreach (var k in _files.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _files.Remove(k);
+        foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k < oldest).ToList()) r.Days.Remove(k);
+        foreach (var k in _reg.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _reg.Remove(k);
         if (_files.Count <= MaxFiles) return;
-        foreach (var k in _files.OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).Select(kv => kv.Key).ToList()) _files.Remove(k);
+        // the smallest files leave the list, their bytes stay: they move into the one sum of small files
+        FileRec? small = null;
+        foreach (var kv in _files.Where(kv => kv.Key.Length > 1).OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).ToList())
+        {
+            if (!kv.Value.System)
+            {
+                small ??= Rec(SmallPath, kv.Value.Disk);
+                foreach (var d in kv.Value.Days) small.Days[d.Key] = (small.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+            }
+            else
+            {
+                var unnamed = Rec("?", kv.Value.Disk);
+                foreach (var d in kv.Value.Days) unnamed.Days[d.Key] = (unnamed.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+            }
+            _files.Remove(kv.Key);
+        }
+    }
+
+    /// <summary>"*" = files too small to be kept one by one, "~" = written while the list of names was being refreshed.</summary>
+    private const string SmallPath = "*", GapPath = "~";
+
+    /// <summary>
+    /// The sums behind the list, for one range (0 = last hour, 1 = today, 2 = seven days): named files
+    /// (and how many), the file system's own files, the small files kept only as one sum, and what
+    /// was written while the session was being restarted.
+    /// </summary>
+    public static (long Files, int Count, long System, long Small, long Gap) Totals(int range)
+    {
+        int today = DayKey(DateTime.Now);
+        long files = 0, sys = 0, small = 0, gap = 0; int count = 0;
+        lock (_lock)
+            foreach (var f in _files.Values)
+            {
+                long v = range == 0 ? HourOf(f) : range == 1 ? (f.Days.TryGetValue(today, out long t) ? t : 0) : f.Days.Values.Sum();
+                if (v <= 0) continue;
+                if (f.Path == SmallPath) small += v;
+                else if (f.Path == GapPath) gap += v;
+                else if (f.System) sys += v;
+                else { files += v; count++; }
+            }
+        return (files, count, sys, small, gap);
     }
 
     // ---------------- what the pages read ----------------
@@ -664,7 +898,7 @@ internal static unsafe class DiskWrites
             var all = _files.Values.Select(f => new FileStat(f.Path, f.Program, f.Disk, f.System, HourOf(f),
                 f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Values.Sum()));
             Func<FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
-            return all.Where(f => by(f) > 0).OrderByDescending(by).Take(count).ToList();
+            return all.Where(f => by(f) > 0 && f.Path != SmallPath && f.Path != GapPath).OrderByDescending(by).Take(count).ToList();
         }
     }
 
@@ -706,6 +940,28 @@ internal static unsafe class DiskWrites
             F(@"C:\$LogFile", "", 0.9, 12.1);
             F(@"C:\$Mft", "", 0.2, 2.3);
             F(@"C:\System Volume Information\{6738a87d-e8b4-11f1-b959-70d8231d3f16}", "", 0.4, 9.6);
+            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons-journal", "opera", 0.02, 0.3);
+            F(@"C:\Users\dawid\AppData\Local\Opera Software\Opera Stable\Default\Cache\Cache_Data\data_1", "opera", 0.03, 0.25);
+            F(@"C:\ProgramData\Windows Master Store\Common\disk_analysis.db-journal", "MSPCManagerCore", 0.01, 0.2);
+            F(@"C:\Users\dawid\ntuser.dat.LOG1", "System", 0.01, 0.12);
+            F(SmallPath, "", 0.1, 3.4);
+            F(GapPath, "", 0.02, 0.6);
+            _reg.Clear();
+            void R(string hive, string program, long ops, string key)
+            {
+                var r = new RegRec();
+                r.Days[_dayKey] = ops;
+                r.Keys[key] = ops;
+                _reg[(hive, program)] = r;
+            }
+            if (Environment.GetEnvironmentVariable("DISKDEMO") != "noreg")
+            {
+                R(@"\REGISTRY\MACHINE\SOFTWARE", "MsMpEng", 41_200, @"\REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows Defender\Scan");
+                R(@"\REGISTRY\MACHINE\SOFTWARE", "svchost", 18_900, @"\REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache");
+                R(@"\REGISTRY\MACHINE\SOFTWARE", "KillerNetworkService", 7_300, @"\REGISTRY\MACHINE\SOFTWARE\RivetNetworks\Killer");
+                R(@"\REGISTRY\MACHINE\SOFTWARE", "explorer", 1_100, @"\REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer");
+                R(@"\REGISTRY\USER\S-1-5-21-1-2-3-1001", "opera", 2_400, @"\REGISTRY\USER\S-1-5-21-1-2-3-1001\Software\Opera Software");
+            }
         }
     }
 
@@ -716,6 +972,13 @@ internal static unsafe class DiskWrites
         public int V { get; set; } = 1;
         public Dictionary<string, Dictionary<string, long>> Disks { get; set; } = new();
         public List<SavedFile> Files { get; set; } = new();
+        public List<SavedReg> Reg { get; set; } = new();
+    }
+    private sealed class SavedReg
+    {
+        public string H { get; set; } = ""; public string G { get; set; } = "";
+        public Dictionary<string, long> Days { get; set; } = new();
+        public Dictionary<string, long> Keys { get; set; } = new();
     }
     private sealed class SavedFile
     {
@@ -730,8 +993,24 @@ internal static unsafe class DiskWrites
         {
             Prune();
             foreach (var d in _disks) sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
-            foreach (var f in _files.Values.OrderByDescending(f => f.Days.Values.Sum()).Take(600))
-                sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) });
+            // the 600 largest files go in one by one; the bytes of the others are kept in the two sums ("*" small files, "?" the file system's)
+            var sums = new Dictionary<string, Dictionary<string, long>> { [SmallPath] = new(), ["?"] = new(), [GapPath] = new() };
+            int kept = 0;
+            foreach (var f in _files.Values.OrderByDescending(f => f.Days.Values.Sum()))
+            {
+                if (f.Path.Length > 1 && kept < 600)
+                {
+                    kept++;
+                    sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) });
+                    continue;
+                }
+                var sum = sums[f.Path.Length == 1 ? f.Path : f.System ? "?" : SmallPath];
+                foreach (var d in f.Days) { string k = d.Key.ToString(); sum[k] = (sum.TryGetValue(k, out long v) ? v : 0) + d.Value; }
+            }
+            foreach (var s in sums.Where(s => s.Value.Count > 0)) sf.Files.Add(new SavedFile { P = s.Key, Days = s.Value });
+            foreach (var r in _reg.OrderByDescending(r => r.Value.Days.Values.Sum()).Take(200))
+                sf.Reg.Add(new SavedReg { H = r.Key.Hive, G = r.Key.Program, Days = r.Value.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+                    Keys = r.Value.Keys.OrderByDescending(k => k.Value).Take(12).ToDictionary(k => k.Key, k => k.Value) });
         }
         string tmp = _file + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(sf), new UTF8Encoding(false));
@@ -758,6 +1037,14 @@ internal static unsafe class DiskWrites
                 var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = f.D, System = IsSystemFile(f.P) };
                 foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
                 _files[rec.Path] = rec;
+            }
+            foreach (var r in sf.Reg ?? new())
+            {
+                if (string.IsNullOrEmpty(r.H) || string.IsNullOrEmpty(r.G)) continue;
+                var rec = new RegRec();
+                foreach (var dd in r.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
+                foreach (var k in r.Keys) rec.Keys[k.Key] = k.Value;
+                _reg[(r.H, r.G)] = rec;
             }
         }
     }

@@ -161,19 +161,36 @@ public sealed partial class StatusPage
             var top = DiskWrites.Top(_diskRangeSel, 400);
             Func<DiskWrites.FileStat, long> by = _diskRangeSel == 0 ? f => f.Hour : _diskRangeSel == 1 ? f => f.Today : f => f.Week;
             long shown = 0;
-            foreach (var f in top.Where(f => !f.System).Take(12))
+            foreach (var f in top.Where(f => !f.System).Take(DiskRows))
             {
                 int slash = f.Path.LastIndexOf('\\');
                 string name = slash >= 0 ? f.Path[(slash + 1)..] : f.Path, folder = slash > 0 ? f.Path[..slash] : "";
-                string prog = f.Program.Length == 0 ? Lang.T("dw_noprog") : f.Program == "System" ? "Windows" : f.Program;
-                rowsData.Add((name, prog + (folder.Length > 0 ? "  ·  " + folder : ""), by(f), f.Hour, false, f.Path));
+                string hive = DiskWrites.HiveOfFile(f.Path);
+                string sub;
+                if (hive.Length > 0)
+                {
+                    // a registry file is written by Windows for whoever changes the registry: name those programs instead
+                    var who = DiskWrites.RegistryWriters(hive, 3);
+                    sub = who.Count == 0 ? Lang.T("dw_reg_sub0") : string.Format(Lang.T("dw_reg_sub"), string.Join(", ", who.Select(w => w.Program + " " + SharePct(w.Share))));
+                }
+                else
+                {
+                    string prog = f.Program.Length == 0 ? Lang.T("dw_noprog") : f.Program == "System" ? "Windows" : f.Program;
+                    sub = prog + (folder.Length > 0 ? "  ·  " + folder : "");
+                }
+                rowsData.Add((name, sub, by(f), f.Hour, false, f.Path));
                 shown += by(f);
             }
-            long sys = top.Where(f => f.System).Sum(by), sysHour = top.Where(f => f.System).Sum(f => f.Hour);
+            // under the list, three sums that together with it make the disks' own total:
+            // the file system's files, the named files that did not fit the list, and what no file accounts for
+            var t = DiskWrites.Totals(_diskRangeSel);
+            long sysHour = _diskRangeSel == 0 ? 0 : DiskWrites.Totals(0).System;
             long total = disks.Sum(d => _diskRangeSel == 0 ? d.Hour : _diskRangeSel == 1 ? d.Today : d.Week);
-            long rest = Math.Max(0, total - shown - sys);
-            if (sys > 0) rowsData.Add((Lang.T("dw_sysrow"), "", sys, sysHour, true, ""));
-            if (rest > 0 && (shown > 0 || sys > 0)) rowsData.Add((Lang.T("dw_rest"), "", rest, 0, true, ""));
+            long small = Math.Max(0, t.Files - shown) + t.Small;
+            long rest = Math.Max(0, total - t.Files - t.System - t.Small);
+            if (t.System > 0) rowsData.Add((Lang.T("dw_sysrow"), "", t.System, sysHour, true, "#sys"));
+            if (small > 0) rowsData.Add((Lang.T("dw_small"), "", small, 0, true, "#small"));
+            if (rest > 0 && (shown > 0 || t.System > 0)) rowsData.Add((Lang.T("dw_rest"), "", rest, 0, true, ""));
         }
 
         string vHead = Lang.T(_diskRangeSel == 0 ? "dw_hour" : _diskRangeSel == 1 ? "dw_today" : "dw_week");
@@ -264,13 +281,82 @@ public sealed partial class StatusPage
 
     private void RenderDisks(Graphics g, int avail) => LayoutDisks(g, avail);
 
-    /// <summary>The "···" of a row: where the file is, and its whole path.</summary>
+    private const int DiskRows = 12;      // files shown one by one; the others are the "Smaller files" row
+
+    private static string SharePct(double share) => share < 0.01 ? "<1 %" : (share * 100).ToString("0") + " %";
+
+    // the last four parts of a path: enough to tell whose file it is
+    private static string TailOfPath(string path)
+    {
+        int at = path.Length;
+        for (int i = 0; i < 4 && at > 0; i++) at = path.LastIndexOf('\\', at - 1);
+        return at <= 0 ? path : path[(at + 1)..];
+    }
+
+    private sealed class DiskCard : GhostCardForm
+    {
+        public DiskCard(string heading, string body) : base("//DISKS", heading, body, Lang.T("set_close"), "", () => { }) { }
+        protected override int CardWidth => 640;
+    }
+
+    /// <summary>
+    /// The card behind a row's "···": "#sys" = the file system's own files, "#small" = the named
+    /// files below the list, a registry file's path = the programs that write to that part of the registry.
+    /// </summary>
+    internal static GhostCardForm DiskDetails(string what, int range)
+    {
+        var top = DiskWrites.Top(range, 400);
+        Func<DiskWrites.FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+        var sb = new System.Text.StringBuilder();
+        if (what == "#sys")
+        {
+            foreach (var f in top.Where(f => f.System).Take(10)) sb.Append(DiskSize(by(f))).Append("   ").Append(f.Path).Append('\n');
+            sb.Append('\n').Append(Lang.T("dw_sys_note"));
+            return new DiskCard(Lang.T("dw_sysrow"), sb.ToString());
+        }
+        if (what == "#small")
+        {
+            const int listed = 12;
+            var t = DiskWrites.Totals(range);
+            var files = top.Where(f => !f.System).ToList();
+            foreach (var f in files.Skip(DiskRows).Take(listed))
+                sb.Append(DiskSize(by(f))).Append("   ").Append(TailOfPath(f.Path)).Append(f.Program.Length > 0 ? "  ·  " + (f.Program == "System" ? "Windows" : f.Program) : "").Append('\n');
+            long moreBytes = Math.Max(0, t.Files + t.Small - files.Take(DiskRows + listed).Sum(by));
+            if (moreBytes > 0) sb.Append('\n').Append(string.Format(Lang.T("dw_small_more"), DiskSize(moreBytes)));
+            return new DiskCard(Lang.T("dw_small"), sb.ToString().TrimEnd());
+        }
+        var who = DiskWrites.RegistryWriters(DiskWrites.HiveOfFile(what), 6);
+        sb.Append(what).Append("\n\n");
+        if (who.Count == 0) sb.Append(Lang.T("dw_reg_wait"));
+        else
+        {
+            foreach (var w in who) sb.Append(SharePct(w.Share)).Append("   ").Append(w.Program).Append('\n').Append(w.TopKey).Append("\n\n");
+            sb.Append(Lang.T("dw_reg_note"));
+        }
+        return new DiskCard(Lang.T("dw_reg_who"), sb.ToString());
+    }
+
+    private void ShowDiskDetails(string what)
+    {
+        var card = DiskDetails(what, _diskRangeSel);
+        card.Show();
+        card.Activate();
+    }
+
+    /// <summary>The "···" of a row: where the file is and its whole path; for the sums under the list, what they are made of.</summary>
     private void DisksClick(Point p)
     {
         foreach (var (dots, path) in _diskRowHits)
         {
             if (!dots.Contains(p)) continue;
+            if (path.StartsWith('#')) { ShowDiskDetails(path); return; }
             var menu = new ContextMenuStrip();
+            if (DiskWrites.HiveOfFile(path).Length > 0)
+            {
+                var who = new ToolStripMenuItem(Lang.T("dw_reg_who"));
+                who.Click += (_, _) => ShowDiskDetails(path);
+                menu.Items.Add(who);
+            }
             var open = new ToolStripMenuItem(Lang.T("dw_open"));
             open.Click += (_, _) =>
             {
