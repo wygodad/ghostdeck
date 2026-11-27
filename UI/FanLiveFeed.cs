@@ -42,8 +42,13 @@ public sealed class FanLiveFeed : IDisposable
         _dev = dev;
         _enabled = enabled;
         _timer = new System.Windows.Forms.Timer { Interval = intervalMs };
-        _timer.Tick += (_, _) => Poll();
+        _timer.Tick += (_, _) => { if (TickWhen?.Invoke() != false) Poll(); };
     }
+
+    /// <summary>Asked on every timer tick (UI thread): false skips that tick. The owner uses it to
+    /// stop the periodic reads while its window is minimized; <see cref="Poll"/> called directly
+    /// (the read after a write) is not affected.</summary>
+    public Func<bool>? TickWhen { get; set; }
 
     public void Start() { _timer.Start(); Poll(); }
     public void Stop() => _timer.Stop();

@@ -22,7 +22,7 @@ public sealed class DashboardPage : ThemedPage
         _canvas = new DashCanvas(d) { Location = Point.Empty };
         Controls.Add(_canvas);
 
-        _timer.Tick += (_, _) => RefreshAsync();
+        _timer.Tick += (_, _) => { if (OnScreen) RefreshAsync(); };   // a minimized window asks for nothing
         _timer.Interval = Every();
         _canvas.ContentChanged += Relayout;   // edit mode, the catalogue and layout edits change the content height
         _canvas.ContentChanged += () => { if (_timer.Interval != Every()) _timer.Interval = Every(); };   // the refresh setting is changed on the canvas
