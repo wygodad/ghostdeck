@@ -708,13 +708,21 @@ public static class Ec
     public static bool GetCoolerBoost(DeviceProfile dev) =>
         (ReadRaw(dev.CoolerBoost) & dev.CoolerBoostMask) != 0;
 
-    public static void SetCoolerBoost(DeviceProfile dev, bool on)
+    /// <summary>
+    /// Reads the bit and writes it in one step. True = this call changed it. False = it was in the
+    /// asked state already and nothing was written: for "off" that means Fan Boost ended somewhere
+    /// else (the fan key, the vendor's app), and whatever belongs to "my boost is over" (putting the
+    /// fan mode back) is not the caller's to do.
+    /// </summary>
+    public static bool SetCoolerBoost(DeviceProfile dev, bool on)
     {
         lock (_wmiLock)
         {
             byte cur = ReadFresh(dev.CoolerBoost);
+            if (((cur & dev.CoolerBoostMask) != 0) == on) return false;
             byte next = on ? (byte)(cur | dev.CoolerBoostMask) : (byte)(cur & ~dev.CoolerBoostMask);
             WriteRaw(dev.CoolerBoost, next);
+            return true;
         }
     }
 
