@@ -67,6 +67,18 @@ public sealed partial class StatusPage
     // the button names the range it writes: the one picked above the list
     private string DiskExportText() => string.Format(Lang.T("dw_export"), Lang.T(DiskRangeKeys[Math.Clamp(_diskRangeSel, 0, DiskRangeKeys.Length - 1)]));
 
+    // One disk's view for a range, worked out once and used by both passes of a refresh (the height,
+    // then the drawing): asked of the engine again only after 300 ms or when the view was changed by hand.
+    private readonly Dictionary<(int Disk, int Range), (long At, (IReadOnlyList<DiskWrites.GroupStat> Groups, long Small, long Total) View)> _diskViews = new();
+    private (IReadOnlyList<DiskWrites.GroupStat> Groups, long Small, long Total) DiskViewOf(int disk, int range)
+    {
+        long now = Environment.TickCount64;
+        if (_diskViews.TryGetValue((disk, range), out var hit) && now - hit.At < 300) return hit.View;
+        var view = DiskWrites.View(disk, range, DiskFiles);
+        _diskViews[(disk, range)] = (now, view);
+        return view;
+    }
+
     // what the history takes on the disk; asked of the file system at most every ten seconds
     private IReadOnlyList<(string Key, long Bytes)> DiskStored(bool fresh = false)
     {
@@ -105,6 +117,7 @@ public sealed partial class StatusPage
             ask.ShowOver(FindForm());
         if (!go) return;
         DiskWrites.Clear(key);
+        _diskViews.Clear();
         DiskStored(fresh: true);
         Relayout();
         _canvas.Rebuild();
@@ -248,8 +261,8 @@ public sealed partial class StatusPage
             Func<DiskWrites.FileStat, long> by = f => f.Value;
             foreach (var d in disks)
             {
-                var (groups, small) = DiskWrites.View(d.Number, range, DiskFiles);
-                long total = DiskWrites.Total(d.Number, range);
+                // folders and the disk's own figure come from one look at the data, so the two sides of the balance fit
+                var (groups, small, total) = DiskViewOf(d.Number, range);
                 if (total <= 0 && groups.Count == 0) continue;
                 string dk = d.Number + "|";
                 // the heading's total takes the colour of its level: today's as it is, seven and thirty days as the average of the
@@ -277,12 +290,18 @@ public sealed partial class StatusPage
                             rowsData.Add(new DkRow(2, gr.Kind == 1 ? Lang.T("dw_sysrow") : gr.Kind == 2 ? Lang.T("dw_reg_group") : gr.Folder, "", gr.Value, gr.Hour, false, gr.Kind == 0 ? gr.Folder : "", "", false, 0));
                             listed += gr.Value;
                         }
-                        if (moreV > listed) rowsData.Add(new DkRow(2, Lang.T("dw_more_files"), "", moreV - listed, 0, true, "", "", false, 0));
+                        // what the open row does not list is folders too, and is named so
+                        if (moreV > listed) rowsData.Add(new DkRow(2, string.Format(Lang.T("dw_more_groups"), groups.Count - show - DiskMore), "", moreV - listed, 0, true, "", "", false, 0));
                     }
                 }
-                long rest = Math.Max(0, total - named - small);
+                // The balance. What the disk's own counter has beyond the files is shown whatever the
+                // coverage, also when no file is named at all. The other way round, files counted
+                // above the counter, is shown as what it is once it is more than timing (the two
+                // sides are read three seconds apart at most): above 16 MB and one percent.
+                long rest = total - named - small;
                 if (small > 0) rowsData.Add(new DkRow(3, Lang.T("dw_small"), "", small, 0, true, "", "", false, small / (double)max));
-                if (rest > 0 && named + small > 0) rowsData.Add(new DkRow(3, Lang.T("dw_rest"), "", rest, 0, true, "", "", false, rest / (double)max));
+                if (rest > 0) rowsData.Add(new DkRow(3, Lang.T("dw_rest"), "", rest, 0, true, "", "", false, rest / (double)max));
+                else if (-rest > Math.Max(16_000_000, total / 100)) rowsData.Add(new DkRow(3, Lang.T("dw_over"), "", -rest, 0, true, "", "", false, Math.Min(1.0, -rest / (double)max)));
             }
         }
 
@@ -470,27 +489,27 @@ public sealed partial class StatusPage
     }
 
     /// <summary>
-    /// How much of the drive's rated endurance is left, from the drive's own two figures: it has
-    /// used WearPct percent after LifetimeTb written, so the rest is LifetimeTb * (100 - wear) / wear.
-    /// With at least one whole day in GhostDeck's own count, also the year that lasts until at
-    /// the average of those days. "" below 3 percent of wear: one whole percent is then too coarse
-    /// a step to divide by. 100 percent is the maker's rated endurance, not the day the drive stops.
+    /// How far the drive's wear figure is from 100 %, from the drive's own two figures: it has used
+    /// WearPct percent after LifetimeTb written, so the rest is LifetimeTb * (100 - wear) / wear.
+    /// "" below 3 percent of wear: one whole percent is then too coarse a step to divide by.
+    /// The rate is the drive's own too (DiskStat.LifePerDay): what its "written since new" grew by
+    /// since GhostDeck first read it, over the days between. The drive counts every write, also
+    /// while GhostDeck is not running, so the rate does not depend on how much of a day GhostDeck
+    /// saw; it is given once three days lie between the two readings. The sentence speaks of the
+    /// figure reaching 100 %, which is the maker's rated endurance, not the day the drive stops.
     /// </summary>
     private static string DiskLifeText(DiskWrites.DiskStat d)
     {
         if (d.WearPct < 3 || d.WearPct >= 100 || d.LifetimeTb <= 0) return "";
         double leftTb = d.LifetimeTb * (100 - d.WearPct) / d.WearPct;
-        leftTb = leftTb >= 100 ? Math.Round(leftTb / 10) * 10 : Math.Round(leftTb);
-        string text = string.Format(Lang.T("dw_life_left"), leftTb.ToString("0"));
-        // whole days only: today is not over yet and would pull the average down
-        var days = DiskWrites.Daily(d.Number, 7);
-        var whole = days.Take(days.Length - 1).Where(v => v > 0).ToList();
-        if (whole.Count == 0) return text;
-        double perDay = whole.Average();
-        double daysLeft = leftTb * 1e12 / perDay;
+        double shown = leftTb >= 100 ? Math.Round(leftTb / 10) * 10 : Math.Round(leftTb);
+        string text = string.Format(Lang.T("dw_life_left"), shown.ToString("0"));
+        if (d.LifePerDay <= 0) return text;
+        double daysLeft = leftTb * 1e12 / d.LifePerDay;   // from the figure as it is, not as it is shown rounded
+        string since = d.LifeSince.ToShortDateString();
         return text + " " + (daysLeft > 36500
-            ? string.Format(Lang.T("dw_life_100"), DiskSize(perDay))
-            : string.Format(Lang.T("dw_life_until"), DiskSize(perDay), DateTime.Today.AddDays(daysLeft).Year));
+            ? string.Format(Lang.T("dw_life_100"), since, DiskSize(d.LifePerDay))
+            : string.Format(Lang.T("dw_life_until"), since, DiskSize(d.LifePerDay), DateTime.Today.AddDays(daysLeft).Year));
     }
 
     /// <summary>The colour of a day's writes to one disk: ordinary, a lot, very much (DiskWrites.DayTypicalBytes / DayHighBytes).</summary>
@@ -591,13 +610,16 @@ public sealed partial class StatusPage
         return parts.Length >= 3 ? parts[^2] + "\\" + parts[^1] : folder;
     }
 
-    // who wrote to a folder: one name when one program wrote it all, else the largest three with their shares
+    // Who wrote to a folder: one name when one program wrote it all; else the largest three, each
+    // with its share of all the folder's bytes, and the share no program is known for. A program
+    // seen on a small part of the bytes is shown with that small share, not as the folder's author.
     private static string Writers(DiskWrites.GroupStat gr)
     {
         if (gr.Programs.Count == 0) return Lang.T("dw_noprog");
         static string P(string p) => p == "System" ? "Windows" : p;
         if (gr.Programs.Count == 1 && gr.Programs[0].Share >= 0.995) return P(gr.Programs[0].Program);
-        return string.Join(", ", gr.Programs.Select(p => P(p.Program) + " " + SharePct(p.Share)));
+        string s = string.Join(", ", gr.Programs.Select(p => P(p.Program) + " " + SharePct(p.Share)));
+        return gr.NoProgram >= 0.01 ? s + ", " + string.Format(Lang.T("dw_prog_unknown"), SharePct(gr.NoProgram)) : s;
     }
 
     // archived: the range reaches into the archive, which keeps folders and programs but no single files
@@ -619,9 +641,12 @@ public sealed partial class StatusPage
         {
             // registry files are written by Windows for whoever changes the registry: name those programs instead
             name = Lang.T("dw_reg_group");
+            // The group is every hive file together; the programs are known per hive, from short samples.
+            // So the line names the hive it speaks of: the one whose file was written to most.
             path = gr.Top.Count > 0 ? gr.Top[0].Path : "";
-            var who = DiskWrites.RegistryWriters(DiskWrites.HiveOfFile(path), 3);
-            sub = (who.Count == 0 ? Lang.T("dw_reg_sub0") : string.Format(Lang.T("dw_written_by"), string.Join(", ", who.Select(w => w.Program + " " + SharePct(w.Share))))) + "  ·  " + count;
+            string hive = DiskWrites.HiveOfFile(path);
+            var who = DiskWrites.RegistryWriters(hive, 3);
+            sub = (who.Count == 0 ? Lang.T("dw_reg_sub0") : DiskWrites.HiveDisplay(hive).TrimEnd('-', '*') + "  ·  " + string.Format(Lang.T("dw_written_by"), string.Join(", ", who.Select(w => w.Program + " " + SharePct(w.Share))))) + "  ·  " + count;
         }
         else
         {
