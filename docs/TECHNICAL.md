@@ -5109,3 +5109,160 @@ All six changes of this release on one sheet:
 **Checking.** Preview tool, mode `novbatch`: both forms of the temperature card, the History
 picture in both themes from synthetic samples, and a console run of the scenes file (round trip,
 what import drops, three texts that must be refused).
+
+---
+
+## 91. Disk writes: how much is written to each drive, and by what (Status → Disks; after 1.47, not released yet)
+
+The sixth view of the Status page answers two questions: how much is being written to each
+physical drive, and which folders, files and programs the bytes go to. The first is always on and
+costs next to nothing. The second is a switch on the page, off by default, because it runs a
+kernel trace session.
+
+### 91.1 Two sources
+
+**The drive's own counter (always).** Every 3 s (`SampleMs`) the worker thread asks each
+`\\.\PhysicalDriveN` for `IOCTL_DISK_PERFORMANCE` and takes the growth of `BytesWritten`. The first
+reading after a start counts as zero. The growth goes into three stores per drive: a ring of 60
+minutes (the line on the card, "Last hour"), hours for seven days, and days for thirty days. The
+rate shown is the growth over the time that really passed between two readings that worked. Once
+an hour, and when a drive appears, the NVMe health page is read
+(`IOCTL_STORAGE_QUERY_PROPERTY`, protocol-specific, log page 2): data units written since new and
+the drive's "percentage used". Every offset a driver reports is checked against the number of
+bytes it returned before anything is read from there.
+
+**The kernel session (with the switch on).** A real-time ETW session named `GhostDeck-DiskIo`, in
+system-logger mode with an identifier of its own, so it does not take the single "NT Kernel
+Logger". It has two modes:
+
+- *light*: `DISK_IO | DISK_FILE_IO`. Every disk write arrives with the disk number, the size and a
+  file key.
+- *full*: light plus `FILE_IO_INIT` (which process asks to write to a file) and `REGISTRY`. A full
+  window lasts 30 s and opens at most every five minutes, only while a file that wrote at least
+  16 MB in the last hour has no program yet, or (at most every 15 minutes) while a registry hive's
+  log keeps growing.
+
+Windows names a file only when it is opened, deleted, or listed. Files that were open before the
+session started are listed once: when the session stops. So the session is stopped and started
+again ("restart") to learn names: 15 s after the first start, then when 64 MB wait for a name (a
+minute apart at most), when 8 MB wait (five minutes apart), or every ten minutes. Bytes whose file
+is not named yet wait under their file key, with the day they were written on, and are booked on
+that day when the name arrives; what still has no name when the session stops is booked as
+"written under no name".
+
+Only the event layouts that were read from real events are decoded: 8-byte pointers in the data,
+`DiskIo` and `FileIo` from version 2, the registry in version 2. Any other record is counted and
+left alone. The callback never lets an exception out, and every session has a number: a consumer
+that did not end within the stop's wait has its remaining events dropped.
+
+The session is stopped by its own handle. By name, only a session that answers a query with
+GhostDeck's identifier is stopped: that is one an earlier run left behind. Closing the app gives
+the consumer 2 s and the worker 8 s.
+
+### 91.2 The books
+
+Every byte of a disk write is credited to one record:
+
+| Record | What it is |
+| --- | --- |
+| a file, by its path | a file known by name, with the program seen writing to it |
+| `folder\*` | a folder's files that are no longer kept one by one |
+| `?` per disk | the file system's own small files that left the list, and writes under no name |
+| `*` per disk | folder sums that left the list |
+
+The list holds 4000 records in memory (`MaxFiles`). When it is full, the smallest files move into
+their folder's sum, so a folder's total holds. The sums that are not a file are kept once per
+disk; a disk's rows therefore add up to that disk's own counter, and what the counter has beyond
+them is shown as "Not assigned to any file".
+
+**The folder of a file** (`DiskWrites.GroupOf`) is three folders below the drive as a rule
+(`C:\ProgramData\NVIDIA Corporation\nvtopps`). A user's `AppData` goes down to the program's own
+folder (`...\AppData\Roaming\Opera Software`), a Store app to its package, a Steam library to the
+folder under `steamapps` and, for installed games, to the game. The file system's own files
+(`$LogFile`, `$Mft`, `System Volume Information`, the page file) are one group, the registry's
+hive files another.
+
+**Programs.** A program is attached to a file in a full window, from the process that asked to
+write to it; process 4 (Windows flushing someone else's data) names a file only when nobody else
+does. A folder's programs are shares of the bytes whose program is known.
+
+**The registry.** A hive's log file is written by Windows for whoever changes the registry, so
+the file events never name the cause. In a full window the registry's own events do: set value,
+delete value and delete key are counted per hive and program, with the key written to most. A
+change that Windows refused is not counted. The shares are from those short samples, not a full
+measurement, and the card says so.
+
+**Which drive.** Windows numbers drives anew at every start, and a USB drive's number goes to the
+next one plugged in. A drive is therefore known by its identity (model, serial number, size), and
+the history follows the drive: `Reconcile` runs at the start and once a minute, moves a known
+drive's history and files to its new number, and gives a drive that is not connected a number of
+GhostDeck's own (1000 and up). Such a drive has no card and keeps its history until it comes back
+or its thirty days are over.
+
+### 91.3 Time: ranges, the current file, the archive
+
+| Range | Read from |
+| --- | --- |
+| Hour | rings: 60 one-minute cells per drive, 12 five-minute cells per file |
+| Today, 7 days, 30 days | day buckets in the current file |
+| Year, All time | closed days from the archive, today from the current file |
+
+"Seven days" is today and the six days before it, for the drives' totals and the files' alike;
+"thirty days" is today and the 29 before it.
+
+**The current file**, `%AppData%\GhostDeck\disk-writes.json`, is written whole every ten minutes
+and when the app closes. That is why it holds thirty days and no more: its size, times six, is
+what the feature itself writes per hour. It keeps, per drive, the hours of seven days, the days of
+thirty, the minutes of the last hour and the drive's identity; the 600 largest files one by one
+with their program, their days and their last-hour cells; up to 300 folder sums; the per-disk
+sums; and up to 200 pairs of hive and program with three keys each.
+
+**The archive**, `%AppData%\GhostDeck\disk-writes-archive\YYYY-MM.json`, has no time limit. A day
+that is over is written once into its month's file: each drive's total with the drive's identity,
+and per drive its 60 largest folders with up to three programs each; the rest of the day is one
+sum. No single files. A day leaves the current file only once the archive has it
+(`ArchThrough`). Days that ended while the app was not running are archived at the next start.
+
+### 91.4 The view
+
+One card per drive: the rate now, the last hour as a line with its caption and its highest
+minute, the last hour / today / since new, seven days as bars, the drive's wear, and a sentence on
+the endurance left. Under the cards a line says what the three colours of a day's figure mean:
+up to 30 GB, 30 to 100 GB, above (`DayTypicalBytes`, `DayHighBytes`). These are levels of "how
+much", not a verdict on the drive.
+
+**Endurance left** (`DiskLifeText`) comes from the drive's own two figures: it has used *w*
+percent after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of
+wear up. With at least one whole day counted, the sentence adds the year that lasts until at the
+average of the whole days of the last seven. 100 percent is the maker's rated endurance, not the
+day the drive stops.
+
+**The list** is per drive: the drive's total, its eight largest folders (a click opens a folder's
+eight largest files), the other folders as one row that opens, the small files without names, and
+what no file accounts for. The "Share" bar is a row's part of the drive's total. For Year and All
+time the folders come from the archive and the files under them from the last thirty days.
+
+**Stored data** is the card under the list: what the current file and each month of the archive
+take on the disk, with Delete on each behind a question card, and a button that writes the picked
+range as CSV (`period`, `day`, `disk`, `folder`, `file`, `program`, `bytes`; the system's list
+separator; a `(disk total)` row per day and drive).
+
+### 91.5 Known limits
+
+- A file's last hour is 12 cells of five minutes, a drive's is 60 minutes.
+- The program of a file is the first one seen writing to it; bytes are not split between programs.
+- A registry file of one user and of another are told apart only by the pattern of the hive's
+  name.
+- The query that recognises an orphaned session has not been exercised with a real orphaned
+  session, and the drive reconciliation was checked in an isolated probe (fabricated drives), not
+  by swapping real ones.
+
+### 91.6 Where it lives
+
+| What | Where |
+| --- | --- |
+| counters, session, books, files, archive, export, clearing | `Core/DiskWrites.cs` |
+| the view | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
+| the switch | `AppSettings.DiskTrackFiles` (off by default); `TrayContext` starts and stops the engine and keeps it in step with imported settings |
+| texts | `Core/Lang.cs`, keys `dw_*` |
+| test log | `%AppData%\GhostDeck\disk-writes.log`, written by builds x.y.90 and up |
