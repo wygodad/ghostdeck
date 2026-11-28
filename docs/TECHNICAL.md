@@ -5146,18 +5146,23 @@ Windows names a file only when it is opened, deleted, or listed. Files that were
 session started are listed once: when the session stops. So the session is stopped and started
 again ("restart") to learn names: 15 s after the first start, then when 64 MB wait for a name (a
 minute apart at most), when 8 MB wait (five minutes apart), or every ten minutes. Bytes whose file
-is not named yet wait under their file key, with the day they were written on, and are booked on
-that day when the name arrives; what still has no name when the session stops is booked as
-"written under no name".
+is not named yet wait under their file key, kept apart by the day and the five-minute cell they
+were written in, and are booked there when the name arrives: a key written before and after
+midnight is split by day, and a part that has left the last hour by then counts for its day only.
+What still has no name when the session stops is booked as "written under no name"; a write with
+no file behind it goes there at once, on its own disk.
 
-Only the event layouts that were read from real events are decoded: 8-byte pointers in the data,
-`DiskIo` and `FileIo` from version 2, the registry in version 2. Any other record is counted and
-left alone. The callback never lets an exception out, and every session has a number: a consumer
-that did not end within the stop's wait has its remaining events dropped.
+Only the event layouts that were read from real events (Windows 11, build 26300) are decoded:
+8-byte pointers in the data, `DiskIo` and `FileIo` in versions 2 and 3, the registry in version 2.
+Any other record of these providers is counted and left alone. The callback never lets an
+exception out. Every session has a number, checked again inside every lock that changes the
+books and moved on under that lock: a callback that was waiting for the lock cannot write after
+its session was declared over.
 
 The session is stopped by its own handle. By name, only a session that answers a query with
-GhostDeck's identifier is stopped: that is one an earlier run left behind. Closing the app gives
-the consumer 2 s and the worker 8 s.
+GhostDeck's identifier is stopped: one an earlier run left behind, or the session of this run
+after a stop by handle was refused. Closing the app gives the consumer 2 s; the window waits for
+the worker 8 s at most.
 
 ### 91.2 The books
 
@@ -5165,15 +5170,16 @@ Every byte of a disk write is credited to one record:
 
 | Record | What it is |
 | --- | --- |
-| a file, by its path | a file known by name, with the program seen writing to it |
+| a file, by its disk and its path | a file known by name, with the program seen writing to it |
 | `folder\*` | a folder's files that are no longer kept one by one |
 | `?` per disk | the file system's own small files that left the list, and writes under no name |
 | `*` per disk | folder sums that left the list |
 
 The list holds 4000 records in memory (`MaxFiles`). When it is full, the smallest files move into
-their folder's sum, so a folder's total holds. The sums that are not a file are kept once per
-disk; a disk's rows therefore add up to that disk's own counter, and what the counter has beyond
-them is shown as "Not assigned to any file".
+their folder's sum, so a folder's total holds. Every record carries its disk in its key, so the
+same path on a drive that took over a number (and a letter) is that drive's own record. A disk's
+rows therefore add up to that disk's own counter; what the counter has beyond them is shown as
+"Not assigned to any file", and files counted above the counter are shown as such.
 
 **The folder of a file** (`DiskWrites.GroupOf`) is three folders below the drive as a rule
 (`C:\ProgramData\NVIDIA Corporation\nvtopps`). A user's `AppData` goes down to the program's own
@@ -5184,7 +5190,8 @@ hive files another.
 
 **Programs.** A program is attached to a file in a full window, from the process that asked to
 write to it; process 4 (Windows flushing someone else's data) names a file only when nobody else
-does. A folder's programs are shares of the bytes whose program is known.
+does. A folder's programs are shares of all the folder's bytes, shown with the share no program
+is known for, so a program seen on a small part of the bytes does not read as the folder's author.
 
 **The registry.** A hive's log file is written by Windows for whoever changes the registry, so
 the file events never name the cause. In a full window the registry's own events do: set value,
@@ -5195,9 +5202,11 @@ measurement, and the card says so.
 **Which drive.** Windows numbers drives anew at every start, and a USB drive's number goes to the
 next one plugged in. A drive is therefore known by its identity (model, serial number, size), and
 the history follows the drive: `Reconcile` runs at the start and once a minute, moves a known
-drive's history and files to its new number, and gives a drive that is not connected a number of
-GhostDeck's own (1000 and up). Such a drive has no card and keeps its history until it comes back
-or its thirty days are over.
+drive's history, its files, the files still open and the bytes still waiting for a name to its
+new number, and gives a drive that is not connected a number of GhostDeck's own (1000 and up).
+Such a drive has no card and keeps its history until it comes back or its thirty days are over.
+History goes to another number only when a serial number is part of the identity; a model and a
+size alone do not tell two drives apart.
 
 ### 91.3 Time: ranges, the current file, the archive
 
@@ -5231,11 +5240,14 @@ the endurance left. Under the cards a line says what the three colours of a day'
 up to 30 GB, 30 to 100 GB, above (`DayTypicalBytes`, `DayHighBytes`). These are levels of "how
 much", not a verdict on the drive.
 
-**Endurance left** (`DiskLifeText`) comes from the drive's own two figures: it has used *w*
-percent after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of
-wear up. With at least one whole day counted, the sentence adds the year that lasts until at the
-average of the whole days of the last seven. 100 percent is the maker's rated endurance, not the
-day the drive stops.
+**Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
+after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
+The rate is the drive's own too: what its "written since new" grew by since GhostDeck first read
+it, over the days between. The drive counts every write, also while GhostDeck is not running, so
+the rate does not depend on how much of a day GhostDeck saw. From three days on, the sentence adds
+the year in which the wear figure reaches 100 % at that rate. It speaks of the figure, not of the
+drive lasting until a date: 100 percent is the maker's rated endurance, not the day the drive
+stops.
 
 **The list** is per drive: the drive's total, its eight largest folders (a click opens a folder's
 eight largest files), the other folders as one row that opens, the small files without names, and
@@ -5254,8 +5266,13 @@ separator; a `(disk total)` row per day and drive).
 - A registry file of one user and of another are told apart only by the pattern of the hive's
   name.
 - The query that recognises an orphaned session has not been exercised with a real orphaned
-  session, and the drive reconciliation was checked in an isolated probe (fabricated drives), not
-  by swapping real ones.
+  session (test builds log, once per run, whether a query by name answers with the session's own
+  identifier), and the drive reconciliation was checked in an isolated probe (fabricated drives),
+  not by swapping real ones.
+- Two drives of one model that give no serial number cannot be told apart; each keeps the history
+  of its number.
+- A future version of the three event providers is not decoded until its layout has been read
+  from real events; file tracking then shows less, and the test log says how many records.
 
 ### 91.6 Where it lives
 
