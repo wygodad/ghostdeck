@@ -73,8 +73,11 @@ public sealed partial class StatusPage
         int sparkH = S(44);
         int kvH = DkSubF.Height + S(2) + DkValF.Height;
         int daysH = DkSubF.Height + S(2) + S(46) + S(3) + DkSubF.Height;   // seven days as bars: the figure above each bar, the bar, its date
-        int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + sparkH + S(10) + kvH + S(12)
-            + DkSubF.Height + S(4) + daysH + S(12) + DkSubF.Height + pad;
+        // under the wear bar: how much endurance is left and how long it lasts at the recent rate ("" = cannot be worked out)
+        var life = disks.Select(DiskLifeText).ToList();
+        int lifeH = life.Count == 0 ? 0 : life.Max(t => DkH(t, DkSubF, cardW - pad * 2));
+        int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + DkSubF.Height + S(4) + sparkH + S(10) + kvH + S(12)
+            + DkSubF.Height + S(4) + daysH + S(12) + DkSubF.Height + (lifeH > 0 ? S(8) + lifeH : 0) + pad;
         for (int i = 0; i < disks.Count; i++)
         {
             var d = disks[i];
@@ -94,6 +97,13 @@ public sealed partial class StatusPage
             TextRenderer.DrawText(g, now, DkBigF, new Rectangle(cx, cy, cw, DkBigF.Height), Theme.Accent, DkLeft);
             TextRenderer.DrawText(g, Lang.T("dw_now"), DkCellF, new Rectangle(cx + nowW + S(8), cy + DkBigF.Height - DkCellF.Height - S(4), cw - nowW - S(8), DkCellF.Height), Theme.Muted, DkLeft);
             cy += DkBigF.Height + S(6);
+            // what the line is: the last hour minute by minute, and how much its highest minute was
+            string sparkTitle = Lang.T("dw_spark"), sparkPeak = d.Minutes.Max() > 0 ? string.Format(Lang.T("dw_spark_peak"), DiskSize(d.Minutes.Max())) : "";
+            int peakW = sparkPeak.Length > 0 ? TextRenderer.MeasureText(sparkPeak, DkSubF, Size.Empty, DkLeft).Width : 0;
+            bool peakFits = peakW > 0 && TextRenderer.MeasureText(sparkTitle, DkSubF, Size.Empty, DkLeft).Width + S(12) + peakW <= cw;
+            TextRenderer.DrawText(g, sparkTitle, DkSubF, new Rectangle(cx, cy, cw - (peakFits ? peakW + S(12) : 0), DkSubF.Height), Theme.Faint, DkLeft);
+            if (peakFits) TextRenderer.DrawText(g, sparkPeak, DkSubF, new Rectangle(cx + cw - peakW, cy, peakW, DkSubF.Height), Theme.Faint, DkLeft);
+            cy += DkSubF.Height + S(4);
             DrawDiskSpark(g, new Rectangle(cx, cy, cw, sparkH), d.Minutes);
             cy += sparkH + S(10);
             int colW = cw / 3;
@@ -110,7 +120,7 @@ public sealed partial class StatusPage
                 TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
             }
             cy += kvH + S(12);
-            TextRenderer.DrawText(g, Lang.T("dw_week"), DkSubF, new Rectangle(cx, cy, cw, DkSubF.Height), Theme.Faint, DkLeft);
+            TextRenderer.DrawText(g, Lang.T("dw_days"), DkSubF, new Rectangle(cx, cy, cw, DkSubF.Height), Theme.Faint, DkLeft);
             cy += DkSubF.Height + S(4);
             DrawDiskDays(g, new Rectangle(cx, cy, cw, daysH), DiskWrites.Daily(d.Number, 7));
             cy += daysH + S(12);
@@ -128,6 +138,8 @@ public sealed partial class StatusPage
                     g.FillRectangle(fill, bx, by, Math.Max(2, bw * Math.Min(100, d.WearPct) / 100), bh);
                 }
             }
+            if (life[i].Length > 0)
+                TextRenderer.DrawText(g, life[i], DkSubF, new Rectangle(cx, cy + DkSubF.Height + S(8), cw, DkH(life[i], DkSubF, cw)), Theme.Muted, DkWrap);
         }
         int rows = (disks.Count + cols - 1) / cols;
         y += rows * (cardH + gap);
@@ -316,7 +328,13 @@ public sealed partial class StatusPage
     {
         using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1);
         long max = Math.Max(1, minutes.Max());
-        if (minutes.All(v => v == 0)) return;
+        if (minutes.All(v => v == 0))
+        {
+            // an empty chart says why it is empty
+            TextRenderer.DrawText(g, Lang.T("dw_spark_none"), DkSubF, new Rectangle(r.Left, r.Top + (r.Height - DkSubF.Height) / 2, r.Width, DkSubF.Height), Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            return;
+        }
         var pts = new PointF[minutes.Length];
         for (int i = 0; i < minutes.Length; i++)
             pts[i] = new PointF(r.Left + i * (r.Width - 1f) / (minutes.Length - 1), r.Bottom - 2 - (float)(minutes[i] / (double)max) * (r.Height - 4));
@@ -324,6 +342,30 @@ public sealed partial class StatusPage
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var pen = new Pen(Theme.Accent, 2f) { LineJoin = LineJoin.Round }) g.DrawLines(pen, pts);
         g.SmoothingMode = old;
+    }
+
+    /// <summary>
+    /// How much of the drive's rated endurance is left, from the drive's own two figures: it has
+    /// used WearPct percent after LifetimeTb written, so the rest is LifetimeTb * (100 - wear) / wear.
+    /// With at least one whole day in GhostDeck's own count, also the year that lasts until at
+    /// the average of those days. "" below 3 percent of wear: one whole percent is then too coarse
+    /// a step to divide by. 100 percent is the maker's rated endurance, not the day the drive stops.
+    /// </summary>
+    private static string DiskLifeText(DiskWrites.DiskStat d)
+    {
+        if (d.WearPct < 3 || d.WearPct >= 100 || d.LifetimeTb <= 0) return "";
+        double leftTb = d.LifetimeTb * (100 - d.WearPct) / d.WearPct;
+        leftTb = leftTb >= 100 ? Math.Round(leftTb / 10) * 10 : Math.Round(leftTb);
+        string text = string.Format(Lang.T("dw_life_left"), leftTb.ToString("0"));
+        // whole days only: today is not over yet and would pull the average down
+        var days = DiskWrites.Daily(d.Number, 7);
+        var whole = days.Take(days.Length - 1).Where(v => v > 0).ToList();
+        if (whole.Count == 0) return text;
+        double perDay = whole.Average();
+        double daysLeft = leftTb * 1e12 / perDay;
+        return text + " " + (daysLeft > 36500
+            ? string.Format(Lang.T("dw_life_100"), DiskSize(perDay))
+            : string.Format(Lang.T("dw_life_until"), DiskSize(perDay), DateTime.Today.AddDays(daysLeft).Year));
     }
 
     /// <summary>The colour of a day's writes to one disk: ordinary, a lot, very much (DiskWrites.DayTypicalBytes / DayHighBytes).</summary>

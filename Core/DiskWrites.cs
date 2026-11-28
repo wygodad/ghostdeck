@@ -206,7 +206,13 @@ internal static unsafe class DiskWrites
             {
                 // history loaded from the file belongs to the disk with the same number
                 var old = _disks.FirstOrDefault(x => x.Number == i);
-                if (old != null) { foreach (var kv in old.Hours) d.Hours[kv.Key] = kv.Value; _disks.Remove(old); }
+                if (old != null)
+                {
+                    foreach (var kv in old.Hours) d.Hours[kv.Key] = kv.Value;
+                    Array.Copy(old.Minutes, d.Minutes, d.Minutes.Length);
+                    d.MinuteAt = old.MinuteAt;
+                    _disks.Remove(old);
+                }
                 _disks.Add(d);
                 _disks.Sort((a, b) => a.Number.CompareTo(b.Number));
             }
@@ -1115,6 +1121,10 @@ internal static unsafe class DiskWrites
             long[] hours = { 11_000, 13_700, 7_100, 14_900, 9_400, 6_200, 12_300, 8_200, 7_000, 18_700, 4_600, 4_700 };
             for (int i = 0; i < hours.Length; i++) c.Hours[HourKey(now.AddHours(-(hours.Length - 1 - i)))] = hours[i] * 1_000_000L;
             d.Hours[HourKey(now)] = 23_000_000_000;
+            // the six days before today, so the seven-day bars show all three levels
+            long[] earlier = { 96, 41, 22, 157, 18, 27 };
+            for (int i = 0; i < earlier.Length; i++) c.Hours[HourKey(now.Date.AddDays(-(i + 1)).AddHours(12))] = earlier[i] * 1_000_000_000L;
+            d.Hours[HourKey(now.Date.AddDays(-2).AddHours(12))] = 3_000_000_000;
             _disks.Add(d); _disks.Add(c);
             void F(string path, string program, double hourGb, double todayGb, int disk = 1)
             {
@@ -1181,6 +1191,13 @@ internal static unsafe class DiskWrites
         // true: the sums that are not a file ("?", "*", "~") carry their disk. The first test builds
         // kept one sum for all disks and saved it under disk 0; such a sum is loaded as "disk not known".
         public bool PerDisk { get; set; }
+        // The last hour, so a restart of the app does not empty it: each disk's minutes (the line
+        // on its card, "Last hour") and, in Files, each file's five-minute cells. MinAt / SlotAt
+        // say which minute / cell the last entry of those rings is; what is older than an hour
+        // by the time the file is read falls off by itself.
+        public Dictionary<string, long[]> Min { get; set; } = new();
+        public long MinAt { get; set; }
+        public long SlotAt { get; set; }
     }
     private sealed class SavedReg
     {
@@ -1192,6 +1209,15 @@ internal static unsafe class DiskWrites
     {
         public string P { get; set; } = ""; public string G { get; set; } = ""; public int D { get; set; }
         public Dictionary<string, long> Days { get; set; } = new();
+        // the last hour in five-minute cells (the last one is SaveFile.SlotAt); left out when nothing was written in it
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public long[]? S { get; set; }
+    }
+
+    private sealed class SavedSum
+    {
+        public readonly Dictionary<string, long> Days = new();
+        public readonly long[] Slots = new long[12];
     }
 
     private static void Save()
@@ -1200,37 +1226,49 @@ internal static unsafe class DiskWrites
         lock (_lock)
         {
             Prune();
-            foreach (var d in _disks) sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
+            long minute = Interlocked.Read(ref _minute), slot = Interlocked.Read(ref _slot5);
+            sf.MinAt = minute; sf.SlotAt = slot;
+            foreach (var d in _disks)
+            {
+                sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
+                Advance(d.Minutes, ref d.MinuteAt, minute);
+                if (d.Minutes.Any(v => v != 0)) sf.Min[d.Number.ToString()] = (long[])d.Minutes.Clone();
+            }
             // The 600 largest files go in one by one. The bytes of the others stay with their folder
             // ("folder\*") and, for the file system's own files, in the disk's "?"; the sums are per disk.
-            var sums = new Dictionary<(string P, int D), Dictionary<string, long>>();
-            void Sum(string p, int disk, Dictionary<int, long> days)
+            var sums = new Dictionary<(string P, int D), SavedSum>();
+            void Sum(string p, int disk, FileRec f)
             {
                 if (!sums.TryGetValue((p, disk), out var sum)) sums[(p, disk)] = sum = new();
-                foreach (var d in days) { string k = d.Key.ToString(); sum[k] = (sum.TryGetValue(k, out long v) ? v : 0) + d.Value; }
+                foreach (var d in f.Days) { string k = d.Key.ToString(); sum.Days[k] = (sum.Days.TryGetValue(k, out long v) ? v : 0) + d.Value; }
+                for (int i = 0; i < sum.Slots.Length; i++) sum.Slots[i] += f.Slots[i];
             }
             int kept = 0;
             foreach (var f in _files.Values.OrderByDescending(f => f.Days.Values.Sum()))
             {
+                Advance(f.Slots, ref f.SlotAt, slot);   // every ring ends at the same cell, the one the file names
                 bool isSum = f.Path.Length == 1 || IsFolderSum(f.Path);
                 if (!isSum && kept < 600)
                 {
                     kept++;
-                    sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) });
+                    sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
+                        S = f.Slots.Any(v => v != 0) ? (long[])f.Slots.Clone() : null });
                     continue;
                 }
-                Sum(isSum ? f.Path : f.System ? "?" : FolderSum(f.Path), f.Disk, f.Days);
+                Sum(isSum ? f.Path : f.System ? "?" : FolderSum(f.Path), f.Disk, f);
             }
             // at most 300 folder sums; the smallest beyond that join their disk's one sum of small files
             int folders = 0;
-            foreach (var s in sums.Where(s => s.Key.P.Length > 1).OrderByDescending(s => s.Value.Values.Sum()).ToList())
+            foreach (var s in sums.Where(s => s.Key.P.Length > 1).OrderByDescending(s => s.Value.Days.Values.Sum()).ToList())
             {
                 if (++folders <= 300) continue;
                 if (!sums.TryGetValue((SmallPath, s.Key.D), out var small)) sums[(SmallPath, s.Key.D)] = small = new();
-                foreach (var d in s.Value) small[d.Key] = (small.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+                foreach (var d in s.Value.Days) small.Days[d.Key] = (small.Days.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+                for (int i = 0; i < small.Slots.Length; i++) small.Slots[i] += s.Value.Slots[i];
                 sums.Remove(s.Key);
             }
-            foreach (var s in sums.Where(s => s.Value.Count > 0)) sf.Files.Add(new SavedFile { P = s.Key.P, D = s.Key.D, Days = s.Value });
+            foreach (var s in sums.Where(s => s.Value.Days.Count > 0))
+                sf.Files.Add(new SavedFile { P = s.Key.P, D = s.Key.D, Days = s.Value.Days, S = s.Value.Slots.Any(v => v != 0) ? s.Value.Slots : null });
             foreach (var r in _reg.OrderByDescending(r => r.Value.Days.Values.Sum()).Take(200))
                 sf.Reg2.Add(new SavedReg { H = r.Key.Hive, G = r.Key.Program, Days = r.Value.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
                     Keys = r.Value.Keys.OrderByDescending(k => k.Value).Take(12).ToDictionary(k => k.Key, k => k.Value) });
@@ -1252,6 +1290,12 @@ internal static unsafe class DiskWrites
                 if (!int.TryParse(kv.Key, out int n)) continue;
                 var d = new DiskRec { Number = n };
                 foreach (var h in kv.Value) if (long.TryParse(h.Key, out long hk)) d.Hours[hk] = h.Value;
+                // the minutes of the last hour, as they were when the file was written; the first sample moves them on to now
+                if (sf.MinAt > 0 && sf.Min != null && sf.Min.TryGetValue(kv.Key, out var min) && min.Length == d.Minutes.Length)
+                {
+                    Array.Copy(min, d.Minutes, min.Length);
+                    d.MinuteAt = sf.MinAt;
+                }
                 _disks.Add(d);
             }
             foreach (var f in sf.Files)
@@ -1259,6 +1303,11 @@ internal static unsafe class DiskWrites
                 if (string.IsNullOrEmpty(f.P)) continue;
                 var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = !sf.PerDisk && f.P.Length == 1 ? -1 : f.D, System = IsSystemFile(f.P) };
                 foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
+                if (sf.SlotAt > 0 && f.S is { } cells && cells.Length == rec.Slots.Length)
+                {
+                    Array.Copy(cells, rec.Slots, cells.Length);
+                    rec.SlotAt = sf.SlotAt;
+                }
                 _files[KeyOf(rec.Path, rec.Disk)] = rec;
             }
             foreach (var r in sf.Reg2 ?? new())
