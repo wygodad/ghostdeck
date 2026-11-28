@@ -17,6 +17,8 @@ public sealed partial class StatusPage
     private readonly SegControl _diskRange = new(new[] { Lang.T("dw_r_hour"), Lang.T("dw_today"), Lang.T("dw_week") }, 1) { Size = new Size(300, 30), Visible = false };   // dpi-ok: SegControl's MinimumSize grows it to its labels
     private int _diskRangeSel = 1;
     private readonly List<(Rectangle Dots, string Path)> _diskRowHits = new();
+    private readonly List<(Rectangle Row, string Key)> _diskFoldHits = new();
+    private readonly HashSet<string> _diskOpen = new();   // the rows the user opened: "disk|folder", "disk|#more"
 
     private static readonly Font DkTitleF = Dpi.Font("Segoe UI", 11.5f, FontStyle.Bold);
     private static readonly Font DkSubF = Dpi.Font("Segoe UI", 9f);
@@ -40,7 +42,7 @@ public sealed partial class StatusPage
             _canvas.Rebuild();
         };
         _canvas.Controls.Add(_diskTrack);
-        _diskRange.SelectedChanged += i => { _diskRangeSel = i; _canvas.Rebuild(); };
+        _diskRange.SelectedChanged += i => { _diskRangeSel = i; Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_diskRange);
     }
 
@@ -154,43 +156,46 @@ public sealed partial class StatusPage
         int errH = DkH(err, DkSubF, lw), errY = ly;
         if (err.Length > 0) ly += errH + S(4);
 
-        // rows: the files written to most, then what the file system itself adds, then the rest
-        var rowsData = new List<(string Name, string Sub, long Value, long Hour, bool Dim, string Path)>();
+        // Rows, disk by disk: the disk's own total, the folders written to most (a click opens a
+        // folder's files), then what is left: the other folders as one row, the files kept under
+        // no folder, and what no file accounts for. A disk's rows add up to its total.
+        var rowsData = new List<DkRow>();
         if (D.Settings.DiskTrackFiles)
         {
-            var top = DiskWrites.Top(_diskRangeSel, 400);
-            Func<DiskWrites.FileStat, long> by = _diskRangeSel == 0 ? f => f.Hour : _diskRangeSel == 1 ? f => f.Today : f => f.Week;
-            long shown = 0;
-            foreach (var f in top.Where(f => !f.System).Take(DiskRows))
+            int range = _diskRangeSel;
+            Func<DiskWrites.FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+            foreach (var d in disks)
             {
-                int slash = f.Path.LastIndexOf('\\');
-                string name = slash >= 0 ? f.Path[(slash + 1)..] : f.Path, folder = slash > 0 ? f.Path[..slash] : "";
-                string hive = DiskWrites.HiveOfFile(f.Path);
-                string sub;
-                if (hive.Length > 0)
+                var (groups, small) = DiskWrites.View(d.Number, range, DiskFiles);
+                long total = range == 0 ? d.Hour : range == 1 ? d.Today : d.Week;
+                if (total <= 0 && groups.Count == 0) continue;
+                string dk = d.Number + "|";
+                rowsData.Add(new DkRow(0, DiskTitle(d), "", total, d.Hour, false, "", "", false, 0));
+                long max = Math.Max(1, groups.Count > 0 ? groups[0].Value : 1);
+                int show = groups.Count <= DiskRows + 2 ? groups.Count : DiskRows;
+                for (int i = 0; i < show; i++) AddDiskGroup(rowsData, groups[i], dk, max, by);
+                long named = groups.Sum(x => x.Value);
+                if (groups.Count > show)
                 {
-                    // a registry file is written by Windows for whoever changes the registry: name those programs instead
-                    var who = DiskWrites.RegistryWriters(hive, 3);
-                    sub = who.Count == 0 ? Lang.T("dw_reg_sub0") : string.Format(Lang.T("dw_reg_sub"), string.Join(", ", who.Select(w => w.Program + " " + SharePct(w.Share))));
+                    string key = dk + "#more";
+                    bool open = _diskOpen.Contains(key);
+                    long moreV = groups.Skip(show).Sum(x => x.Value);
+                    rowsData.Add(new DkRow(3, string.Format(Lang.T("dw_more_groups"), groups.Count - show), "", moreV, groups.Skip(show).Sum(x => x.Hour), true, "", key, open, moreV / (double)max));
+                    if (open)
+                    {
+                        long listed = 0;
+                        foreach (var gr in groups.Skip(show).Take(DiskMore))
+                        {
+                            rowsData.Add(new DkRow(2, gr.Kind == 1 ? Lang.T("dw_sysrow") : gr.Kind == 2 ? Lang.T("dw_reg_group") : gr.Folder, "", gr.Value, gr.Hour, false, gr.Kind == 0 ? gr.Folder : "", "", false, 0));
+                            listed += gr.Value;
+                        }
+                        if (moreV > listed) rowsData.Add(new DkRow(2, Lang.T("dw_more_files"), "", moreV - listed, 0, true, "", "", false, 0));
+                    }
                 }
-                else
-                {
-                    string prog = f.Program.Length == 0 ? Lang.T("dw_noprog") : f.Program == "System" ? "Windows" : f.Program;
-                    sub = prog + (folder.Length > 0 ? "  ·  " + folder : "");
-                }
-                rowsData.Add((name, sub, by(f), f.Hour, false, f.Path));
-                shown += by(f);
+                long rest = Math.Max(0, total - named - small);
+                if (small > 0) rowsData.Add(new DkRow(3, Lang.T("dw_small"), "", small, 0, true, "", "", false, small / (double)max));
+                if (rest > 0 && named + small > 0) rowsData.Add(new DkRow(3, Lang.T("dw_rest"), "", rest, 0, true, "", "", false, rest / (double)max));
             }
-            // under the list, three sums that together with it make the disks' own total:
-            // the file system's files, the named files that did not fit the list, and what no file accounts for
-            var t = DiskWrites.Totals(_diskRangeSel);
-            long sysHour = _diskRangeSel == 0 ? 0 : DiskWrites.Totals(0).System;
-            long total = disks.Sum(d => _diskRangeSel == 0 ? d.Hour : _diskRangeSel == 1 ? d.Today : d.Week);
-            long small = Math.Max(0, t.Files - shown) + t.Small;
-            long rest = Math.Max(0, total - t.Files - t.System - t.Small);
-            if (t.System > 0) rowsData.Add((Lang.T("dw_sysrow"), "", t.System, sysHour, true, "#sys"));
-            if (small > 0) rowsData.Add((Lang.T("dw_small"), "", small, 0, true, "#small"));
-            if (rest > 0 && (shown > 0 || t.System > 0)) rowsData.Add((Lang.T("dw_rest"), "", rest, 0, true, ""));
         }
 
         string vHead = Lang.T(_diskRangeSel == 0 ? "dw_hour" : _diskRangeSel == 1 ? "dw_today" : "dw_week");
@@ -199,11 +204,15 @@ public sealed partial class StatusPage
         int dotsW = S(34);
         int barW = Math.Max(S(90), lw * 18 / 100);
         int nameW = Math.Max(S(160), lw - numW - hourW - barW - dotsW - S(24));
-        int rowH = DkRowF.Height + S(2) + DkSubF.Height + S(14);
+        int rowH = DkRowF.Height + S(2) + DkSubF.Height + S(14);   // a folder: its name and, under it, who writes and where
+        int lineH = DkCellF.Height + S(12);                        // a file under an open folder, a sum under the folders
+        int diskH = DkTitleF.Height + S(22);                       // a disk's heading, with air above it
+        int foldW = S(18), childIn = S(16);
+        int RowHeight(DkRow r) => r.Kind == 0 ? diskH : r.Kind == 1 ? rowH : lineH;
         int tableTop = ly + S(6);
         int headRowH = DkSubF.Height + S(10);
-        if (g != null) _diskRowHits.Clear();
-        if (rowsData.Count > 0) ly = tableTop + headRowH + rowsData.Count * rowH;
+        if (g != null) { _diskRowHits.Clear(); _diskFoldHits.Clear(); }
+        if (rowsData.Count > 0) ly = tableTop + headRowH + rowsData.Sum(RowHeight);
         else if (D.Settings.DiskTrackFiles) ly = tableTop + DkCellF.Height + S(10);
         int listH = ly + pad - listTop;
 
@@ -225,31 +234,58 @@ public sealed partial class StatusPage
                 if (hourW > 0) TextRenderer.DrawText(g, Lang.T("dw_hour"), DkSubF, new Rectangle(xHour, tableTop, hourW - S(16), DkSubF.Height), Theme.Faint, DkRight);
                 TextRenderer.DrawText(g, Lang.T("dw_col_share"), DkSubF, new Rectangle(xBar, tableTop, barW, DkSubF.Height), Theme.Faint, DkLeft);
                 using var rule = new Pen(Theme.Border);
-                long max = Math.Max(1, rowsData.Where(r => !r.Dim).Select(r => r.Value).DefaultIfEmpty(1).Max());
-                for (int i = 0; i < rowsData.Count; i++)
+                using var band = new SolidBrush(Theme.RowAlt);
+                int ry = tableTop + headRowH;
+                foreach (var r in rowsData)
                 {
-                    var r = rowsData[i];
-                    int ry = tableTop + headRowH + i * rowH;
-                    if (i % 2 == 1) { using var zebra = new SolidBrush(Theme.RowAlt); g.FillRectangle(zebra, lx - S(6), ry, lw + S(12), rowH); }
+                    int h = RowHeight(r);
+                    if (r.Kind == 0)
+                    {
+                        // a disk's heading: its name and its own total, the figure the rows below add up to
+                        int ty0 = ry + h - DkTitleF.Height - S(8);
+                        TextRenderer.DrawText(g, r.Name, DkTitleF, new Rectangle(lx, ty0, nameW, DkTitleF.Height), Theme.Text, DkLeft);
+                        int vy0 = ty0 + (DkTitleF.Height - DkRowF.Height) / 2;
+                        TextRenderer.DrawText(g, DiskSize(r.Value), DkRowF, new Rectangle(xNum, vy0, numW - S(16), DkRowF.Height), Theme.Text, DkRight);
+                        if (hourW > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkRowF, new Rectangle(xHour, vy0, hourW - S(16), DkRowF.Height), Theme.Muted, DkRight);
+                        ry += h;
+                        continue;
+                    }
+                    if (r.Kind == 2) g.FillRectangle(band, lx - S(6), ry, lw + S(12), h);
                     g.DrawLine(rule, lx - S(6), ry, lx + lw + S(6), ry);
-                    int ty = ry + S(7);
-                    bool oneLine = r.Sub.Length == 0;
-                    TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(lx, oneLine ? ry + (rowH - DkRowF.Height) / 2 : ty, nameW, DkRowF.Height), r.Dim ? Theme.Muted : Theme.Text,
-                        DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a file name; the row's menu copies the whole path
-                    if (!oneLine) TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(lx, ty + DkRowF.Height + S(2), nameW, DkSubF.Height), Theme.Muted,
-                        DkLeft | TextFormatFlags.PathEllipsis);   // dpi-ok: a folder path, shortened in the middle; the row's menu copies the whole path
-                    int vy = ry + (rowH - DkCellF.Height) / 2;
+                    int nx = lx + foldW + (r.Kind == 2 ? childIn : 0), nw = nameW - (nx - lx);
+                    if (r.Fold.Length > 0)
+                    {
+                        DrawFold(g, lx + S(2), ry + h / 2, S(8), r.Open, Theme.Faint);
+                        _diskFoldHits.Add((new Rectangle(lx - S(6), ry, xDots - lx + S(6), h), r.Fold));
+                    }
+                    if (r.Kind == 1)
+                    {
+                        int ty = ry + S(7);
+                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(nx, ty, nw, DkRowF.Height), Theme.Text,
+                            DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a folder's name; the line under it carries the whole path and the row's menu copies it
+                        TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(nx, ty + DkRowF.Height + S(2), nw, DkSubF.Height), Theme.Muted,
+                            DkLeft | TextFormatFlags.PathEllipsis);   // dpi-ok: programs and a folder path, shortened in the middle; the row's menu copies the whole path
+                    }
+                    else
+                        TextRenderer.DrawText(g, r.Name, r.Kind == 3 ? DkRowF : DkCellF, new Rectangle(nx, ry + (h - DkCellF.Height) / 2, nw, DkCellF.Height), r.Dim ? Theme.Muted : Theme.Text,
+                            DkLeft | TextFormatFlags.PathEllipsis);   // dpi-ok: a file's path inside its folder, shortened in the middle; the row's menu copies the whole path
+                    int vy = ry + (h - DkCellF.Height) / 2;
                     TextRenderer.DrawText(g, DiskSize(r.Value), DkCellF, new Rectangle(xNum, vy, numW - S(16), DkCellF.Height), r.Dim ? Theme.Muted : Theme.Text, DkRight);
                     if (hourW > 0 && r.Hour > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkCellF, new Rectangle(xHour, vy, hourW - S(16), DkCellF.Height), Theme.Muted, DkRight);
-                    int bh = Math.Max(4, S(6));
-                    using (var bar = new SolidBrush(r.Dim ? Theme.Faint : Theme.Accent))
-                        g.FillRectangle(bar, xBar, ry + (rowH - bh) / 2, Math.Max(2, (int)(Math.Min(1.0, r.Value / (double)max) * (barW - S(8)))), bh);
-                    if (r.Path.Length > 0)
+                    if (r.Kind != 2)
                     {
-                        var dots = new Rectangle(xDots, ry, dotsW, rowH);
+                        // the bar measures a row against the disk's largest folder
+                        int bh = Math.Max(4, S(6));
+                        using var bar = new SolidBrush(r.Dim ? Theme.Faint : Theme.Accent);
+                        g.FillRectangle(bar, xBar, ry + (h - bh) / 2, Math.Max(2, (int)(Math.Min(1.0, r.Bar) * (barW - S(8)))), bh);
+                    }
+                    if (r.Path.Length > 1)
+                    {
+                        var dots = new Rectangle(xDots, ry, dotsW, h);
                         TextRenderer.DrawText(g, "···", DkRowF, dots, Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                         _diskRowHits.Add((dots, r.Path));
                     }
+                    ry += h;
                 }
             }
             // a line for test builds only: what the engine is doing right now
@@ -281,16 +317,86 @@ public sealed partial class StatusPage
 
     private void RenderDisks(Graphics g, int avail) => LayoutDisks(g, avail);
 
-    private const int DiskRows = 12;      // files shown one by one; the others are the "Smaller files" row
+    private const int DiskRows = 8;       // folders a disk shows one by one; the others are the "Other folders" row
+    private const int DiskFiles = 8;      // files listed under an open folder
+    private const int DiskMore = 20;      // folders listed under an open "Other folders" row
+
+    // Kind: 0 = a disk's heading, 1 = a folder (two lines), 2 = one line under an open row, 3 = a sum under a disk's folders.
+    // Path = what the "···" menu acts on ("" = no menu); Fold = the key a click opens and closes ("" = nothing to open).
+    private sealed record DkRow(int Kind, string Name, string Sub, long Value, long Hour, bool Dim, string Path, string Fold, bool Open, double Bar);
 
     private static string SharePct(double share) => share < 0.01 ? "<1 %" : (share * 100).ToString("0") + " %";
 
-    // the last four parts of a path: enough to tell whose file it is
-    private static string TailOfPath(string path)
+    private static string DiskTitle(DiskWrites.DiskStat d) =>
+        string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString());
+
+    // a folder by its last two parts: "Roaming\Opera Software" and "Local\Opera Software" stay apart
+    private static string GroupName(string folder)
     {
-        int at = path.Length;
-        for (int i = 0; i < 4 && at > 0; i++) at = path.LastIndexOf('\\', at - 1);
-        return at <= 0 ? path : path[(at + 1)..];
+        var parts = folder.TrimEnd('\\').Split('\\');
+        return parts.Length >= 3 ? parts[^2] + "\\" + parts[^1] : folder;
+    }
+
+    // who wrote to a folder: one name when one program wrote it all, else the largest three with their shares
+    private static string Writers(DiskWrites.GroupStat gr)
+    {
+        if (gr.Programs.Count == 0) return Lang.T("dw_noprog");
+        static string P(string p) => p == "System" ? "Windows" : p;
+        if (gr.Programs.Count == 1 && gr.Programs[0].Share >= 0.995) return P(gr.Programs[0].Program);
+        return string.Join(", ", gr.Programs.Select(p => P(p.Program) + " " + SharePct(p.Share)));
+    }
+
+    private void AddDiskGroup(List<DkRow> rows, DiskWrites.GroupStat gr, string dk, long max, Func<DiskWrites.FileStat, long> by)
+    {
+        string key = dk + gr.Key;
+        bool open = _diskOpen.Contains(key);
+        string count = string.Format(Lang.T("dw_files_n"), gr.Files);
+        string name, sub, path;
+        if (gr.Kind == 1)
+        {
+            // the file system's own files: named by what they are, the card behind "···" says what each is for
+            static string SysName(string p) => p.Contains(@"\System Volume Information\", StringComparison.OrdinalIgnoreCase) ? "System Volume Information" : p[(p.LastIndexOf('\\') + 1)..];
+            name = Lang.T("dw_sysrow");
+            sub = "Windows  ·  " + string.Join(", ", gr.Top.Where(f => f.Path.Length > 1).Select(f => SysName(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Take(3));
+            path = "#sys";
+        }
+        else if (gr.Kind == 2)
+        {
+            // registry files are written by Windows for whoever changes the registry: name those programs instead
+            name = Lang.T("dw_reg_group");
+            path = gr.Top.Count > 0 ? gr.Top[0].Path : "";
+            var who = DiskWrites.RegistryWriters(DiskWrites.HiveOfFile(path), 3);
+            sub = (who.Count == 0 ? Lang.T("dw_reg_sub0") : string.Format(Lang.T("dw_written_by"), string.Join(", ", who.Select(w => w.Program + " " + SharePct(w.Share))))) + "  ·  " + count;
+        }
+        else
+        {
+            name = GroupName(gr.Folder);
+            sub = Writers(gr) + "  ·  " + count + "  ·  " + gr.Folder;
+            path = gr.Folder;
+        }
+        rows.Add(new DkRow(1, name, sub, gr.Value, gr.Hour, false, path, key, open, gr.Value / (double)max));
+        if (!open) return;
+        long shown = 0, shownHour = 0;
+        foreach (var f in gr.Top)
+        {
+            string fn = gr.Kind == 0 ? f.Path[Math.Min(f.Path.Length, gr.Folder.Length)..].TrimStart('\\') : f.Path;
+            if (gr.Kind == 0 && gr.Programs.Count > 1 && f.Program.Length > 0) fn += "  ·  " + (f.Program == "System" ? "Windows" : f.Program);
+            rows.Add(new DkRow(2, fn, "", by(f), f.Hour, false, f.Path, "", false, 0));
+            shown += by(f); shownHour += f.Hour;
+        }
+        if (gr.Value > shown) rows.Add(new DkRow(2, Lang.T("dw_more_files"), "", gr.Value - shown, Math.Max(0, gr.Hour - shownHour), true, "", "", false, 0));
+    }
+
+    // the little triangle in front of a row that opens: pointing right when closed, down when open
+    private static void DrawFold(Graphics g, int x, int cy, int s, bool open, Color c)
+    {
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var b = new SolidBrush(c);
+        g.FillPolygon(b, open
+            ? new[] { new PointF(x, cy - s * 0.3f), new PointF(x + s, cy - s * 0.3f), new PointF(x + s / 2f, cy + s * 0.45f) }
+            : new[] { new PointF(x + s * 0.2f, cy - s / 2f), new PointF(x + s * 0.2f, cy + s / 2f), new PointF(x + s * 0.95f, cy) });
+        g.SmoothingMode = old;
     }
 
     private sealed class DiskCard : GhostCardForm
@@ -300,31 +406,13 @@ public sealed partial class StatusPage
     }
 
     /// <summary>
-    /// The card behind a row's "···": "#sys" = the file system's own files, "#small" = the named
-    /// files below the list, a registry file's path = the programs that write to that part of the registry.
+    /// The card behind a row's "···": "#sys" = what the file system's own files are, a registry
+    /// file's path = the programs that write to that part of the registry.
     /// </summary>
-    internal static GhostCardForm DiskDetails(string what, int range)
+    internal static GhostCardForm DiskDetails(string what)
     {
-        var top = DiskWrites.Top(range, 400);
-        Func<DiskWrites.FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+        if (what == "#sys") return new DiskCard(Lang.T("dw_sysrow"), Lang.T("dw_sys_note"));
         var sb = new System.Text.StringBuilder();
-        if (what == "#sys")
-        {
-            foreach (var f in top.Where(f => f.System).Take(10)) sb.Append(DiskSize(by(f))).Append("   ").Append(f.Path).Append('\n');
-            sb.Append('\n').Append(Lang.T("dw_sys_note"));
-            return new DiskCard(Lang.T("dw_sysrow"), sb.ToString());
-        }
-        if (what == "#small")
-        {
-            const int listed = 12;
-            var t = DiskWrites.Totals(range);
-            var files = top.Where(f => !f.System).ToList();
-            foreach (var f in files.Skip(DiskRows).Take(listed))
-                sb.Append(DiskSize(by(f))).Append("   ").Append(TailOfPath(f.Path)).Append(f.Program.Length > 0 ? "  ·  " + (f.Program == "System" ? "Windows" : f.Program) : "").Append('\n');
-            long moreBytes = Math.Max(0, t.Files + t.Small - files.Take(DiskRows + listed).Sum(by));
-            if (moreBytes > 0) sb.Append('\n').Append(string.Format(Lang.T("dw_small_more"), DiskSize(moreBytes)));
-            return new DiskCard(Lang.T("dw_small"), sb.ToString().TrimEnd());
-        }
         var who = DiskWrites.RegistryWriters(DiskWrites.HiveOfFile(what), 6);
         sb.Append(what).Append("\n\n");
         if (who.Count == 0) sb.Append(Lang.T("dw_reg_wait"));
@@ -338,14 +426,29 @@ public sealed partial class StatusPage
 
     private void ShowDiskDetails(string what)
     {
-        var card = DiskDetails(what, _diskRangeSel);
+        var card = DiskDetails(what);
         card.Show();
         card.Activate();
     }
 
-    /// <summary>The "···" of a row: where the file is and its whole path; for the sums under the list, what they are made of.</summary>
+    /// <summary>
+    /// The "···" of a row: where the folder or file is and its whole path (for the file system's
+    /// row, what its files are). A click anywhere else on a row with a triangle opens or closes it.
+    /// </summary>
     private void DisksClick(Point p)
     {
+        if (!_diskRowHits.Any(h => h.Dots.Contains(p)))
+        {
+            foreach (var (row, key) in _diskFoldHits)
+            {
+                if (!row.Contains(p)) continue;
+                if (!_diskOpen.Remove(key)) _diskOpen.Add(key);
+                Relayout();
+                _canvas.Rebuild();
+                return;
+            }
+            return;
+        }
         foreach (var (dots, path) in _diskRowHits)
         {
             if (!dots.Contains(p)) continue;
@@ -373,5 +476,8 @@ public sealed partial class StatusPage
         }
     }
 
-    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p));
+    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p));
+
+    /// <summary>The list grew or shrank since the page was laid out (a folder appeared, a range has fewer rows).</summary>
+    private bool DisksHeightChanged() => _canvas.Height != Math.Max(SectionHeight(_canvas.Width, SubDisks), ClientSize.Height);
 }

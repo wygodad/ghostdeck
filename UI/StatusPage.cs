@@ -203,6 +203,7 @@ public sealed partial class StatusPage : ThemedPage
                     // Gaming: the last-session card / picker can change between ticks -> keep in sync
                     if (Visible && _statusSub == 2) { RefreshSessions(); Relayout(); }
                     if (Visible && _statusSub == 0 && Perf.DisksCached().Count != _laidDisks) Relayout();   // the storage box grew or shrank
+                    if (Visible && _statusSub == SubDisks && DisksHeightChanged()) Relayout();              // the list of folders grew or shrank
                     if (Visible) _canvas.Rebuild();
                 });
             }

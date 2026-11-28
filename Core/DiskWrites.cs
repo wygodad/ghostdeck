@@ -388,7 +388,7 @@ internal static unsafe class DiskWrites
         lock (_lock)
         {
             pending = _pendingBytes;
-            wantsProgram = now >= _nextFullMs && _files.Values.Any(f => f.Program.Length == 0 && !f.System && f.Path.Length > 1 && HourOf(f) >= AttributeFromBytes);
+            wantsProgram = now >= _nextFullMs && _files.Values.Any(f => f.Program.Length == 0 && !f.System && f.Path.Length > 1 && !IsFolderSum(f.Path) && HourOf(f) >= AttributeFromBytes);
             // a registry log that keeps growing: sample who writes to that hive, at most every 15 minutes
             wantsRegistry = now >= _nextRegMs && now >= _nextFullMs - 240_000 && _files.Values.Any(f => HiveOfFile(f.Path).Length > 0 && HourOf(f) >= AttributeFromBytes);
         }
@@ -418,26 +418,29 @@ internal static unsafe class DiskWrites
         long pendingBefore; int pendingFiles;
         lock (_lock) { pendingBefore = _pendingBytes; pendingFiles = _pending.Count; }
         var sw = Stopwatch.StartNew();
-        long before = WrittenNow();
+        var before = WrittenNow();
         EtwStop();
         _lastRestartMs = now;
         bool ok = EtwStart(mode);
-        // between the stop and the start nobody is listening: the disks' own counters say how much that was
-        long gap = Math.Max(0, WrittenNow() - before);
-        if (gap > 0 && before > 0) lock (_lock) Credit(Rec(GapPath, 0), gap);
+        // between the stop and the start nobody is listening: each disk's own counter says how much that was
+        var after = WrittenNow();
+        long gap = 0;
+        lock (_lock)
+            foreach (var b in before)
+                if (b.Value > 0 && after.TryGetValue(b.Key, out long a) && a > b.Value) { Credit(Rec(GapPath, b.Key), a - b.Value); gap += a - b.Value; }
         Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, written meanwhile {gap / 1048576} MB, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; EC reads sent {Ec.ReadCounters.Sent:N0}, answered from memory {Ec.ReadCounters.Saved:N0}; {Diag}");
     }
 
-    // the sum of all disks' "bytes written" counters, read right now (the sampling keeps its own previous values)
-    private static long WrittenNow()
+    // every disk's "bytes written" counter, read right now (the sampling keeps its own previous values)
+    private static Dictionary<int, long> WrittenNow()
     {
         byte* buf = stackalloc byte[96];
         List<DiskRec> disks;
         lock (_lock) disks = _disks.ToList();
-        long sum = 0;
+        var res = new Dictionary<int, long>();
         foreach (var d in disks)
-            if (DeviceIoControl(d.Handle, 0x00070020 /* IOCTL_DISK_PERFORMANCE */, IntPtr.Zero, 0, (IntPtr)buf, 96, out _, IntPtr.Zero)) sum += *(long*)(buf + 8);
-        return sum;
+            if (DeviceIoControl(d.Handle, 0x00070020 /* IOCTL_DISK_PERFORMANCE */, IntPtr.Zero, 0, (IntPtr)buf, 96, out _, IntPtr.Zero)) res[d.Number] = *(long*)(buf + 8);
+        return res;
     }
 
     /// <summary>Test builds (x.y.90 and up) keep a small log of what the session does, next to the history file.</summary>
@@ -862,11 +865,41 @@ internal static unsafe class DiskWrites
     private static FileRec Rec(string devicePath, int disk)
     {
         string path = devicePath.Length == 1 ? devicePath : ToDos(devicePath);   // "?", "*", "~": the three sums that are not a file
-        if (_files.TryGetValue(path, out var rec)) return rec;
+        string key = KeyOf(path, disk);
+        if (_files.TryGetValue(key, out var rec)) return rec;
         rec = new FileRec { Path = path, Disk = disk, System = IsSystemFile(path) };
-        _files[path] = rec;
+        _files[key] = rec;
         return rec;
     }
+
+    // A file is known by its path. The three sums that are not a file ("?", "*", "~") are kept
+    // once per disk, so each disk's list adds up to that disk's own counter.
+    private static string KeyOf(string path, int disk) => path.Length == 1 ? path + "|" + disk : path;
+
+    /// <summary>
+    /// The folder a file is listed under. Three folders below the drive as a rule
+    /// (C:\ProgramData\NVIDIA Corporation\nvtopps); a user's AppData goes down to the program's
+    /// own folder (...\AppData\Roaming\Opera Software), a Store app to its package, a Steam
+    /// library to the folder under "steamapps" and, for installed games, to the game.
+    /// </summary>
+    public static string GroupOf(string path)
+    {
+        var parts = path.Split('\\');
+        int folders = parts.Length - 1;                      // the last part is the file's own name
+        if (folders <= 0) return path;
+        int root = parts[0].Length == 0 ? Math.Min(3, folders) : 1;   // "C:" is one part, "\Device\HarddiskVolume7" three
+        bool Is(int i, string s) => i < folders && parts[i].Equals(s, StringComparison.OrdinalIgnoreCase);
+        int depth = 3;
+        if (Is(root, "Users") && Is(root + 2, "AppData")) depth = Is(root + 4, "Packages") ? 6 : 5;
+        int steam = Array.FindIndex(parts, 0, folders, p => p.Equals("steamapps", StringComparison.OrdinalIgnoreCase));
+        if (steam >= root) depth = Math.Max(depth, steam - root + (Is(steam + 1, "common") ? 3 : 2));
+        int take = Math.Min(folders, root + depth);
+        return take == 1 && root == 1 ? parts[0] + "\\" : string.Join('\\', parts, 0, take);
+    }
+
+    /// <summary>A folder's files that are no longer kept one by one live on as one sum: "folder\*".</summary>
+    public static bool IsFolderSum(string path) => path.Length > 2 && path.EndsWith(@"\*", StringComparison.Ordinal);
+    private static string FolderSum(string path) => GroupOf(path).TrimEnd('\\') + @"\*";
 
     // caller holds _lock. A record can leave the list (Prune) while its file is still open and its
     // key still points at it: the next write brings the file back into the list under the same
@@ -938,40 +971,74 @@ internal static unsafe class DiskWrites
         foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k < oldest).ToList()) r.Days.Remove(k);
         foreach (var k in _reg.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _reg.Remove(k);
         if (_files.Count <= MaxFiles) return;
-        // the smallest files leave the list, their bytes stay: they move into the one sum of small files
-        FileRec? small = null;
-        foreach (var kv in _files.Where(kv => kv.Key.Length > 1).OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).ToList())
+        // the smallest files leave the list, their bytes stay: they move into their folder's sum, so the folder's total holds
+        foreach (var kv in _files.Where(kv => kv.Value.Path.Length > 1 && !IsFolderSum(kv.Value.Path)).OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).ToList())
         {
-            if (!kv.Value.System) Fold(kv.Value, small ??= Rec(SmallPath, kv.Value.Disk));
-            else Fold(kv.Value, Rec("?", kv.Value.Disk));
-            kv.Value.Gone = true;   // a file still open comes back with its next write (Live)
+            var f = kv.Value;
+            Fold(f, f.System ? Rec("?", f.Disk) : Rec(FolderSum(f.Path), f.Disk));
+            f.Gone = true;   // a file still open comes back with its next write (Live)
+            _files.Remove(kv.Key);
+        }
+        if (_files.Count <= MaxFiles) return;
+        // more folders than the list holds: the smallest folder sums join their disk's one sum of small files
+        foreach (var kv in _files.Where(kv => IsFolderSum(kv.Value.Path)).OrderBy(kv => kv.Value.Days.Values.Sum()).Take(_files.Count - MaxFiles * 3 / 4).ToList())
+        {
+            Fold(kv.Value, Rec(SmallPath, kv.Value.Disk));
+            kv.Value.Gone = true;
             _files.Remove(kv.Key);
         }
     }
 
-    /// <summary>"*" = files too small to be kept one by one, "~" = written while the list of names was being refreshed.</summary>
+    /// <summary>"*" = files too small to be kept even as a folder's sum, "~" = written while the list of names was being refreshed.</summary>
     private const string SmallPath = "*", GapPath = "~";
 
     /// <summary>
-    /// The sums behind the list, for one range (0 = last hour, 1 = today, 2 = seven days): named files
-    /// (and how many), the file system's own files, the small files kept only as one sum, and what
-    /// was written while the session was being restarted.
+    /// One row of a disk's list: a folder with everything written under it. Kind 0 = a folder,
+    /// 1 = the file system's own files (with what was written under no name), 2 = the registry's
+    /// files. Files = how many are known by name, Top = the largest of them, Programs = who wrote,
+    /// by share of the bytes whose program is known (a file's program is learned only once it
+    /// has written enough, and a folder's sum of small files carries none).
     /// </summary>
-    public static (long Files, int Count, long System, long Small, long Gap) Totals(int range)
+    public sealed record GroupStat(string Key, string Folder, int Kind, long Value, long Hour, int Files,
+        IReadOnlyList<(string Program, double Share)> Programs, IReadOnlyList<FileStat> Top);
+
+    /// <summary>
+    /// One disk's writes by folder, largest first, for a range (0 = last hour, 1 = today,
+    /// 2 = seven days), and the disk's sum of files kept under no folder. What the disk's own
+    /// counter has beyond these two was written to no file GhostDeck could name.
+    /// </summary>
+    public static (IReadOnlyList<GroupStat> Groups, long Small) View(int disk, int range, int filesPerGroup)
     {
         int today = DayKey(DateTime.Now);
-        long files = 0, sys = 0, small = 0, gap = 0; int count = 0;
+        List<FileStat> all;
         lock (_lock)
-            foreach (var f in _files.Values)
-            {
-                long v = range == 0 ? HourOf(f) : range == 1 ? (f.Days.TryGetValue(today, out long t) ? t : 0) : f.Days.Values.Sum();
-                if (v <= 0) continue;
-                if (f.Path == SmallPath) small += v;
-                else if (f.Path == GapPath) gap += v;
-                else if (f.System) sys += v;
-                else { files += v; count++; }
-            }
-        return (files, count, sys, small, gap);
+            all = _files.Values.Where(f => f.Disk == disk).Select(f => new FileStat(f.Path, f.Program, f.Disk, f.System, HourOf(f),
+                f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Values.Sum())).ToList();
+        Func<FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+        long small = 0;
+        var groups = new Dictionary<string, List<FileStat>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in all)
+        {
+            if (by(f) <= 0 || f.Path == GapPath) continue;
+            if (f.Path == SmallPath) { small += by(f); continue; }
+            string key = f.System ? "#sys" : HiveOfFile(f.Path).Length > 0 ? "#reg" : GroupOf(f.Path);
+            if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<FileStat>();
+            list.Add(f);
+        }
+        var res = new List<GroupStat>(groups.Count);
+        foreach (var g in groups)
+        {
+            long value = g.Value.Sum(by);
+            // "?" (written under no name) is listed with the file system's files, like one of them
+            var named = g.Value.Where(f => !IsFolderSum(f.Path)).OrderByDescending(by).ToList();
+            long known = named.Where(f => f.Program.Length > 0).Sum(by);
+            var programs = named.Where(f => f.Program.Length > 0).GroupBy(f => f.Program, StringComparer.OrdinalIgnoreCase)
+                .Select(p => (Program: p.Key, Share: p.Sum(by) / (double)Math.Max(1, known))).OrderByDescending(p => p.Share).Take(3).ToList();
+            res.Add(new GroupStat(g.Key, g.Key[0] == '#' ? "" : g.Key, g.Key == "#sys" ? 1 : g.Key == "#reg" ? 2 : 0,
+                value, g.Value.Sum(f => f.Hour), named.Count(f => f.Path.Length > 1), programs, named.Take(filesPerGroup).ToList()));
+        }
+        res.Sort((a, b) => b.Value.CompareTo(a.Value));
+        return (res, small);
     }
 
     // ---------------- what the pages read ----------------
@@ -1002,19 +1069,6 @@ internal static unsafe class DiskWrites
         return res;
     }
 
-    /// <summary>The files written to most, by the given range: 0 = last hour, 1 = today, 2 = seven days.</summary>
-    public static IReadOnlyList<FileStat> Top(int range, int count)
-    {
-        int today = DayKey(DateTime.Now);
-        lock (_lock)
-        {
-            var all = _files.Values.Select(f => new FileStat(f.Path, f.Program, f.Disk, f.System, HourOf(f),
-                f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Values.Sum()));
-            Func<FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
-            return all.Where(f => by(f) > 0 && f.Path != SmallPath && f.Path != GapPath).OrderByDescending(by).Take(count).ToList();
-        }
-    }
-
     /// <summary>
     /// The preview tool only: fills the view with the figures of the measurement of 26.11.2026
     /// (two disks, the files written to most), without a worker thread, hardware or a session.
@@ -1032,14 +1086,14 @@ internal static unsafe class DiskWrites
             d.Minutes[12] = 9_000_000; d.Minutes[44] = 14_000_000;
             long[] hours = { 11_000, 13_700, 7_100, 14_900, 9_400, 6_200, 12_300, 8_200, 7_000, 18_700, 4_600, 4_700 };
             for (int i = 0; i < hours.Length; i++) c.Hours[HourKey(now.AddHours(-(hours.Length - 1 - i)))] = hours[i] * 1_000_000L;
-            d.Hours[HourKey(now)] = 300_000_000;
+            d.Hours[HourKey(now)] = 23_000_000_000;
             _disks.Add(d); _disks.Add(c);
-            void F(string path, string program, double hourGb, double todayGb)
+            void F(string path, string program, double hourGb, double todayGb, int disk = 1)
             {
-                var r = new FileRec { Path = path, Program = program, Disk = 1, System = IsSystemFile(path), SlotAt = Interlocked.Read(ref _slot5) };
+                var r = new FileRec { Path = path, Program = program, Disk = disk, System = IsSystemFile(path), SlotAt = Interlocked.Read(ref _slot5) };
                 r.Slots[11] = (long)(hourGb * 1e9);
                 r.Days[_dayKey] = (long)(todayGb * 1e9);
-                _files[path] = r;
+                _files[KeyOf(path, r.Disk)] = r;
             }
             F(@"C:\Users\dawid\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);
             F(@"C:\Windows\System32\config\SOFTWARE.LOG1", "System", 0.9, 9.4);
@@ -1057,8 +1111,17 @@ internal static unsafe class DiskWrites
             F(@"C:\Users\dawid\AppData\Local\Opera Software\Opera Stable\Default\Cache\Cache_Data\data_1", "opera", 0.03, 0.25);
             F(@"C:\ProgramData\Windows Master Store\Common\disk_analysis.db-journal", "MSPCManagerCore", 0.01, 0.2);
             F(@"C:\Users\dawid\ntuser.dat.LOG1", "System", 0.01, 0.12);
+            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\*", "", 0.04, 0.5);
             F(SmallPath, "", 0.1, 3.4);
             F(GapPath, "", 0.02, 0.6);
+            // disk D: a game being downloaded, most of its files no longer kept one by one
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_016.vpk", "steam", 0.80, 0.80, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_015.vpk", "steam", 0.64, 0.64, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_002.vpk", "steam", 0.59, 0.59, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\*", "", 20.5, 20.5, 0);
+            F(@"D:\$LogFile", "", 0.03, 0.03, 0);
+            F(@"D:\$Mft", "", 0.02, 0.02, 0);
+            F(GapPath, "", 0.1, 0.1, 0);
             _reg.Clear();
             void R(string hive, string program, long ops, string key)
             {
@@ -1087,6 +1150,9 @@ internal static unsafe class DiskWrites
         public List<SavedFile> Files { get; set; } = new();
         // "Reg2": the first test builds counted set-information calls as writes under "Reg"; that list is not read any more
         public List<SavedReg> Reg2 { get; set; } = new();
+        // true: the sums that are not a file ("?", "*", "~") carry their disk. The first test builds
+        // kept one sum for all disks and saved it under disk 0; such a sum is loaded as "disk not known".
+        public bool PerDisk { get; set; }
     }
     private sealed class SavedReg
     {
@@ -1102,26 +1168,41 @@ internal static unsafe class DiskWrites
 
     private static void Save()
     {
-        var sf = new SaveFile();
+        var sf = new SaveFile { PerDisk = true };
         lock (_lock)
         {
             Prune();
             foreach (var d in _disks) sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
-            // the 600 largest files go in one by one; the bytes of the others are kept in the two sums ("*" small files, "?" the file system's)
-            var sums = new Dictionary<string, Dictionary<string, long>> { [SmallPath] = new(), ["?"] = new(), [GapPath] = new() };
+            // The 600 largest files go in one by one. The bytes of the others stay with their folder
+            // ("folder\*") and, for the file system's own files, in the disk's "?"; the sums are per disk.
+            var sums = new Dictionary<(string P, int D), Dictionary<string, long>>();
+            void Sum(string p, int disk, Dictionary<int, long> days)
+            {
+                if (!sums.TryGetValue((p, disk), out var sum)) sums[(p, disk)] = sum = new();
+                foreach (var d in days) { string k = d.Key.ToString(); sum[k] = (sum.TryGetValue(k, out long v) ? v : 0) + d.Value; }
+            }
             int kept = 0;
             foreach (var f in _files.Values.OrderByDescending(f => f.Days.Values.Sum()))
             {
-                if (f.Path.Length > 1 && kept < 600)
+                bool isSum = f.Path.Length == 1 || IsFolderSum(f.Path);
+                if (!isSum && kept < 600)
                 {
                     kept++;
                     sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value) });
                     continue;
                 }
-                var sum = sums[f.Path.Length == 1 ? f.Path : f.System ? "?" : SmallPath];
-                foreach (var d in f.Days) { string k = d.Key.ToString(); sum[k] = (sum.TryGetValue(k, out long v) ? v : 0) + d.Value; }
+                Sum(isSum ? f.Path : f.System ? "?" : FolderSum(f.Path), f.Disk, f.Days);
             }
-            foreach (var s in sums.Where(s => s.Value.Count > 0)) sf.Files.Add(new SavedFile { P = s.Key, Days = s.Value });
+            // at most 300 folder sums; the smallest beyond that join their disk's one sum of small files
+            int folders = 0;
+            foreach (var s in sums.Where(s => s.Key.P.Length > 1).OrderByDescending(s => s.Value.Values.Sum()).ToList())
+            {
+                if (++folders <= 300) continue;
+                if (!sums.TryGetValue((SmallPath, s.Key.D), out var small)) sums[(SmallPath, s.Key.D)] = small = new();
+                foreach (var d in s.Value) small[d.Key] = (small.TryGetValue(d.Key, out long v) ? v : 0) + d.Value;
+                sums.Remove(s.Key);
+            }
+            foreach (var s in sums.Where(s => s.Value.Count > 0)) sf.Files.Add(new SavedFile { P = s.Key.P, D = s.Key.D, Days = s.Value });
             foreach (var r in _reg.OrderByDescending(r => r.Value.Days.Values.Sum()).Take(200))
                 sf.Reg2.Add(new SavedReg { H = r.Key.Hive, G = r.Key.Program, Days = r.Value.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
                     Keys = r.Value.Keys.OrderByDescending(k => k.Value).Take(12).ToDictionary(k => k.Key, k => k.Value) });
@@ -1148,9 +1229,9 @@ internal static unsafe class DiskWrites
             foreach (var f in sf.Files)
             {
                 if (string.IsNullOrEmpty(f.P)) continue;
-                var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = f.D, System = IsSystemFile(f.P) };
+                var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = !sf.PerDisk && f.P.Length == 1 ? -1 : f.D, System = IsSystemFile(f.P) };
                 foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
-                _files[rec.Path] = rec;
+                _files[KeyOf(rec.Path, rec.Disk)] = rec;
             }
             foreach (var r in sf.Reg2 ?? new())
             {
