@@ -183,11 +183,11 @@ public sealed partial class StatusPage
         if (D.Settings.DiskTrackFiles)
         {
             int range = _diskRangeSel;
-            Func<DiskWrites.FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
+            Func<DiskWrites.FileStat, long> by = f => f.Value;
             foreach (var d in disks)
             {
                 var (groups, small) = DiskWrites.View(d.Number, range, DiskFiles);
-                long total = range == 0 ? d.Hour : range == 1 ? d.Today : d.Week;
+                long total = DiskWrites.Total(d.Number, range);
                 if (total <= 0 && groups.Count == 0) continue;
                 string dk = d.Number + "|";
                 // the heading's total takes the colour of its level: today's as it is, seven days as the average of the days that have data
