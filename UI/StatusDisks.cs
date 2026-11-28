@@ -14,8 +14,16 @@ public sealed partial class StatusPage
 {
     private const int SubDisks = 5;
     private readonly ToggleSwitch _diskTrack = new() { Visible = false };
-    private readonly SegControl _diskRange = new(new[] { Lang.T("dw_r_hour"), Lang.T("dw_today"), Lang.T("dw_week") }, 1) { Size = new Size(300, 30), Visible = false };   // dpi-ok: SegControl's MinimumSize grows it to its labels
+    private readonly SegControl _diskRange = new(DiskRangeLabels(), 1) { Size = new Size(300, 30), Visible = false };   // dpi-ok: SegControl's MinimumSize grows it to its labels
     private int _diskRangeSel = 1;
+    private readonly Button _diskExport = new() { Visible = false };
+    private readonly List<(Rectangle Hit, string Key, string Label, long Bytes)> _diskStoreHits = new();
+    private IReadOnlyList<(string Key, long Bytes)> _diskStored = Array.Empty<(string, long)>();
+    private long _diskStoredAt = -100_000;
+
+    // the six ranges, in the order of DiskWrites.RangeHour .. RangeAll
+    private static readonly string[] DiskRangeKeys = { "dw_r_hour", "dw_today", "dw_week", "dw_r_month", "dw_r_year", "dw_r_all" };
+    private static string[] DiskRangeLabels() => DiskRangeKeys.Select(Lang.T).ToArray();
     private readonly List<(Rectangle Dots, string Path)> _diskRowHits = new();
     private readonly List<(Rectangle Row, string Key)> _diskFoldHits = new();
     private readonly HashSet<string> _diskOpen = new();   // the rows the user opened: "disk|folder", "disk|#more"
@@ -42,11 +50,65 @@ public sealed partial class StatusPage
             _canvas.Rebuild();
         };
         _canvas.Controls.Add(_diskTrack);
-        _diskRange.SelectedChanged += i => { _diskRangeSel = i; Relayout(); _canvas.Rebuild(); };
+        _diskRange.SelectedChanged += i => { _diskRangeSel = i; _diskExport.Text = DiskExportText(); Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_diskRange);
+        Ui.StyleGhost(_diskExport);
+        _diskExport.Text = DiskExportText();
+        _diskExport.Click += (_, _) => ExportDisks();
+        _canvas.Controls.Add(_diskExport);
     }
 
-    private void DisksLabels() => _diskRange.SetItems(new[] { Lang.T("dw_r_hour"), Lang.T("dw_today"), Lang.T("dw_week") }, _diskRangeSel);
+    private void DisksLabels()
+    {
+        _diskRange.SetItems(DiskRangeLabels(), _diskRangeSel);
+        _diskExport.Text = DiskExportText();
+    }
+
+    // the button names the range it writes: the one picked above the list
+    private string DiskExportText() => string.Format(Lang.T("dw_export"), Lang.T(DiskRangeKeys[Math.Clamp(_diskRangeSel, 0, DiskRangeKeys.Length - 1)]));
+
+    // what the history takes on the disk; asked of the file system at most every ten seconds
+    private IReadOnlyList<(string Key, long Bytes)> DiskStored(bool fresh = false)
+    {
+        long now = Environment.TickCount64;
+        if (fresh || now - _diskStoredAt > 10_000) { _diskStored = DiskWrites.Stored(); _diskStoredAt = now; }
+        return _diskStored;
+    }
+
+    private void ExportDisks()
+    {
+        int range = _diskRangeSel;
+        using var dlg = new SaveFileDialog
+        {
+            Filter = "CSV (*.csv)|*.csv",
+            FileName = $"ghostdeck-disk-writes-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+        };
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+        try
+        {
+            int rows = DiskWrites.Export(range, dlg.FileName);
+            using var done = new DiskCard(Lang.T("dw_export_done"), string.Format(Lang.T("dw_export_done_body"), rows, dlg.FileName));
+            done.ShowOver(FindForm());
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(FindForm(), string.Format(Lang.T("bk_err"), ex.Message), "GhostDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    // "Delete" on a row of the stored data: a decision card first, like every other question of the app
+    private void ClearDisks(string key, string label, long bytes)
+    {
+        bool go = false;
+        using (var ask = new GhostCardForm("//DISKS", Lang.T("dw_del_q"), string.Format(Lang.T("dw_del_body"), label, DiskSize(bytes)),
+                   Lang.T(key == "all" ? "dw_del_all" : "dw_del"), Lang.T("gen_cancel"), () => go = true))
+            ask.ShowOver(FindForm());
+        if (!go) return;
+        DiskWrites.Clear(key);
+        DiskStored(fresh: true);
+        Relayout();
+        _canvas.Rebuild();
+    }
 
     /// <summary>Bytes as people read them: decimal units, the way drive makers and Windows' own counters count.</summary>
     internal static string DiskSize(double bytes) =>
@@ -190,13 +252,16 @@ public sealed partial class StatusPage
                 long total = DiskWrites.Total(d.Number, range);
                 if (total <= 0 && groups.Count == 0) continue;
                 string dk = d.Number + "|";
-                // the heading's total takes the colour of its level: today's as it is, seven days as the average of the days that have data
-                double perDay = range == 1 ? total : range == 2 ? total / (double)Math.Max(1, DiskWrites.Daily(d.Number, 7).Count(v => v > 0)) : -1;
+                // the heading's total takes the colour of its level: today's as it is, seven and thirty days as the average of the
+                // days that have data; the last hour, a year and everything have no colour (a level is about one day)
+                double perDay = range == DiskWrites.RangeToday ? total
+                    : range is DiskWrites.RangeWeek or DiskWrites.RangeMonth ? total / (double)Math.Max(1, DiskWrites.Daily(d.Number, range == DiskWrites.RangeWeek ? 7 : 30).Count(v => v > 0))
+                    : -1;
                 rowsData.Add(new DkRow(0, DiskTitle(d), "", total, d.Hour, false, "", "", false, perDay));
                 // the "Share" bar is a row's part of the disk's own total (of the largest folder only if the folders outgrow it)
                 long max = Math.Max(1, Math.Max(total, groups.Count > 0 ? groups[0].Value : 1));
                 int show = groups.Count <= DiskRows + 2 ? groups.Count : DiskRows;
-                for (int i = 0; i < show; i++) AddDiskGroup(rowsData, groups[i], dk, max, by);
+                for (int i = 0; i < show; i++) AddDiskGroup(rowsData, groups[i], dk, max, by, range >= DiskWrites.RangeYear);
                 long named = groups.Sum(x => x.Value);
                 if (groups.Count > show)
                 {
@@ -221,7 +286,7 @@ public sealed partial class StatusPage
             }
         }
 
-        string vHead = Lang.T(_diskRangeSel == 0 ? "dw_hour" : _diskRangeSel == 1 ? "dw_today" : "dw_week");
+        string vHead = Lang.T(_diskRangeSel == 0 ? "dw_hour" : DiskRangeKeys[Math.Clamp(_diskRangeSel, 0, DiskRangeKeys.Length - 1)]);
         int numW = Math.Max(TextRenderer.MeasureText("999,99 TB", DkCellF, Size.Empty, DkLeft).Width, TextRenderer.MeasureText(vHead, DkSubF, Size.Empty, DkLeft).Width) + S(16);
         int hourW = _diskRangeSel == 0 ? 0 : Math.Max(TextRenderer.MeasureText("999,99 TB", DkCellF, Size.Empty, DkLeft).Width, TextRenderer.MeasureText(Lang.T("dw_hour"), DkSubF, Size.Empty, DkLeft).Width) + S(16);
         int dotsW = S(34);
@@ -316,7 +381,66 @@ public sealed partial class StatusPage
             if (IsTestBuild() && D.Settings.DiskTrackFiles)
                 TextRenderer.DrawText(g, DiskWrites.Diag, DkSubF, new Rectangle(Pad, listTop + listH + S(8), avail, DkSubF.Height), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a diagnostic line of test builds
         }
-        return listTop + listH + (IsTestBuild() ? S(8) + DkSubF.Height : 0);
+        return LayoutDiskStore(g, listTop + listH + (IsTestBuild() ? S(8) + DkSubF.Height : 0) + gap, avail, pad);
+    }
+
+    // The card under the list: what the history takes on the disk, part by part (the last thirty
+    // days in detail, then each month of the archive), "Delete" on every part, and the export of
+    // the range picked above the list. Returns the bottom edge.
+    private int LayoutDiskStore(Graphics? g, int top, int avail, int pad)
+    {
+        int x = Pad + pad, w = avail - pad * 2, y = top + pad;
+        var stored = DiskStored();
+        int headH = Math.Max(DkTitleF.Height, DkCellF.Height + S(12));
+        int headY = y;
+        y += headH + S(10);
+        string desc = string.Format(Lang.T("dw_store_desc"), AppSettings.Dir);
+        int descH = DkH(desc, DkSubF, w), descY = y;
+        y += descH + S(8);
+        int rowH = DkRowF.Height + S(2) + DkSubF.Height + S(14);
+        string del = Lang.T("dw_del"), delAll = Lang.T("dw_del_all");
+        int actW = Math.Max(TextRenderer.MeasureText(del, DkCellF, Size.Empty, DkLeft).Width, TextRenderer.MeasureText(delAll, DkCellF, Size.Empty, DkLeft).Width) + S(8);
+        int numW = TextRenderer.MeasureText("999,99 TB", DkCellF, Size.Empty, DkLeft).Width + S(16);
+        int rowsTop = y;
+        y += (stored.Count + 1) * rowH;
+        int cardH = y + pad - top;
+        if (g == null) return top + cardH;
+
+        Ui.FillCard(g, new RectangleF(Pad, top, avail, cardH));
+        // the button is measured against the buffer's DC, like the history's export button, and sits at the card's right
+        var sz = TextRenderer.MeasureText(g, _diskExport.Text, _diskExport.Font);
+        var eb = new Rectangle(x + w - sz.Width - S(28), headY, sz.Width + S(28), headH);
+        if (_diskExport.Bounds != eb) _diskExport.Bounds = eb;
+        TextRenderer.DrawText(g, Lang.T("dw_store_title"), DkTitleF, new Rectangle(x, headY + (headH - DkTitleF.Height) / 2, w - eb.Width - S(12), DkTitleF.Height), Theme.Text, DkLeft);
+        TextRenderer.DrawText(g, desc, DkSubF, new Rectangle(x, descY, w, descH), Theme.Muted, DkWrap);
+
+        _diskStoreHits.Clear();
+        using var rule = new Pen(Theme.Border);
+        int xAct = x + w - actW, xNum = xAct - S(12) - numW, nameW = xNum - x - S(12);
+        long sum = stored.Sum(s => s.Bytes);
+        for (int i = 0; i <= stored.Count; i++)
+        {
+            bool total = i == stored.Count;
+            string key = total ? "all" : stored[i].Key;
+            long bytes = total ? sum : stored[i].Bytes;
+            string name = total ? Lang.T("dw_store_total") : key == "current" ? Lang.T("dw_store_cur") : string.Format(Lang.T("dw_store_arch"), key);
+            string sub = total ? "" : Lang.T(key == "current" ? "dw_store_cur_sub" : "dw_store_arch_sub");
+            int ry = rowsTop + i * rowH;
+            g.DrawLine(rule, x - S(6), ry, x + w + S(6), ry);
+            if (sub.Length > 0)
+            {
+                TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + S(7), nameW, DkRowF.Height), Theme.Text, DkLeft);
+                TextRenderer.DrawText(g, sub, DkSubF, new Rectangle(x, ry + S(7) + DkRowF.Height + S(2), nameW, DkSubF.Height), Theme.Muted, DkLeft);
+            }
+            else TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + (rowH - DkRowF.Height) / 2, nameW, DkRowF.Height), Theme.Text, DkLeft);
+            int vy = ry + (rowH - DkCellF.Height) / 2;
+            TextRenderer.DrawText(g, DiskSize(bytes), total ? DkRowF : DkCellF, new Rectangle(xNum, vy, numW - S(16), DkCellF.Height), Theme.Text, DkRight);
+            if (bytes <= 0) continue;   // nothing there to delete
+            TextRenderer.DrawText(g, total ? delAll : del, DkCellF, new Rectangle(xAct, vy, actW, DkCellF.Height), Theme.Red, DkRight);
+            // what the question card names: the part's own name, or the card's title for "everything"
+            _diskStoreHits.Add((new Rectangle(xAct, ry, actW, rowH), key, total ? Lang.T("dw_store_title") : name, bytes));
+        }
+        return top + cardH;
     }
 
     private bool IsTestBuild()
@@ -476,7 +600,8 @@ public sealed partial class StatusPage
         return string.Join(", ", gr.Programs.Select(p => P(p.Program) + " " + SharePct(p.Share)));
     }
 
-    private void AddDiskGroup(List<DkRow> rows, DiskWrites.GroupStat gr, string dk, long max, Func<DiskWrites.FileStat, long> by)
+    // archived: the range reaches into the archive, which keeps folders and programs but no single files
+    private void AddDiskGroup(List<DkRow> rows, DiskWrites.GroupStat gr, string dk, long max, Func<DiskWrites.FileStat, long> by, bool archived)
     {
         string key = dk + gr.Key;
         bool open = _diskOpen.Contains(key);
@@ -501,8 +626,12 @@ public sealed partial class StatusPage
         else
         {
             name = GroupName(gr.Folder);
-            // a folder known only by its sum of small files has no file names and no program to show: say that instead of "files: 0"
-            sub = (gr.Files == 0 ? Lang.T("dw_small") : Writers(gr) + "  ·  " + count) + "  ·  " + gr.Folder;
+            // A folder with no file known by name: in the last thirty days that is a folder kept only as its sum
+            // of small files (say so instead of "files: 0"); further back the archive has the programs and no files.
+            string who = gr.Files > 0 ? Writers(gr) + "  ·  " + count
+                : archived ? (gr.Programs.Count > 0 ? Writers(gr) : "")
+                : Lang.T("dw_small");
+            sub = (who.Length > 0 ? who + "  ·  " : "") + gr.Folder;
             path = gr.Folder;
         }
         rows.Add(new DkRow(1, name, sub, gr.Value, gr.Hour, false, path, key, open, gr.Value / (double)max));
@@ -568,6 +697,8 @@ public sealed partial class StatusPage
     /// </summary>
     private void DisksClick(Point p)
     {
+        foreach (var s in _diskStoreHits)
+            if (s.Hit.Contains(p)) { ClearDisks(s.Key, s.Label, s.Bytes); return; }
         if (!_diskRowHits.Any(h => h.Dots.Contains(p)))
         {
             foreach (var (row, key) in _diskFoldHits)
@@ -607,7 +738,7 @@ public sealed partial class StatusPage
         }
     }
 
-    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p));
+    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p));
 
     /// <summary>The list grew or shrank since the page was laid out (a folder appeared, a range has fewer rows).</summary>
     private bool DisksHeightChanged() => _canvas.Height != Math.Max(SectionHeight(_canvas.Width, SubDisks), ClientSize.Height);

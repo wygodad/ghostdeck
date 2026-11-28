@@ -66,7 +66,7 @@ public sealed partial class StatusPage : ThemedPage
         Controls.Add(_canvas);
 
         _statusTabs.Location = new Point(Pad, SubY);
-        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; _diskTrack.Visible = _diskRange.Visible = i == SubDisks; if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
+        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; _diskTrack.Visible = _diskRange.Visible = _diskExport.Visible = i == SubDisks; if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_statusTabs);
         InitDisks();   // Status → Disks (StatusDisks.cs)
 
@@ -340,7 +340,7 @@ public sealed partial class StatusPage : ThemedPage
     /// <summary>Clicking the Status tab while already on it goes back to the first sub-tab.</summary>
     public override void OnReenter() => _statusTabs.SetActive(0, raise: true);
 
-    public override void OnEnter() { _hist.Visible = _statusSub == 4; _diskTrack.Visible = _diskRange.Visible = _statusSub == SubDisks; _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
+    public override void OnEnter() { _hist.Visible = _statusSub == 4; _diskTrack.Visible = _diskRange.Visible = _diskExport.Visible = _statusSub == SubDisks; _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
     public override void ApplyTheme() { base.ApplyTheme(); if (_canvas != null) { _canvas.BackColor = Theme.Surface; _hist.ApplyTheme(); _statusTabs.Invalidate(); _canvas.Rebuild(); } }
     public override void OnLanguageChanged()
     {
