@@ -72,7 +72,9 @@ public sealed partial class StatusPage
         int cardW = (avail - gap * (cols - 1)) / cols;
         int sparkH = S(44);
         int kvH = DkSubF.Height + S(2) + DkValF.Height;
-        int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + sparkH + S(10) + kvH + S(12) + DkSubF.Height + pad;
+        int daysH = DkSubF.Height + S(2) + S(46) + S(3) + DkSubF.Height;   // seven days as bars: the figure above each bar, the bar, its date
+        int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + sparkH + S(10) + kvH + S(12)
+            + DkSubF.Height + S(4) + daysH + S(12) + DkSubF.Height + pad;
         for (int i = 0; i < disks.Count; i++)
         {
             var d = disks[i];
@@ -104,9 +106,14 @@ public sealed partial class StatusPage
             for (int k = 0; k < kv.Length; k++)
             {
                 TextRenderer.DrawText(g, kv[k].Item1, DkSubF, new Rectangle(cx + k * colW, cy, colW - S(6), DkSubF.Height), Theme.Faint, DkLeft);
-                TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), Theme.Text, DkLeft);
+                // today's figure carries the colour of its level (the line under the cards says what the colours mean)
+                TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
             }
             cy += kvH + S(12);
+            TextRenderer.DrawText(g, Lang.T("dw_week"), DkSubF, new Rectangle(cx, cy, cw, DkSubF.Height), Theme.Faint, DkLeft);
+            cy += DkSubF.Height + S(4);
+            DrawDiskDays(g, new Rectangle(cx, cy, cw, daysH), DiskWrites.Daily(d.Number, 7));
+            cy += daysH + S(12);
             if (d.WearPct >= 0)
             {
                 string wear = string.Format(Lang.T("dw_wear"), d.WearPct);
@@ -125,6 +132,7 @@ public sealed partial class StatusPage
         int rows = (disks.Count + cols - 1) / cols;
         y += rows * (cardH + gap);
         if (disks.Count == 0) y += S(10);
+        else y += DiskLegend(g, Pad + pad, y, avail - pad * 2) + gap;
 
         // ---- the list ----
         int listTop = y;
@@ -170,7 +178,9 @@ public sealed partial class StatusPage
                 long total = range == 0 ? d.Hour : range == 1 ? d.Today : d.Week;
                 if (total <= 0 && groups.Count == 0) continue;
                 string dk = d.Number + "|";
-                rowsData.Add(new DkRow(0, DiskTitle(d), "", total, d.Hour, false, "", "", false, 0));
+                // the heading's total takes the colour of its level: today's as it is, seven days as the average of the days that have data
+                double perDay = range == 1 ? total : range == 2 ? total / (double)Math.Max(1, DiskWrites.Daily(d.Number, 7).Count(v => v > 0)) : -1;
+                rowsData.Add(new DkRow(0, DiskTitle(d), "", total, d.Hour, false, "", "", false, perDay));
                 long max = Math.Max(1, groups.Count > 0 ? groups[0].Value : 1);
                 int show = groups.Count <= DiskRows + 2 ? groups.Count : DiskRows;
                 for (int i = 0; i < show; i++) AddDiskGroup(rowsData, groups[i], dk, max, by);
@@ -205,10 +215,11 @@ public sealed partial class StatusPage
         int barW = Math.Max(S(90), lw * 18 / 100);
         int nameW = Math.Max(S(160), lw - numW - hourW - barW - dotsW - S(24));
         int rowH = DkRowF.Height + S(2) + DkSubF.Height + S(14);   // a folder: its name and, under it, who writes and where
-        int lineH = DkCellF.Height + S(12);                        // a file under an open folder, a sum under the folders
+        int lineH = DkCellF.Height + S(12);                        // a file under an open folder
         int diskH = DkTitleF.Height + S(22);                       // a disk's heading, with air above it
         int foldW = S(18), childIn = S(16);
-        int RowHeight(DkRow r) => r.Kind == 0 ? diskH : r.Kind == 1 ? rowH : lineH;
+        // the sums under a disk's folders are as tall as a folder, though they have one line: rows of one height read as one list
+        int RowHeight(DkRow r) => r.Kind == 0 ? diskH : r.Kind == 2 ? lineH : rowH;
         int tableTop = ly + S(6);
         int headRowH = DkSubF.Height + S(10);
         if (g != null) { _diskRowHits.Clear(); _diskFoldHits.Clear(); }
@@ -245,7 +256,7 @@ public sealed partial class StatusPage
                         int ty0 = ry + h - DkTitleF.Height - S(8);
                         TextRenderer.DrawText(g, r.Name, DkTitleF, new Rectangle(lx, ty0, nameW, DkTitleF.Height), Theme.Text, DkLeft);
                         int vy0 = ty0 + (DkTitleF.Height - DkRowF.Height) / 2;
-                        TextRenderer.DrawText(g, DiskSize(r.Value), DkRowF, new Rectangle(xNum, vy0, numW - S(16), DkRowF.Height), Theme.Text, DkRight);
+                        TextRenderer.DrawText(g, DiskSize(r.Value), DkRowF, new Rectangle(xNum, vy0, numW - S(16), DkRowF.Height), r.Bar >= 0 ? DayColor(r.Bar) : Theme.Text, DkRight);
                         if (hourW > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkRowF, new Rectangle(xHour, vy0, hourW - S(16), DkRowF.Height), Theme.Muted, DkRight);
                         ry += h;
                         continue;
@@ -313,6 +324,82 @@ public sealed partial class StatusPage
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var pen = new Pen(Theme.Accent, 2f) { LineJoin = LineJoin.Round }) g.DrawLines(pen, pts);
         g.SmoothingMode = old;
+    }
+
+    /// <summary>The colour of a day's writes to one disk: ordinary, a lot, very much (DiskWrites.DayTypicalBytes / DayHighBytes).</summary>
+    private static Color DayColor(double bytesPerDay) =>
+        bytesPerDay > DiskWrites.DayHighBytes ? Theme.Red : bytesPerDay > DiskWrites.DayTypicalBytes ? Theme.Amber : Theme.Green;
+
+    // Seven days as bars, today last: each bar in the colour of its level, its figure above it and
+    // its date under it; two dashed lines mark where "a lot" and "very much" begin.
+    private void DrawDiskDays(Graphics g, Rectangle r, long[] days)
+    {
+        int n = days.Length;
+        int top = r.Top + DkSubF.Height + S(2), bottom = r.Bottom - DkSubF.Height - S(3);
+        double scale = Math.Max(days.Max(), DiskWrites.DayHighBytes) * 1.08;
+        int Y(double v) => bottom - (int)Math.Round(v / scale * (bottom - top));
+        string Gb(long bytes) => (bytes / 1_000_000_000).ToString() + " GB";
+        int gutter = TextRenderer.MeasureText(Gb(DiskWrites.DayHighBytes), DkSubF, Size.Empty, DkLeft).Width + S(8);
+        using (var dash = new Pen(Theme.Border) { DashStyle = DashStyle.Dash })
+            foreach (long mark in new[] { DiskWrites.DayTypicalBytes, DiskWrites.DayHighBytes })
+            {
+                g.DrawLine(dash, r.Left + gutter, Y(mark), r.Right, Y(mark));
+                TextRenderer.DrawText(g, Gb(mark), DkSubF, new Rectangle(r.Left, Y(mark) - DkSubF.Height / 2, gutter - S(8), DkSubF.Height), Theme.Faint, DkRight);
+            }
+        using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, r.Left + gutter, bottom, r.Right, bottom);
+        int slot = (r.Width - gutter) / n, bw = Math.Max(S(6), slot * 55 / 100);
+        var today = DateTime.Today;
+        for (int i = 0; i < n; i++)
+        {
+            int sx = r.Left + gutter + i * slot;
+            long v = days[i];
+            bool last = i == n - 1;
+            if (v > 0)
+            {
+                int by = Math.Min(Y(v), bottom - 2);
+                using var fill = new SolidBrush(DayColor(v));
+                g.FillRectangle(fill, sx + (slot - bw) / 2, by, bw, bottom - by);
+                string val = DiskSize(v);
+                if (TextRenderer.MeasureText(val, DkSubF, Size.Empty, DkLeft).Width <= slot)
+                    TextRenderer.DrawText(g, val, DkSubF, new Rectangle(sx, by - DkSubF.Height - S(1), slot, DkSubF.Height), last ? Theme.Text : Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+            string date = today.AddDays(i - (n - 1)).ToString("dd.MM");
+            if (TextRenderer.MeasureText(date, DkSubF, Size.Empty, DkLeft).Width <= slot)
+                TextRenderer.DrawText(g, date, DkSubF, new Rectangle(sx, bottom + S(3), slot, DkSubF.Height), last ? Theme.Text : Theme.Faint, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+    }
+
+    // One line under the cards: what the three colours of a day's figure mean. Wraps item by item on a narrow page. Returns its height.
+    private int DiskLegend(Graphics? g, int x, int y, int width)
+    {
+        string a = (DiskWrites.DayTypicalBytes / 1_000_000_000).ToString(), b = (DiskWrites.DayHighBytes / 1_000_000_000).ToString();
+        var items = new (Color? Dot, string Text)[]
+        {
+            (null, Lang.T("dw_lvl")),
+            (Theme.Green, string.Format(Lang.T("dw_lvl_ok"), a)),
+            (Theme.Amber, string.Format(Lang.T("dw_lvl_mid"), a, b)),
+            (Theme.Red, string.Format(Lang.T("dw_lvl_high"), b)),
+        };
+        int lineH = DkSubF.Height + S(4), dot = S(9), cx = x, cy = y;
+        foreach (var it in items)
+        {
+            int tw = TextRenderer.MeasureText(it.Text, DkSubF, Size.Empty, DkLeft).Width;
+            int w = (it.Dot != null ? dot + S(6) : 0) + tw;
+            if (cx > x && cx + w > x + width) { cx = x; cy += lineH; }
+            if (g != null)
+            {
+                int tx = cx;
+                if (it.Dot is { } c)
+                {
+                    using var fill = new SolidBrush(c);
+                    g.FillRectangle(fill, cx, cy + (DkSubF.Height - dot) / 2, dot, dot);
+                    tx += dot + S(6);
+                }
+                TextRenderer.DrawText(g, it.Text, DkSubF, new Rectangle(tx, cy, tw + S(2), DkSubF.Height), Theme.Muted, DkLeft);
+            }
+            cx += w + S(18);
+        }
+        return cy + DkSubF.Height - y;
     }
 
     private void RenderDisks(Graphics g, int avail) => LayoutDisks(g, avail);

@@ -1055,6 +1055,34 @@ internal static unsafe class DiskWrites
                 d.LifetimeTb, d.Wear, (long[])d.Minutes.Clone())).ToList();
     }
 
+    /// <summary>
+    /// What a day's writes to one disk are measured against in the view: up to the first is
+    /// ordinary use, above the second is a lot by any measure. Levels of "how much", not a verdict
+    /// on the drive's health: that is the drive's own wear figure.
+    /// </summary>
+    public const long DayTypicalBytes = 30_000_000_000, DayHighBytes = 100_000_000_000;
+
+    /// <summary>Bytes per calendar day for one disk, oldest first, today last (seven days of history is all there is).</summary>
+    public static long[] Daily(int disk, int days)
+    {
+        var today = DateTime.Today;
+        var res = new long[days];
+        lock (_lock)
+            foreach (var d in _disks)
+            {
+                if (d.Number != disk) continue;
+                foreach (var kv in d.Hours)
+                {
+                    long day = kv.Key / 100;
+                    int y = (int)(day / 10000), m = (int)(day / 100 % 100), dd = (int)(day % 100);
+                    if (y < 2000 || y > 9000 || m < 1 || m > 12 || dd < 1 || dd > DateTime.DaysInMonth(y, m)) continue;   // a damaged key in the history file
+                    int back = (today - new DateTime(y, m, dd)).Days;
+                    if (back >= 0 && back < days) res[days - 1 - back] += kv.Value;
+                }
+            }
+        return res;
+    }
+
     /// <summary>Bytes per hour for the last <paramref name="hours"/> hours, oldest first, all disks or one.</summary>
     public static long[] Hourly(int hours, int disk = -1)
     {
