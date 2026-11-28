@@ -56,7 +56,10 @@ internal static unsafe class DiskWrites
     private sealed class DiskRec
     {
         public int Number; public IntPtr Handle; public string Model = ""; public double SizeGb; public string Letters = "";
-        public long Prev = -1; public double NowBps; public double LifetimeTb = -1; public int Wear = -1;
+        public long Prev = -1; public long PrevAt; public double NowBps; public double LifetimeTb = -1; public int Wear = -1;
+        // What tells this drive from another under the same number: model, serial number, size.
+        // "" = not known (a history file of the first test builds, a drive that does not say).
+        public string Id = "";
         public readonly long[] Minutes = new long[60]; public long MinuteAt;      // ring, Minutes[59] = minute MinuteAt
         public readonly Dictionary<long, long> Hours = new();                     // local yyyyMMddHH -> bytes
     }
@@ -72,7 +75,7 @@ internal static unsafe class DiskWrites
     private static readonly List<DiskRec> _disks = new();
     private static readonly Dictionary<string, FileRec> _files = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<ulong, FileRec> _keyRec = new();           // file key -> its record, while the file is open
-    private static readonly Dictionary<ulong, (long Bytes, int Disk)> _pending = new();
+    private static readonly Dictionary<ulong, (long Bytes, int Disk, int Day)> _pending = new();   // Day: when the first of these bytes was written
     private static readonly Dictionary<ulong, uint> _keyPid = new();              // full mode: who wrote to a key that has no name yet
     private static readonly Dictionary<uint, string> _pidName = new();
     private static readonly Dictionary<string, string> _devToDos = new(StringComparer.OrdinalIgnoreCase);
@@ -87,7 +90,8 @@ internal static unsafe class DiskWrites
     }
     private static readonly Dictionary<(string Hive, string Program), RegRec> _reg = new();
     private static readonly Dictionary<ulong, string> _kcb = new();               // full mode only: key handle -> full key path
-    private static long _regEvents, _regWrites, _nextRegMs;
+    private static long _regEvents, _regWrites, _regFailed, _nextRegMs;
+    private static long _foreign;   // records in a layout that is not decoded (another version or pointer width)
     // full mode only: writes through a key handle whose name has not arrived yet (key handle -> program -> count).
     // Windows names the keys that were open before the window in its list at the stop.
     private static readonly Dictionary<ulong, Dictionary<string, long>> _regWait = new();
@@ -151,7 +155,9 @@ internal static unsafe class DiskWrites
     {
         if (!_run) return;
         _run = false;
-        try { _worker?.Join(20000); } catch { }
+        // the worker's way out is bounded: at most 2 s for the session's consumer, then the history
+        // file; the kernel session itself is stopped first and by the exit handlers as well
+        try { _worker?.Join(8000); } catch { }
     }
 
     private static void Worker()
@@ -167,8 +173,8 @@ internal static unsafe class DiskWrites
             {
                 long now = clock.ElapsedMilliseconds;
                 Tick(DateTime.Now);
-                if (now - lastTopology >= 60_000) { lastTopology = now; RefreshLetters(); }
-                if (now - lastHealth >= 3600_000) { lastHealth = now; ReadHealth(); }
+                if (now - lastTopology >= 60_000) { lastTopology = now; OpenDisks(); }   // drives come and go; the letters with them
+                if (now - lastHealth >= 3600_000 || _healthDue) { lastHealth = now; _healthDue = false; ReadHealth(); }
                 SampleDisks();
                 Steer(now);
                 if (now - lastSave >= 600_000) { lastSave = now; Save(); }
@@ -178,7 +184,7 @@ internal static unsafe class DiskWrites
             for (int i = 0; i < SampleMs / 100 && _run; i++) Thread.Sleep(100);
             if (AppLifecycle.ShuttingDown) break;
         }
-        try { EtwStop(); } catch { }
+        try { EtwStop(2000); } catch { }
         try { Save(); } catch { }
         foreach (var d in _disks) if (d.Handle != IntPtr.Zero) CloseHandle(d.Handle);
     }
@@ -194,52 +200,130 @@ internal static unsafe class DiskWrites
 
     // ---------------- the disks ----------------
 
+    // Opens the disks that are there and gives each the history that is its own. Runs at the start
+    // and once a minute: a drive plugged in later gets its card, one that is gone stops being read.
     private static void OpenDisks()
     {
+        var present = new List<DiskRec>();
         for (int i = 0; i < 16; i++)
         {
             IntPtr h = CreateFileW($@"\\.\PhysicalDrive{i}", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
             if (h == new IntPtr(-1)) continue;
             var d = new DiskRec { Number = i, Handle = h };
             DescribeDisk(d);
-            lock (_lock)
-            {
-                // history loaded from the file belongs to the disk with the same number
-                var old = _disks.FirstOrDefault(x => x.Number == i);
-                if (old != null)
-                {
-                    foreach (var kv in old.Hours) d.Hours[kv.Key] = kv.Value;
-                    Array.Copy(old.Minutes, d.Minutes, d.Minutes.Length);
-                    d.MinuteAt = old.MinuteAt;
-                    _disks.Remove(old);
-                }
-                _disks.Add(d);
-                _disks.Sort((a, b) => a.Number.CompareTo(b.Number));
-            }
+            present.Add(d);
         }
+        List<IntPtr> close;
+        lock (_lock) close = Reconcile(present);
+        foreach (var h in close) CloseHandle(h);
         RefreshLetters();
     }
 
+    /// <summary>Numbers from here up are GhostDeck's own, for drives that are not connected: Windows numbers the connected ones from 0.</summary>
+    private const int DetachedFrom = 1000;
+    private static volatile bool _healthDue;   // a drive appeared: read its health now, not at the next full hour
+
+    // Caller holds _lock. The drives found now against the ones known (open, or from the history
+    // file). Windows numbers drives anew at every start, and a USB drive's number goes to the next
+    // one plugged in, so a known drive is "the same" by its identity (model, serial number, size)
+    // and by its number only when one side has no identity (a history file of the first test
+    // builds). A known drive under a new number takes its history and its files along. A known
+    // drive that is not there keeps its history under a number of GhostDeck's own until it comes
+    // back or its seven days are over; it has no card meanwhile. Returns the handles to close.
+    private static List<IntPtr> Reconcile(List<DiskRec> present)
+    {
+        var close = new List<IntPtr>();
+        var known = _disks.ToList();
+        var taken = new HashSet<DiskRec>();
+        var result = new List<DiskRec>();
+        var move = new Dictionary<int, int>();   // the files' disk number: old -> new
+        foreach (var p in present)
+        {
+            // same identity under the same number first: two drives of one model that give no serial number stay apart
+            var k = (p.Id.Length > 0 ? known.FirstOrDefault(x => !taken.Contains(x) && x.Id == p.Id && x.Number == p.Number)
+                                       ?? known.FirstOrDefault(x => !taken.Contains(x) && x.Id == p.Id) : null)
+                ?? known.FirstOrDefault(x => !taken.Contains(x) && x.Number == p.Number && (x.Id.Length == 0 || p.Id.Length == 0));
+            if (k == null) { result.Add(p); _healthDue = true; continue; }   // a drive not seen before
+            taken.Add(k);
+            if (k.Handle == IntPtr.Zero) _healthDue = true;
+            else close.Add(k.Handle);
+            k.Handle = p.Handle;   // the fresh handle: one kept from before may point at a drive that was pulled out
+            k.Model = p.Model; k.SizeGb = p.SizeGb;
+            if (p.Id.Length > 0) k.Id = p.Id;
+            if (k.Number != p.Number) { move[k.Number] = p.Number; k.Number = p.Number; }
+            result.Add(k);
+        }
+        foreach (var k in known)
+        {
+            if (taken.Contains(k)) continue;
+            if (k.Handle != IntPtr.Zero) { close.Add(k.Handle); k.Handle = IntPtr.Zero; }
+            k.NowBps = 0; k.Letters = ""; k.Prev = -1; k.PrevAt = 0;
+            if (k.Number < DetachedFrom)
+            {
+                int n = DetachedFrom;
+                while (known.Any(x => x.Number == n) || move.ContainsValue(n)) n++;
+                move[k.Number] = n; k.Number = n;
+            }
+            result.Add(k);
+        }
+        if (move.Count > 0)
+        {
+            // every file follows its drive; the per-disk sums change their key with it
+            var sums = new List<FileRec>();
+            foreach (var kv in _files.ToList())
+            {
+                if (!move.TryGetValue(kv.Value.Disk, out int n)) continue;
+                if (kv.Value.Path.Length == 1) { _files.Remove(kv.Key); sums.Add(kv.Value); }
+                kv.Value.Disk = n;
+            }
+            foreach (var f in sums)
+            {
+                string key = KeyOf(f.Path, f.Disk);
+                if (_files.TryGetValue(key, out var into)) Fold(f, into); else _files[key] = f;
+            }
+        }
+        _disks.Clear();
+        _disks.AddRange(result);
+        _disks.Sort((a, b) => a.Number.CompareTo(b.Number));
+        return close;
+    }
+
+    // Model, serial number and size. Every offset the driver reports is checked against the
+    // number of bytes it really returned before anything is read from there.
     private static void DescribeDisk(DiskRec d)
     {
-        byte* buf = stackalloc byte[1024];
-        new Span<byte>(buf, 1024).Clear();
+        const int size = 1024;
+        byte* buf = stackalloc byte[size];
+        new Span<byte>(buf, size).Clear();
         byte* q = stackalloc byte[12];
         new Span<byte>(q, 12).Clear();   // StorageDeviceProperty, PropertyStandardQuery
-        if (DeviceIoControl(d.Handle, 0x002D1400, (IntPtr)q, 12, (IntPtr)buf, 1024, out _, IntPtr.Zero))
+        string serial = "";
+        // STORAGE_DEVICE_DESCRIPTOR: a 36-byte header with the offsets of the texts (vendor @12, product @16, serial number @24)
+        if (DeviceIoControl(d.Handle, 0x002D1400, (IntPtr)q, 12, (IntPtr)buf, size, out int got, IntPtr.Zero) && got >= 36)
         {
-            uint vendorAt = *(uint*)(buf + 12), productAt = *(uint*)(buf + 16);
-            string vendor = vendorAt is > 0 and < 1000 ? Marshal.PtrToStringAnsi((IntPtr)(buf + vendorAt))?.Trim() ?? "" : "";
-            string product = productAt is > 0 and < 1000 ? Marshal.PtrToStringAnsi((IntPtr)(buf + productAt))?.Trim() ?? "" : "";
+            got = Math.Min(got, size);
+            string vendor = AnsiAt(buf, *(uint*)(buf + 12), got), product = AnsiAt(buf, *(uint*)(buf + 16), got);
+            serial = AnsiAt(buf, *(uint*)(buf + 24), got);
             d.Model = (vendor.Length > 0 && !product.StartsWith(vendor, StringComparison.OrdinalIgnoreCase) ? vendor + " " : "") + product;
         }
+        long len = 0;
         IntPtr hr = CreateFileW($@"\\.\PhysicalDrive{d.Number}", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
         if (hr != new IntPtr(-1))
         {
-            long len = 0;
-            if (DeviceIoControl(hr, 0x0007405C /* IOCTL_DISK_GET_LENGTH_INFO */, IntPtr.Zero, 0, (IntPtr)(&len), 8, out _, IntPtr.Zero)) d.SizeGb = len / 1e9;
+            if (DeviceIoControl(hr, 0x0007405C /* IOCTL_DISK_GET_LENGTH_INFO */, IntPtr.Zero, 0, (IntPtr)(&len), 8, out int gotLen, IntPtr.Zero) && gotLen >= 8) d.SizeGb = len / 1e9;
+            else len = 0;
             CloseHandle(hr);
         }
+        d.Id = d.Model.Length == 0 && serial.Length == 0 ? "" : d.Model + "|" + serial + "|" + len;
+    }
+
+    // a text of the driver's answer: from its offset to the first zero byte, never past the bytes returned
+    private static string AnsiAt(byte* buf, uint at, int got)
+    {
+        if (at == 0 || at >= got) return "";
+        int end = (int)at;
+        while (end < got && buf[end] != 0) end++;
+        return Encoding.ASCII.GetString(buf + at, end - (int)at).Trim();
     }
 
     // drive letters per disk, and "\Device\HarddiskVolumeN" -> "C:" for the file paths
@@ -287,20 +371,29 @@ internal static unsafe class DiskWrites
                 long written = *(long*)(buf + 8);
                 long delta = d.Prev < 0 ? 0 : Math.Max(0, written - d.Prev);
                 d.Prev = written;
-                d.NowBps = delta * 1000.0 / SampleMs;
+                // the rate is over the time that really passed since the last reading that worked: a tick can come late
+                long at = Stopwatch.GetTimestamp();
+                double seconds = d.PrevAt > 0 ? (at - d.PrevAt) / (double)Stopwatch.Frequency : SampleMs / 1000.0;
+                d.PrevAt = at;
+                d.NowBps = seconds > 0.05 ? delta / seconds : 0;
                 if (delta == 0) continue;
                 d.Minutes[59] += delta;
                 d.Hours[hourKey] = (d.Hours.TryGetValue(hourKey, out long v) ? v : 0) + delta;
             }
-            // seven days of hours is all the history there is
-            long oldest = HourKey(local.AddDays(-7));
+            // seven days of hours is all the history there is: today and the six days before it
+            long oldest = WeekFrom() * 100L;
             foreach (var d in _disks)
-                if (d.Hours.Count > 200) foreach (var k in d.Hours.Keys.Where(k => k < oldest).ToList()) d.Hours.Remove(k);
+                if (d.Hours.Count > 168) foreach (var k in d.Hours.Keys.Where(k => k < oldest).ToList()) d.Hours.Remove(k);
+            // a disk that is not connected leaves the list once its seven days are over
+            _disks.RemoveAll(d => d.Handle == IntPtr.Zero && d.Hours.Keys.All(k => k < oldest));
         }
     }
 
     private static long HourKey(DateTime t) => t.Year * 1000000L + t.Month * 10000 + t.Day * 100 + t.Hour;
     private static int DayKey(DateTime t) => t.Year * 10000 + t.Month * 100 + t.Day;
+    // "Seven days" is today and the six days before it, for the disks' totals and the files' alike,
+    // and the bars on a disk's card show the same seven.
+    private static int WeekFrom() => DayKey(DateTime.Today.AddDays(-6));
 
     // moves a ring whose last cell is `at` forward to `now`
     private static void Advance(long[] ring, ref long at, long now)
@@ -325,6 +418,7 @@ internal static unsafe class DiskWrites
         lock (_lock) disks = _disks.ToList();
         foreach (var d in disks)
         {
+            if (d.Handle == IntPtr.Zero || d.Number >= DetachedFrom) continue;   // not connected
             try
             {
                 new Span<byte>(buf, size).Clear();
@@ -333,10 +427,15 @@ internal static unsafe class DiskWrites
                 IntPtr h = CreateFileW($@"\\.\PhysicalDrive{d.Number}", 0x80000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
                 bool own = h != new IntPtr(-1);
                 if (!own) h = d.Handle;
-                bool ok = DeviceIoControl(h, 0x002D1400, (IntPtr)buf, size, (IntPtr)buf, size, out _, IntPtr.Zero);
+                bool ok = DeviceIoControl(h, 0x002D1400, (IntPtr)buf, size, (IntPtr)buf, size, out int got, IntPtr.Zero);
                 if (own) CloseHandle(h);
                 if (!ok) continue;
-                byte* page = buf + 8 + *(uint*)(buf + 8 + 16);
+                // The answer: an 8-byte head, then STORAGE_PROTOCOL_SPECIFIC_DATA, whose ProtocolDataOffset (+16)
+                // and ProtocolDataLength (+20) say where the health page is. It is read only when the page's
+                // first 64 bytes lie inside what the driver returned.
+                uint pageAt = *(uint*)(buf + 8 + 16), pageLen = *(uint*)(buf + 8 + 20);
+                if (got < 8 + 40 || pageAt < 40 || pageLen < 64 || 8 + (long)pageAt + 64 > Math.Min(got, size)) continue;
+                byte* page = buf + 8 + pageAt;
                 d.LifetimeTb = *(ulong*)(page + 48) * 512000.0 / 1e12;
                 d.Wear = page[5];
             }
@@ -383,7 +482,7 @@ internal static unsafe class DiskWrites
                 int day = _dayKey;
                 string top = string.Join(", ", _reg.Where(k => k.Value.Days.ContainsKey(day)).OrderByDescending(k => k.Value.Days[day]).Take(8).Select(k =>
                     $"{k.Key.Program}@{HiveDisplay(k.Key.Hive)}={k.Value.Days[day]} [{string.Join(" ; ", k.Value.Keys.OrderByDescending(x => x.Value).Take(3).Select(x => HiveDisplay(x.Key) + " x" + x.Value))}]"));
-                line = $"full window: registry events {Interlocked.Read(ref _regEvents):N0}, changes counted (set value, delete value, delete key) {Interlocked.Read(ref _regWrites):N0} (key never named: {unnamed:N0}), key names {_kcb.Count:N0}, callback errors {Interlocked.Read(ref _callbackErrors)} {_firstCallbackError}; set-information calls, not counted: {setInfo}; changes since this build started: {top}; seen (opcode:version): {seen}";
+                line = $"full window: registry events {Interlocked.Read(ref _regEvents):N0}, changes counted (set value, delete value, delete key) {Interlocked.Read(ref _regWrites):N0} (key never named: {unnamed:N0}; refused or without effect, not counted: {Interlocked.Read(ref _regFailed):N0}), records in a layout that is not decoded {Interlocked.Read(ref _foreign):N0}, key names {_kcb.Count:N0}, callback errors {Interlocked.Read(ref _callbackErrors)} {_firstCallbackError}; set-information calls, not counted: {setInfo}; changes since this build started: {top}; seen (opcode:version): {seen}";
                 _kcb.Clear();
             }
             Note(line);
@@ -401,7 +500,7 @@ internal static unsafe class DiskWrites
         if (wantsProgram || wantsRegistry)
         {
             lock (_lock) { _pidName.Clear(); _keyPid.Clear(); _kcb.Clear(); _regWait.Clear(); _seenEvents.Clear(); }
-            Interlocked.Exchange(ref _regEvents, 0); Interlocked.Exchange(ref _regWrites, 0);
+            Interlocked.Exchange(ref _regEvents, 0); Interlocked.Exchange(ref _regWrites, 0); Interlocked.Exchange(ref _regFailed, 0);
             Restart(Mode.Full, now);
             _fullUntilMs = now + 30_000;
             _nextFullMs = now + 300_000;
@@ -428,12 +527,14 @@ internal static unsafe class DiskWrites
         EtwStop();
         _lastRestartMs = now;
         bool ok = EtwStart(mode);
-        // between the stop and the start nobody is listening: each disk's own counter says how much that was
+        // Between the stop and the start nobody is listening. The disks' own counters say roughly
+        // how much was written meanwhile (the test log shows it); it is not booked anywhere: part of
+        // it reached the old or the new session, and the disk's total, which the list is measured
+        // against, has all of it.
         var after = WrittenNow();
         long gap = 0;
-        lock (_lock)
-            foreach (var b in before)
-                if (b.Value > 0 && after.TryGetValue(b.Key, out long a) && a > b.Value) { Credit(Rec(GapPath, b.Key), a - b.Value); gap += a - b.Value; }
+        foreach (var b in before)
+            if (b.Value > 0 && after.TryGetValue(b.Key, out long a) && a > b.Value) gap += a - b.Value;
         Note($"restart -> {mode} ({(ok ? "ok" : TrackingError)}), stop+start {sw.ElapsedMilliseconds} ms, written meanwhile {gap / 1048576} MB, names waited for: {pendingFiles} files / {pendingBefore / 1048576} MB; EC reads sent {Ec.ReadCounters.Sent:N0}, answered from memory {Ec.ReadCounters.Saved:N0}; {Diag}");
     }
 
@@ -467,7 +568,13 @@ internal static unsafe class DiskWrites
             uint err;
             try { err = StartTraceW(out _session, SessionName, props); }
             finally { Marshal.FreeHGlobal(props); }
-            if (err != 0) { TrackingError = "StartTrace " + err; return false; }
+            if (err != 0)
+            {
+                // 183 = a session of this name already runs; when it is not GhostDeck's own it was left alone on purpose
+                _session = 0;
+                TrackingError = "StartTrace " + err + (err == 183 && _foreignSession.Length > 0 ? $" (another program runs a session named {SessionName}, identifier {_foreignSession})" : "");
+                return false;
+            }
             int gen = Interlocked.Increment(ref _gen);
             _consumerRc = 0;
             _cb = record => OnEvent(record, gen);
@@ -494,22 +601,25 @@ internal static unsafe class DiskWrites
         catch (Exception ex) { TrackingError = ex.Message; return false; }
     }
 
-    private static void EtwStop()
+    // waitMs: how long the consumer may take to read the list of open files Windows sends at the
+    // stop. 15 s while the app runs (the names are what the stop is for); 2 s when the app is
+    // closing, so leaving never hangs on it: bytes still unnamed then go to "written under no name".
+    private static void EtwStop(int waitMs = 15000)
     {
         if (_mode == Mode.Off && _consumer == ulong.MaxValue) return;
         lock (_lock) { _keep.Clear(); _rundown = true; }
         ControlStop();
         // the stop makes Windows list every open file with its name; let the consumer read that list to its end
         bool ended = true;
-        try { ended = _etwThread?.Join(15000) ?? true; } catch { }
+        try { ended = _etwThread?.Join(waitMs) ?? true; } catch { }
         if (!ended)
         {
-            // Still reading after 15 s. From here on its events are dropped (the session number
+            // Still reading after the wait. From here on its events are dropped (the session number
             // moves on), and the delegate Windows keeps calling stays referenced.
             Interlocked.Increment(ref _gen);
             if (_cb is { } late) lock (_lateCallbacks) _lateCallbacks.Add(late);
             _lateConsumers++;
-            Note($"the consumer did not end within 15 s of the stop (so far {_lateConsumers}); its remaining events are dropped");
+            Note($"the consumer did not end within {waitMs / 1000} s of the stop (so far {_lateConsumers}); its remaining events are dropped");
         }
         try { if (_consumer != ulong.MaxValue) { CloseTrace(_consumer); _consumer = ulong.MaxValue; } } catch { }
         _etwThread = null;
@@ -520,26 +630,54 @@ internal static unsafe class DiskWrites
         {
             _rundown = false;
             // whatever still has no name after the list has no file behind it any more
-            foreach (var kv in _pending) Credit(Rec("?", kv.Value.Disk), kv.Value.Bytes);
+            foreach (var kv in _pending) Credit(Rec("?", kv.Value.Disk), kv.Value.Bytes, kv.Value.Day);
             _pending.Clear(); _pendingBytes = 0;
             // a key stays known only if the list of open files named it: every other file was closed,
             // and Windows may give its key to another file while no session is watching
             foreach (var k in _keyRec.Keys.Where(k => !_keep.Contains(k)).ToList()) _keyRec.Remove(k);
             _keep.Clear();
+            _keyPid.Clear();   // the bytes it spoke for are booked; a key may be another file's by the next session
             Prune();
         }
     }
 
+    // Stops the kernel session. The one this run started is stopped by its handle. By name only
+    // a session that carries GhostDeck's own identifier is stopped: that is one an earlier run
+    // left behind (it ended without cleaning up). A session of that name with another identifier
+    // is somebody else's and is left alone; the start then fails and the page says so.
     private static void ControlStop()
     {
         try
         {
             IntPtr props = AllocProps(0);
-            try { ControlTraceW(0, SessionName, props, 1); }
+            try
+            {
+                ulong session = _session;
+                if (session != 0)
+                {
+                    if (ControlTraceW(session, null, props, 1) == 0) return;
+                    // the handle was refused: the session is still the one this run started under this name
+                    Marshal.FreeHGlobal(props);
+                    props = AllocProps(0);
+                    ControlTraceW(0, SessionName, props, 1);
+                    return;
+                }
+                // No session of this run. Whose is the one of our name, if there is one?
+                // (0 = query; the answer overwrites the identifier asked with)
+                *(Guid*)((byte*)props + 24) = Guid.Empty;
+                uint rc = ControlTraceW(0, SessionName, props, 0);
+                if (rc != 0) return;   // 4201 = no such session; anything else: not ours to touch
+                Guid seen = *(Guid*)((byte*)props + 24);
+                if (seen != SessionGuid) { _foreignSession = seen.ToString(); return; }
+                Marshal.FreeHGlobal(props);
+                props = AllocProps(0);
+                ControlTraceW(0, SessionName, props, 1);
+            }
             finally { Marshal.FreeHGlobal(props); }
         }
         catch { }
     }
+    private static volatile string _foreignSession = "";   // the identifier of a session of our name that is not ours: seen and not stopped
 
     private static IntPtr AllocProps(uint flags)
     {
@@ -585,10 +723,16 @@ internal static unsafe class DiskWrites
         int len = *(ushort*)(r + 86);
         byte* d = *(byte**)(r + 96);
         Interlocked.Increment(ref _events);
+        // Only the layouts that were read from real events are decoded: pointers in the data of
+        // 8 bytes, DiskIo and FileIo from version 2, the registry in version 2. Anything else is
+        // counted and left alone, never guessed at. A record that says its pointers are 4 bytes
+        // (EVENT_HEADER_FLAG_32_BIT_HEADER) has every field after the first pointer elsewhere.
+        if ((*(ushort*)(r + 4) & 0x0020) != 0) { Interlocked.Increment(ref _foreign); return; }
 
         if (*provider == DiskIoGuid)
         {
-            if (opcode != 11 || len < 32) return;   // 11 = write
+            if (opcode != 11) return;   // 11 = write
+            if (version < 2 || len < 32) { Interlocked.Increment(ref _foreign); return; }
             int disk = (int)*(uint*)d;
             long bytes = *(uint*)(d + 8);
             ulong key = *(ulong*)(d + 24);
@@ -598,7 +742,7 @@ internal static unsafe class DiskWrites
                 if (_keyRec.TryGetValue(key, out var rec)) Credit(Live(key, rec), bytes);
                 else
                 {
-                    _pending[key] = _pending.TryGetValue(key, out var p) ? (p.Bytes + bytes, disk) : (bytes, disk);
+                    _pending[key] = _pending.TryGetValue(key, out var p) ? (p.Bytes + bytes, disk, p.Day) : (bytes, disk, _dayKey);
                     _pendingBytes += bytes;
                 }
             }
@@ -610,6 +754,7 @@ internal static unsafe class DiskWrites
             return;
         }
         if (*provider != FileIoGuid) return;
+        if (version < 2) { if (opcode is 0 or 32 or 35 or 36 or 68) Interlocked.Increment(ref _foreign); return; }
 
         switch (opcode)
         {
@@ -622,7 +767,8 @@ internal static unsafe class DiskWrites
                     if (opcode == 32)
                     {
                         // a new file takes this key; bytes waiting under it belonged to a file that went unnamed
-                        if (_pending.Remove(key, out var gone)) { _pendingBytes -= gone.Bytes; Credit(Rec("?", gone.Disk), gone.Bytes); }
+                        if (_pending.Remove(key, out var gone)) { _pendingBytes -= gone.Bytes; Credit(Rec("?", gone.Disk), gone.Bytes, gone.Day); }
+                        _keyPid.Remove(key);   // who wrote to the file that had this key says nothing about the next one
                         _keyRec.Remove(key);
                         return;
                     }
@@ -639,7 +785,7 @@ internal static unsafe class DiskWrites
                     {
                         var rec = Rec(ReadName(d + 8, len - 8), p.Disk);
                         _pending.Remove(key); _pendingBytes -= p.Bytes;
-                        Credit(rec, p.Bytes);
+                        Credit(rec, p.Bytes, p.Day);
                         if (_keyPid.Remove(key, out uint pid)) Attribute(rec, pid);
                         if (opcode != 35)
                         {
@@ -690,6 +836,7 @@ internal static unsafe class DiskWrites
                 }
             }
         }
+        if (version != 2) { Interlocked.Increment(ref _foreign); return; }
         if (len < 26) return;
         ulong handle = *(ulong*)(d + 16);
         switch (opcode)
@@ -726,6 +873,8 @@ internal static unsafe class DiskWrites
             {
                 uint pid = *(uint*)(r + 12);
                 if (pid == uint.MaxValue) return;
+                // a change that Windows refused or that found nothing to delete changed nothing: Status is an NTSTATUS, negative = failed
+                if (*(int*)(d + 8) < 0) { Interlocked.Increment(ref _regFailed); return; }
                 Interlocked.Increment(ref _regWrites);
                 lock (_lock)
                 {
@@ -929,12 +1078,13 @@ internal static unsafe class DiskWrites
         for (int i = 0; i < from.Slots.Length; i++) into.Slots[i] += from.Slots[i];
     }
 
-    // caller holds _lock
-    private static void Credit(FileRec rec, long bytes)
+    // caller holds _lock. `day` is given for bytes that waited for their file's name: they belong
+    // to the day they were written on, also when the name arrives after midnight.
+    private static void Credit(FileRec rec, long bytes, int day = 0)
     {
         Advance(rec.Slots, ref rec.SlotAt, Interlocked.Read(ref _slot5));
         rec.Slots[11] += bytes;
-        int day = _dayKey;
+        if (day == 0) day = _dayKey;
         rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + bytes;
     }
 
@@ -971,7 +1121,7 @@ internal static unsafe class DiskWrites
     // caller holds _lock: the list keeps the files that matter; small ones from days ago go first
     private static void Prune()
     {
-        int oldest = DayKey(DateTime.Now.AddDays(-7));
+        int oldest = WeekFrom();
         foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k < oldest).ToList()) f.Days.Remove(k);
         foreach (var kv in _files.Where(kv => kv.Value.Days.Count == 0).ToList()) { kv.Value.Gone = true; _files.Remove(kv.Key); }
         foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k < oldest).ToList()) r.Days.Remove(k);
@@ -995,7 +1145,7 @@ internal static unsafe class DiskWrites
         }
     }
 
-    /// <summary>"*" = files too small to be kept even as a folder's sum, "~" = written while the list of names was being refreshed.</summary>
+    /// <summary>"*" = files too small to be kept even as a folder's sum. "~" was a sum of the first test builds (written while the list of names was being refreshed); it is not kept any more.</summary>
     private const string SmallPath = "*", GapPath = "~";
 
     /// <summary>
@@ -1015,17 +1165,17 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (IReadOnlyList<GroupStat> Groups, long Small) View(int disk, int range, int filesPerGroup)
     {
-        int today = DayKey(DateTime.Now);
+        int today = DayKey(DateTime.Now), weekFrom = WeekFrom();
         List<FileStat> all;
         lock (_lock)
             all = _files.Values.Where(f => f.Disk == disk).Select(f => new FileStat(f.Path, f.Program, f.Disk, f.System, HourOf(f),
-                f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Values.Sum())).ToList();
+                f.Days.TryGetValue(today, out long t) ? t : 0, f.Days.Where(kv => kv.Key >= weekFrom).Sum(kv => kv.Value))).ToList();
         Func<FileStat, long> by = range == 0 ? f => f.Hour : range == 1 ? f => f.Today : f => f.Week;
         long small = 0;
         var groups = new Dictionary<string, List<FileStat>>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in all)
         {
-            if (by(f) <= 0 || f.Path == GapPath) continue;
+            if (by(f) <= 0) continue;
             if (f.Path == SmallPath) { small += by(f); continue; }
             string key = f.System ? "#sys" : HiveOfFile(f.Path).Length > 0 ? "#reg" : GroupOf(f.Path);
             if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<FileStat>();
@@ -1052,9 +1202,9 @@ internal static unsafe class DiskWrites
     public static IReadOnlyList<DiskStat> Disks()
     {
         var now = DateTime.Now;
-        long thisHour = HourKey(now), dayStart = now.Year * 1000000L + now.Month * 10000 + now.Day * 100, weekStart = HourKey(now.AddDays(-7));
+        long dayStart = now.Year * 1000000L + now.Month * 10000 + now.Day * 100, weekStart = WeekFrom() * 100L;
         lock (_lock)
-            return _disks.Select(d => new DiskStat(d.Number, d.Model, d.SizeGb, d.Letters, d.NowBps,
+            return _disks.Where(d => d.Number < DetachedFrom).Select(d => new DiskStat(d.Number, d.Model, d.SizeGb, d.Letters, d.NowBps,
                 d.Minutes.Sum(),
                 d.Hours.Where(kv => kv.Key >= dayStart).Sum(kv => kv.Value),
                 d.Hours.Where(kv => kv.Key >= weekStart).Sum(kv => kv.Value),
@@ -1151,7 +1301,6 @@ internal static unsafe class DiskWrites
             F(@"C:\Users\dawid\ntuser.dat.LOG1", "System", 0.01, 0.12);
             F(@"C:\Users\dawid\AppData\Roaming\Opera Software\*", "", 0.04, 0.5);
             F(SmallPath, "", 0.1, 3.4);
-            F(GapPath, "", 0.02, 0.6);
             // disk D: a game being downloaded, most of its files no longer kept one by one
             F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_016.vpk", "steam", 0.80, 0.80, 0);
             F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_015.vpk", "steam", 0.64, 0.64, 0);
@@ -1159,7 +1308,6 @@ internal static unsafe class DiskWrites
             F(@"D:\Gry\SteamLibrary\steamapps\downloading\*", "", 20.5, 20.5, 0);
             F(@"D:\$LogFile", "", 0.03, 0.03, 0);
             F(@"D:\$Mft", "", 0.02, 0.02, 0);
-            F(GapPath, "", 0.1, 0.1, 0);
             _reg.Clear();
             void R(string hive, string program, long ops, string key)
             {
@@ -1196,6 +1344,9 @@ internal static unsafe class DiskWrites
         // say which minute / cell the last entry of those rings is; what is older than an hour
         // by the time the file is read falls off by itself.
         public Dictionary<string, long[]> Min { get; set; } = new();
+        // disk number -> what tells that drive from another (model, serial number, size): Windows
+        // numbers drives anew at every start, the history follows the drive
+        public Dictionary<string, string> Ids { get; set; } = new();
         public long MinAt { get; set; }
         public long SlotAt { get; set; }
     }
@@ -1233,6 +1384,7 @@ internal static unsafe class DiskWrites
                 sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
                 Advance(d.Minutes, ref d.MinuteAt, minute);
                 if (d.Minutes.Any(v => v != 0)) sf.Min[d.Number.ToString()] = (long[])d.Minutes.Clone();
+                if (d.Id.Length > 0) sf.Ids[d.Number.ToString()] = d.Id;
             }
             // The 600 largest files go in one by one. The bytes of the others stay with their folder
             // ("folder\*") and, for the file system's own files, in the disk's "?"; the sums are per disk.
@@ -1288,7 +1440,7 @@ internal static unsafe class DiskWrites
             foreach (var kv in sf.Disks)
             {
                 if (!int.TryParse(kv.Key, out int n)) continue;
-                var d = new DiskRec { Number = n };
+                var d = new DiskRec { Number = n, Id = sf.Ids != null && sf.Ids.TryGetValue(kv.Key, out var id) ? id ?? "" : "" };
                 foreach (var h in kv.Value) if (long.TryParse(h.Key, out long hk)) d.Hours[hk] = h.Value;
                 // the minutes of the last hour, as they were when the file was written; the first sample moves them on to now
                 if (sf.MinAt > 0 && sf.Min != null && sf.Min.TryGetValue(kv.Key, out var min) && min.Length == d.Minutes.Length)
@@ -1300,7 +1452,7 @@ internal static unsafe class DiskWrites
             }
             foreach (var f in sf.Files)
             {
-                if (string.IsNullOrEmpty(f.P)) continue;
+                if (string.IsNullOrEmpty(f.P) || f.P == GapPath) continue;
                 var rec = new FileRec { Path = f.P, Program = f.G ?? "", Disk = !sf.PerDisk && f.P.Length == 1 ? -1 : f.D, System = IsSystemFile(f.P) };
                 foreach (var dd in f.Days) if (int.TryParse(dd.Key, out int dk)) rec.Days[dk] = dd.Value;
                 if (sf.SlotAt > 0 && f.S is { } cells && cells.Length == rec.Slots.Length)

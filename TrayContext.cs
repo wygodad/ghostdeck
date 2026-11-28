@@ -2754,6 +2754,9 @@ public sealed class TrayContext : ApplicationContext
             // apply a just-edited refresh preference right away (no-op when disabled)
             ApplyRefreshForPower(SystemInformation.PowerStatus.PowerLineStatus);
             GameSessions.ApplyLimit(_settings.GameSessionKeep);   // a lowered keep-count trims at once
+            // an imported or restored settings file changes the switch without the user touching it:
+            // the engine follows the setting, so "off" on screen is off in fact
+            DiskWrites.SetTracking(_settings.DiskTrackFiles);
         },
         StartReportWizard = OpenReport,
         SetChargeLimit = limit =>

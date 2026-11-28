@@ -193,7 +193,8 @@ public sealed partial class StatusPage
                 // the heading's total takes the colour of its level: today's as it is, seven days as the average of the days that have data
                 double perDay = range == 1 ? total : range == 2 ? total / (double)Math.Max(1, DiskWrites.Daily(d.Number, 7).Count(v => v > 0)) : -1;
                 rowsData.Add(new DkRow(0, DiskTitle(d), "", total, d.Hour, false, "", "", false, perDay));
-                long max = Math.Max(1, groups.Count > 0 ? groups[0].Value : 1);
+                // the "Share" bar is a row's part of the disk's own total (of the largest folder only if the folders outgrow it)
+                long max = Math.Max(1, Math.Max(total, groups.Count > 0 ? groups[0].Value : 1));
                 int show = groups.Count <= DiskRows + 2 ? groups.Count : DiskRows;
                 for (int i = 0; i < show; i++) AddDiskGroup(rowsData, groups[i], dk, max, by);
                 long named = groups.Sum(x => x.Value);
@@ -297,7 +298,7 @@ public sealed partial class StatusPage
                     if (hourW > 0 && r.Hour > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkCellF, new Rectangle(xHour, vy, hourW - S(16), DkCellF.Height), Theme.Muted, DkRight);
                     if (r.Kind != 2)
                     {
-                        // the bar measures a row against the disk's largest folder
+                        // the bar is the row's share of the disk's total
                         int bh = Math.Max(4, S(6));
                         using var bar = new SolidBrush(r.Dim ? Theme.Faint : Theme.Accent);
                         g.FillRectangle(bar, xBar, ry + (h - bh) / 2, Math.Max(2, (int)(Math.Min(1.0, r.Bar) * (barW - S(8)))), bh);
@@ -500,7 +501,8 @@ public sealed partial class StatusPage
         else
         {
             name = GroupName(gr.Folder);
-            sub = Writers(gr) + "  ·  " + count + "  ·  " + gr.Folder;
+            // a folder known only by its sum of small files has no file names and no program to show: say that instead of "files: 0"
+            sub = (gr.Files == 0 ? Lang.T("dw_small") : Writers(gr) + "  ·  " + count) + "  ·  " + gr.Folder;
             path = gr.Folder;
         }
         rows.Add(new DkRow(1, name, sub, gr.Value, gr.Hour, false, path, key, open, gr.Value / (double)max));
