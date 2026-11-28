@@ -319,7 +319,15 @@ internal static class Perf
     // Admin only, no kernel driver. Cached for 5 s (Status + overlay poll every second).
     // UsedGb/VolGb are summed over the disk's mounted volumes (MSI Center shows the same
     // numbers); VolGb <= SizeGb because unpartitioned space carries no volume.
-    public readonly record struct DiskInfo(int Index, string Name, double SizeGb, int TempC, double UsedGb, double VolGb);
+    public readonly record struct DiskInfo(int Index, string Name, double SizeGb, int TempC, double UsedGb, double VolGb)
+    {
+        /// <summary>
+        /// What tells this drive from any other: Windows' own object id of the physical disk. ""
+        /// when Windows gave none; a reader that follows one drive over time then has only the
+        /// number, the name and the size to go by.
+        /// </summary>
+        public string Uid { get; init; } = "";
+    }
 
     /// <summary>One reading of the drives: the list and when it was taken (UTC), handed out as one
     /// object so a reader never pairs a list with the time of another reading. Ok = the storage
@@ -427,7 +435,7 @@ internal static class Perf
                     t = TempViaNvmeSmart(idx);   // some drives skip the temperature property - read the NVMe SMART log
 
                 (double used, double vol) = idx >= 0 && usage.TryGetValue(idx, out var u) ? u : (0, 0);
-                list.Add(new DiskInfo(idx, name, gb, t is > 0 and < 120 ? t : -1, used, vol));
+                list.Add(new DiskInfo(idx, name, gb, t is > 0 and < 120 ? t : -1, used, vol) { Uid = objectId ?? "" });
             }
             ok = true;
         }

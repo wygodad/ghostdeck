@@ -64,6 +64,8 @@ public sealed class TrayContext : ApplicationContext
     private readonly Dictionary<string, DateTime> _ssdOverSince = new();   // per disk: the reading (UTC) in which it first crossed the SSD-alert threshold
     private DateTime _lastSsdAlert = DateTime.MinValue;
     private DateTime _ssdReadingAt = DateTime.MinValue;      // the disk reading (UTC) judged last; gap detection: a pause restarts the dwell
+    private int _ssdLimitSeen = -1;                          // the limit the counts above were taken against
+    private string _ssdSetSeen = "";                         // the set of drives of the reading judged last
     private int _ssdBusy;                      // 1 while a background disk-temperature read is in flight
     private ToolStripMenuItem? _coolerItem;
     private OverlayForm? _overlay;             // gaming status overlay (lazy)
@@ -519,9 +521,9 @@ public sealed class TrayContext : ApplicationContext
                     Cycle(ChangeSource.Cli);
                     return CliDone("profile set: " + _current);
                 case CliKind.FanBoost:
-                    SetCoolerBoostState(cmd.Arg == "on");
-                    // optional per-call auto-off (#51): replaces the timer the setter just armed
-                    if (cmd.Arg == "on" && cmd.Arg2.Length > 0 && int.TryParse(cmd.Arg2, out int fbSecs))
+                    bool boostDone = SetCoolerBoostState(cmd.Arg == "on");
+                    // optional per-call auto-off (#51): replaces the timer the setter just armed, and only when Fan Boost really is on
+                    if (boostDone && _coolerBoost && cmd.Arg == "on" && cmd.Arg2.Length > 0 && int.TryParse(cmd.Arg2, out int fbSecs))
                         ArmBoostTimer(true, fbSecs);
                     return CliDone("fan boost: " + cmd.Arg + (cmd.Arg2.Length > 0 ? $" (auto-off in {cmd.Arg2} s)" : ""));
                 case CliKind.Curve:
@@ -1919,6 +1921,7 @@ public sealed class TrayContext : ApplicationContext
         if (cb == _coolerBoost) return;
         _coolerBoost = cb;
         if (!cb) _fanBeforeBoost = null;
+        else _fanRestoreDue = null;   // a new boost: a fan mode still owed from the last one is not this one's
         ArmBoostTimer(cb);
         UpdateCoolerBoostMenu();
     }
@@ -1941,11 +1944,14 @@ public sealed class TrayContext : ApplicationContext
     private const int BoostCoolMinMs = 30_000;   // a boost always runs at least this long
     private const int BoostCoolReadsNeeded = 3;  // three polls in a row, about 10 s
 
-    private void ArmBoostTimer(bool on, int? overrideSeconds = null)
+    // keepRetries: the timer is being taken down because its tries ran out while Fan Boost is still
+    // on. The count stays, so the "off once cooled" path does not start its own tries from zero on
+    // the same boost; it is cleared when Fan Boost really changes state.
+    private void ArmBoostTimer(bool on, int? overrideSeconds = null, bool keepRetries = false)
     {
         _boostOnAt = on ? Environment.TickCount64 : 0;
         _boostCoolReads = 0;
-        _boostRetries = 0;
+        if (!keepRetries) _boostRetries = 0;
         _boostTimer?.Stop();
         _boostTimer?.Dispose();
         _boostTimer = null;
@@ -1958,14 +1964,16 @@ public sealed class TrayContext : ApplicationContext
             // Turning the fans down in the middle of a composed EC operation would change what that
             // operation is measuring or writing. Wait for it instead of dropping the auto-off.
             if (_ecBusy > 0) return;
-            if (!_coolerBoost) { ArmBoostTimer(false); return; }
-            // Done (switched off, or found already off): the call disarmed this timer itself.
+            // off and nothing owed: this timer has no work left (a fan mode still to be put back keeps it going)
+            if (!_coolerBoost && _fanRestoreDue == null) { ArmBoostTimer(false); return; }
+            // Done (switched off, or found already off, the fan mode back): the call disarmed this timer itself.
             if (SetCoolerBoostState(false, auto: true)) return;
             // The controller could not be read or written. The auto-off is not dropped: it tries
             // again every 10 s, for a minute, and then gives up with a line in the history.
             if (++_boostRetries > BoostRetriesMax)
             {
-                ArmBoostTimer(false);
+                ArmBoostTimer(false, keepRetries: true);
+                _fanRestoreDue = null;
                 ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("log_read_fail"), _opError ?? "");
             }
             else if (_boostTimer is { } t) t.Interval = 10_000;
@@ -1975,12 +1983,22 @@ public sealed class TrayContext : ApplicationContext
 
     private int _boostRetries;
     private const int BoostRetriesMax = 6;
+    // Fan Boost was switched off but the fan mode could not be written back: the mode still owed.
+    // The automatic paths try it again (the fans may stay at full speed until the mode is written).
+    private byte? _fanRestoreDue;
 
     // (roadmap #37) Fan Boost hands the fans back once the hotter of CPU and GPU has stayed below
     // the chosen temperature. Called with every hardware reading while the option is on; the
     // timer above keeps running beside it and stays the upper limit.
     private void OnBoostCoolSample(HwSnapshot hw)
     {
+        // a fan mode still owed from a boost that is over: tried again with every reading, up to the same number of tries
+        if (!_coolerBoost && _fanRestoreDue != null && Writable && _ecBusy == 0)
+        {
+            if (_boostRetries > BoostRetriesMax) { _fanRestoreDue = null; return; }
+            if (!SetCoolerBoostState(false, auto: true, osd: false)) _boostRetries++;
+            return;
+        }
         int target = _settings.FanBoostUntilTemp;
         if (target <= 0 || !_coolerBoost || !Writable || _ecBusy > 0) { _boostCoolReads = 0; return; }
         if (_boostRetries > BoostRetriesMax) return;   // the switch-off failed repeatedly: left to the user until Fan Boost changes state
@@ -2037,11 +2055,25 @@ public sealed class TrayContext : ApplicationContext
             if (osd && !auto) _osd.ShowProfile(OsdPrefix + Lang.T("err"), _opError, Color.Firebrick);
             return false;
         }
-        if (next == _coolerBoost) { UpdateCoolerBoostMenu(); return true; }
+        if (next == _coolerBoost)
+        {
+            // Already off, but the fan mode of the boost that ended could not be written back then: try it now.
+            if (!next && _fanRestoreDue is { } due && !_simulate)
+            {
+                using var _owed = EcBusy();
+                try { Ec.SetFanMode(_device!, due); }
+                catch (Exception ex) { _opError = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message; return false; }
+                _fanRestoreDue = null;
+                ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("st_off"), $"{_device!.FanMode:X2}={due:X2}");
+            }
+            UpdateCoolerBoostMenu();
+            return true;
+        }
         using var _ec = EcBusy();
         try
         {
             string read = "(simulate)";
+            string? modeNotBack = null;
             if (!_simulate)
             {
                 if (next)
@@ -2049,25 +2081,48 @@ public sealed class TrayContext : ApplicationContext
                     // Remember the active fan mode (Silent 0x1D / auto 0x0D / curve 0x8D) so we can
                     // restore it precisely when boost is turned off.
                     try { _fanBeforeBoost = Ec.ReadByte(_device!.FanMode); } catch { _fanBeforeBoost = null; }
+                    _fanRestoreDue = null;
                     Ec.SetCoolerBoost(_device!, true);
                 }
                 else
                 {
-                    Ec.SetCoolerBoost(_device!, false);
-                    // Clearing the boost bit alone does not always spin the fans back down on this EC —
-                    // the firmware keeps them at max until the fan mode is re-asserted. Re-write the fan
-                    // byte that was active before boost to hand control back to the profile / curve.
-                    byte fallback = 0x0D;   // auto fan, if the recipe somehow lacks the fan byte
-                    foreach (var (a, v) in _device!.Recipes[_current]) if (a == _device!.FanMode) { fallback = v; break; }
-                    byte restore = _fanBeforeBoost ?? fallback;
-                    try { Ec.SetFanMode(_device!, restore); }
-                    catch (Exception ex) { _opError = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message; }
+                    // The bit is read and cleared in one step. When that step finds Fan Boost off
+                    // already, it ended somewhere else between the look above and now, and the fan
+                    // mode is whatever was set since: it is left alone.
+                    bool cleared = Ec.SetCoolerBoost(_device!, false);
+                    if (cleared)
+                    {
+                        // Clearing the boost bit alone does not always spin the fans back down on this EC —
+                        // the firmware keeps them at max until the fan mode is re-asserted. Re-write the fan
+                        // byte that was active before boost to hand control back to the profile / curve.
+                        byte fallback = 0x0D;   // auto fan, if the recipe somehow lacks the fan byte
+                        foreach (var (a, v) in _device!.Recipes[_current]) if (a == _device!.FanMode) { fallback = v; break; }
+                        byte restore = _fanBeforeBoost ?? fallback;
+                        try { Ec.SetFanMode(_device!, restore); _fanRestoreDue = null; }
+                        catch (Exception ex)
+                        {
+                            // half done: the mode is owed, and the call does not report success
+                            _fanRestoreDue = restore;
+                            modeNotBack = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message;
+                        }
+                    }
+                    else _fanRestoreDue = null;
                     _fanBeforeBoost = null;
                 }
                 try { read = $"{_device!.CoolerBoost:X2}={Ec.ReadByte(_device!.CoolerBoost):X2} {_device!.FanMode:X2}={Ec.ReadByte(_device!.FanMode):X2}"; }
                 catch { read = Lang.T("log_read_fail"); }
             }
             _coolerBoost = next;
+            if (modeNotBack != null)
+            {
+                // Fan Boost itself is off (that much is true and shown); the automatic paths keep
+                // their timer and try the fan mode again, a manual switch-off says what is missing.
+                _opError = modeNotBack;
+                ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("st_off") + "  ·  " + Lang.T("log_read_fail"), read);
+                if (!auto) { ArmBoostTimer(false); if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("err"), modeNotBack, Color.Firebrick); }
+                UpdateCoolerBoostMenu();
+                return false;
+            }
             ArmBoostTimer(next);   // (#51) start the auto-off countdown, or cancel it on OFF
             ChangeLog.Add(ChangeSource.CoolerBoost,
                 Lang.T("cooler_boost") + ": " + (next ? Lang.T("st_on") : Lang.T("st_off"))
@@ -3532,7 +3587,14 @@ public sealed class TrayContext : ApplicationContext
         if (!reading.Ok || (reading.At - _ssdReadingAt).TotalSeconds > 60) _ssdOverSince.Clear();
         _ssdReadingAt = reading.At;
         int limit = _settings.SsdAlertDegrees;
-        static string Key(Perf.DiskInfo d) => d.Index + ":" + d.Name;
+        // A drive is followed by Windows' own object id, so another drive of the same model that
+        // took its place under the same number does not inherit its time above the limit. Without
+        // an id only number, name and size are left; then any change in the set of drives starts
+        // every count over, and so does a change of the limit itself.
+        static string Key(Perf.DiskInfo d) => d.Uid.Length > 0 ? d.Uid : d.Index + ":" + d.Name + ":" + d.SizeGb.ToString("F0");
+        string set = string.Join("|", reading.List.Select(Key).OrderBy(k => k, StringComparer.Ordinal));
+        if (limit != _ssdLimitSeen || (set != _ssdSetSeen && reading.List.Any(d => d.Uid.Length == 0))) _ssdOverSince.Clear();
+        _ssdLimitSeen = limit; _ssdSetSeen = set;
         // Each drive has its own dwell: one that cooled, reports no temperature or is gone from
         // this reading starts over, and two drives each hot for a moment do not add up.
         foreach (var k in _ssdOverSince.Keys.ToList())
