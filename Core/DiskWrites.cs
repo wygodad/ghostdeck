@@ -1442,18 +1442,60 @@ internal static unsafe class DiskWrites
     public const long DayTypicalBytes = 30_000_000_000, DayHighBytes = 100_000_000_000;
 
     /// <summary>Bytes per calendar day for one disk, oldest first, today last (thirty days are kept by day).</summary>
-    public static long[] Daily(int disk, int days)
+    /// <remarks>
+    /// <paramref name="back"/> moves the window into the past: the days end that many days before
+    /// today. The last thirty days come from the current list; a day that is not there (older, or
+    /// cleared from the list) is taken from the archive.
+    /// </remarks>
+    public static long[] Daily(int disk, int days, int back = 0)
     {
-        var today = DateTime.Today;
+        var last = DateTime.Today.AddDays(-Math.Max(0, back));
         var res = new long[days];
+        string id = "";
         lock (_lock)
             foreach (var d in _disks)
             {
                 if (d.Number != disk) continue;
+                id = d.Id;
                 for (int i = 0; i < days; i++)
-                    if (d.Days.TryGetValue(DayKey(today.AddDays(i - (days - 1))), out long v)) res[i] = v;
+                    if (d.Days.TryGetValue(DayKey(last.AddDays(i - (days - 1))), out long v)) res[i] = v;
             }
+        if (back > 0 && res.Any(v => v == 0))
+        {
+            var first = last.AddDays(-(days - 1));
+            lock (_archLock)
+                try
+                {
+                    foreach (var (day, num, data) in ArchivedDays(disk, id, DayKey(first), DayKey(last.AddDays(1))))
+                    {
+                        int i = (new DateTime(day / 10000, day / 100 % 100, day % 100) - first).Days;
+                        if (i >= 0 && i < days && res[i] == 0 && data.Disks.TryGetValue(num, out long v)) res[i] = v;
+                    }
+                }
+                catch { }
+        }
         return res;
+    }
+
+    /// <summary>The first day anything was counted, in the current list or the archive (yyyymmdd; 0 = nothing yet).</summary>
+    public static int FirstDay()
+    {
+        int first = 0;
+        lock (_lock)
+            foreach (var d in _disks)
+                foreach (var kv in d.Days)
+                    if (kv.Value > 0 && (first == 0 || kv.Key < first)) first = kv.Key;
+        try
+        {
+            string dir = ArchiveDir;
+            if (dir.Length > 0 && Directory.Exists(dir)
+                && Directory.GetFiles(dir, "????-??.json").OrderBy(p => Path.GetFileName(p), StringComparer.Ordinal).FirstOrDefault() is { } oldest
+                && ReadArchive(oldest) is { } file)
+                foreach (string k in file.Days.Keys)
+                    if (int.TryParse(k, out int day) && (first == 0 || day < first)) first = day;
+        }
+        catch { }
+        return first;
     }
 
     /// <summary>Bytes per hour for the last <paramref name="hours"/> hours, oldest first, all disks or one.</summary>
@@ -1783,6 +1825,8 @@ internal static unsafe class DiskWrites
             d.Hours[HourKey(now.Date.AddDays(-2).AddHours(12))] = 3_000_000_000;
             foreach (var disk in new[] { c, d })
                 foreach (var h in disk.Hours) { int dk = (int)(h.Key / 100); disk.Days[dk] = (disk.Days.TryGetValue(dk, out long dv) ? dv : 0) + h.Value; }
+            // two more weeks of days, so the bars can be moved back
+            for (int i = 7; i <= 20; i++) c.Days[DayKey(now.Date.AddDays(-i))] = (12 + i * 37 % 110) * 1_000_000_000L;
             // the drive's own average: first read twelve days ago, about 60 GB a day since
             c.LifeBytes = (long)(168.7e12); c.BaseTicks = now.AddDays(-12).Ticks; c.BaseBytes = c.LifeBytes - 12 * 60_000_000_000L;
             _disks.Add(d); _disks.Add(c);

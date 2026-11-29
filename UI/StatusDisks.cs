@@ -17,6 +17,10 @@ public sealed partial class StatusPage
     private readonly SegControl _diskRange = new(DiskRangeLabels(), 1) { Size = new Size(300, 30), Visible = false };   // dpi-ok: SegControl's MinimumSize grows it to its labels
     private int _diskRangeSel = 1;
     private readonly Button _diskExport = new() { Visible = false };
+    private int _diskWeekBack;                                                  // the bars: how many weeks before the current one they show
+    private readonly List<(Rectangle Hit, int Step)> _diskNavHits = new();     // Step: 1 = a week back, -1 = a week forward, 0 = to today
+    private int _diskFirstDay;                                                 // the first day counted (yyyymmdd), asked at most every ten seconds
+    private long _diskFirstDayAt = -100_000;
     private readonly List<(Rectangle Hit, string Key, string Label, long Bytes)> _diskStoreHits = new();
     private IReadOnlyList<(string Key, long Bytes)> _diskStored = Array.Empty<(string, long)>();
     private long _diskStoredAt = -100_000;
@@ -141,6 +145,7 @@ public sealed partial class StatusPage
         int y = SecTop - 6;
         // in the order people know them by: C, D, ... then disks without a letter
         var disks = DiskWrites.Disks().OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).ToList();
+        if (g != null) _diskNavHits.Clear();
 
         // ---- one card per disk ----
         int cols = disks.Count > 1 && avail >= S(720) ? 2 : 1;
@@ -195,9 +200,9 @@ public sealed partial class StatusPage
                 TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
             }
             cy += kvH + S(12);
-            TextRenderer.DrawText(g, Lang.T("dw_days"), DkSubF, new Rectangle(cx, cy, cw, DkSubF.Height), Theme.Faint, DkLeft);
+            DrawDiskWeekNav(g, cx, cy, cw);
             cy += DkSubF.Height + S(4);
-            DrawDiskDays(g, new Rectangle(cx, cy, cw, daysH), DiskWrites.Daily(d.Number, 7));
+            DrawDiskDays(g, new Rectangle(cx, cy, cw, daysH), DiskWrites.Daily(d.Number, 7, _diskWeekBack * 7), _diskWeekBack * 7);
             cy += daysH + S(12);
             if (d.WearPct >= 0)
             {
@@ -516,9 +521,59 @@ public sealed partial class StatusPage
     private static Color DayColor(double bytesPerDay) =>
         bytesPerDay > DiskWrites.DayHighBytes ? Theme.Red : bytesPerDay > DiskWrites.DayTypicalBytes ? Theme.Amber : Theme.Green;
 
-    // Seven days as bars, today last: each bar in the colour of its level, its figure above it and
-    // its date under it; two dashed lines mark where "a lot" and "very much" begin.
-    private void DrawDiskDays(Graphics g, Rectangle r, long[] days)
+    // The line above the bars: what they show, and the way through the weeks. The bars show seven
+    // days; the arrows move the window by seven days at a time (both disks together, so the same
+    // week is compared), "Today" brings it back in one click. Further back than the first day
+    // counted there is nothing, so the left arrow stops there.
+    private void DrawDiskWeekNav(Graphics g, int x, int y, int w)
+    {
+        int back = _diskWeekBack * 7;
+        var last = DateTime.Today.AddDays(-back);
+        var first = last.AddDays(-6);
+        long now = Environment.TickCount64;
+        if (now - _diskFirstDayAt > 10_000) { _diskFirstDay = DiskWrites.FirstDay(); _diskFirstDayAt = now; }
+        bool canBack = _diskFirstDay > 0 && _diskFirstDay < first.Year * 10000 + first.Month * 100 + first.Day;
+        bool canForward = back > 0;
+
+        int box = DkSubF.Height + S(10);   // a click target taller than the text line
+        int hitY = y - S(5);
+        int right = x + w;
+        var next = new Rectangle(right - box, hitY, box, box);
+        var prev = new Rectangle(next.Left - box, hitY, box, box);
+        DrawWeekArrow(g, prev, left: true, canBack);
+        DrawWeekArrow(g, next, left: false, canForward);
+        if (canBack) _diskNavHits.Add((prev, 1));
+        if (canForward) _diskNavHits.Add((next, -1));
+        int textRight = prev.Left - S(6);
+        if (canForward)
+        {
+            string today = Lang.T("dw_today");
+            int tw = TextRenderer.MeasureText(today, DkSubF, Size.Empty, DkLeft).Width;
+            var back0 = new Rectangle(textRight - tw - S(12), hitY, tw + S(12), box);
+            TextRenderer.DrawText(g, today, DkSubF, new Rectangle(back0.Left + S(6), y, tw + S(2), DkSubF.Height), Theme.Accent, DkLeft);
+            _diskNavHits.Add((back0, 0));
+            textRight = back0.Left - S(6);
+        }
+        // the current week keeps its plain caption; an earlier one says which days it is (with the year when it is not this one)
+        string fmt = first.Year != DateTime.Today.Year || last.Year != DateTime.Today.Year ? "dd.MM.yyyy" : "dd.MM";
+        string caption = back == 0 ? Lang.T("dw_days") : string.Format(Lang.T("dw_days_range"), first.ToString(fmt), last.ToString(fmt));
+        TextRenderer.DrawText(g, caption, DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkSubF.Height), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
+    }
+
+    private static void DrawWeekArrow(Graphics g, Rectangle r, bool left, bool enabled)
+    {
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float s = r.Height * 0.36f, cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f, d = left ? -1 : 1;
+        using var b = new SolidBrush(enabled ? Theme.Muted : Theme.Border);
+        g.FillPolygon(b, new[] { new PointF(cx - d * s * 0.45f, cy - s), new PointF(cx - d * s * 0.45f, cy + s), new PointF(cx + d * s * 0.6f, cy) });
+        g.SmoothingMode = old;
+    }
+
+    // Seven days as bars, the newest last: each bar in the colour of its level, its figure above it
+    // and its date under it; two dashed lines mark where "a lot" and "very much" begin. `back` =
+    // how many days before today the window ends (0 = it ends today, and today stands out).
+    private void DrawDiskDays(Graphics g, Rectangle r, long[] days, int back)
     {
         int n = days.Length;
         int top = r.Top + DkSubF.Height + S(2), bottom = r.Bottom - DkSubF.Height - S(3);
@@ -534,12 +589,12 @@ public sealed partial class StatusPage
             }
         using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, r.Left + gutter, bottom, r.Right, bottom);
         int slot = (r.Width - gutter) / n, bw = Math.Max(S(6), slot * 55 / 100);
-        var today = DateTime.Today;
+        var today = DateTime.Today.AddDays(-back);   // the window's last day
         for (int i = 0; i < n; i++)
         {
             int sx = r.Left + gutter + i * slot;
             long v = days[i];
-            bool last = i == n - 1;
+            bool last = i == n - 1 && back == 0;
             if (v > 0)
             {
                 int by = Math.Min(Y(v), bottom - 2);
@@ -722,6 +777,13 @@ public sealed partial class StatusPage
     /// </summary>
     private void DisksClick(Point p)
     {
+        foreach (var n in _diskNavHits)
+            if (n.Hit.Contains(p))
+            {
+                _diskWeekBack = n.Step == 0 ? 0 : Math.Max(0, _diskWeekBack + n.Step);
+                _canvas.Rebuild();   // the same height: only the bars and their caption change
+                return;
+            }
         foreach (var s in _diskStoreHits)
             if (s.Hit.Contains(p)) { ClearDisks(s.Key, s.Label, s.Bytes); return; }
         if (!_diskRowHits.Any(h => h.Dots.Contains(p)))
@@ -763,7 +825,7 @@ public sealed partial class StatusPage
         }
     }
 
-    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p));
+    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p)) || _diskNavHits.Any(h => h.Hit.Contains(p));
 
     /// <summary>The list grew or shrank since the page was laid out (a folder appeared, a range has fewer rows).</summary>
     private bool DisksHeightChanged() => _canvas.Height != Math.Max(SectionHeight(_canvas.Width, SubDisks), ClientSize.Height);
