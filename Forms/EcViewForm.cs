@@ -51,6 +51,7 @@ public sealed class EcViewForm : Form
         Text = "GhostDeck - " + Lang.T("ec_view_title");
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
+        WindowChrome.Track(this);
         MaximizeBox = false;
         BackColor = Theme.Surface;
         Icon = TrayIconFactory.AppIcon();

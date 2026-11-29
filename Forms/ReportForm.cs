@@ -75,6 +75,7 @@ public sealed class ReportForm : Form
         _appVersion = appVersion;
 
         FormBorderStyle = FormBorderStyle.Sizable;   // height adjustable; width locked in OnLoad
+        WindowChrome.Track(this);
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false; MinimizeBox = false;
         AutoScaleMode = AutoScaleMode.Dpi;
