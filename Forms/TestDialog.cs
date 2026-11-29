@@ -27,6 +27,7 @@ public sealed class TestDialog : Form
         _d = d;
         Text = Lang.T("test_title");
         FormBorderStyle = FormBorderStyle.FixedDialog;
+        WindowChrome.Track(this);
         StartPosition = FormStartPosition.CenterParent;
         MaximizeBox = MinimizeBox = false;
         ClientSize = new Size(580, 700);

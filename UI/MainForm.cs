@@ -30,6 +30,7 @@ public sealed class MainForm : Form
         Text = "GhostDeck";
         Icon = TrayIconFactory.AppIcon();
         FormBorderStyle = FormBorderStyle.Sizable;
+        WindowChrome.Track(this);   // the title bar and the scroll bars follow the theme
         AutoScaleMode = AutoScaleMode.Dpi;
         // The minimum is 900 x 620 at 100 %. Auto-scaling only rescales it on a DPI CHANGE (a move
         // to another monitor); a window first opened on a 200 % screen kept the 100 % minimum and

@@ -786,3 +786,31 @@ A new menu anywhere in the app gets the same look with the one `Apply` call.
 `menu light` build a strip shaped like the tray menu (every kind of line, one hovered), two of
 its submenus and the scene card's menu, and save them side by side; run it at `DPIUNAWARE=1`,
 `FAKEDPI=144`, `192` and `240`.
+
+---
+
+## 15. The title bar and the scroll bars in the theme (after 1.47)
+
+Two parts of a window are drawn by Windows, not by the app, and stayed light in the dark theme:
+the title bar of a framed window and the scroll bars of scrolling pages. `UI/WindowChrome.cs`
+puts both in the theme through switches Windows itself offers; the app draws neither.
+
+- **Title bar.** `WindowChrome.Track(form)` sets the DWM attribute "use dark mode" on the window
+  (number 20; 19 on Windows 10 before 2004) and, on Windows 11, the caption colour to
+  `Theme.Surface`, the colour of the strip right under the bar, with the text in `Theme.Text` and
+  the border in `Theme.Border`. In the light theme the three colours go back to the system's own.
+  On Windows 10 the bar is dark in the system's dark grey; exact colours came with Windows 11.
+  Called by the framed windows: the main window, the report window, the EC view and the test
+  dialog. Cards, the overlay and the pop-ups have no frame and are not touched.
+- **Scroll bars.** A control that scrolls gets the visual style `DarkMode_Explorer` in the dark
+  theme and `Explorer` in the light one (`SetWindowTheme`). Only controls that can show a scroll
+  bar of their own are touched (a page or panel with `AutoScroll`, a list, a multi-line text
+  box): the same style on a button or a label would change how those are drawn.
+  `WindowChrome.Watch(root)` covers a control and everything under it, also what is added later
+  (it follows `ControlAdded` and `HandleCreated`), so a page rebuilt at run time needs no call of
+  its own; `ThemedPage` watches itself. `Refresh` re-applies on a theme change.
+
+**Checking.** The title bar is composed by Windows, so `DrawToBitmap` does not show it. The
+preview tool's `main` mode with `SHOT=print` captures the window with `PrintWindow`
+(`PW_RENDERFULLCONTENT`), title bar and scroll bar included; `MAINTAB=Status` opens a page that
+scrolls.
