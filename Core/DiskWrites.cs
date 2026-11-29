@@ -1837,23 +1837,23 @@ internal static unsafe class DiskWrites
                 r.Days[_dayKey] = (long)(todayGb * 1e9);
                 _files[KeyOf(path, r.Disk)] = r;
             }
-            F(@"C:\Users\dawid\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);
+            F(@"C:\Users\Alex\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);
             F(@"C:\Windows\System32\config\SOFTWARE.LOG1", "System", 0.9, 9.4);
             F(@"C:\ProgramData\NVIDIA Corporation\nvtopps\nct\nvlog.nvlgstg", "NVDisplay.Container", 0.4, 9.6);
             F(@"C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb0.bin", "nvcontainer", 0.15, 2.8);
             F(@"C:\ProgramData\NVIDIA Corporation\Drs\nvdrsdb1.bin", "nvcontainer", 0.15, 2.8);
             F(@"C:\ProgramData\RivetNetworks\Killer\ConfigurationFiles\user.xml", "KillerNetworkService", 0.4, 3.7);
             F(@"C:\Windows\System32\config\SOFTWARE.LOG2", "System", 0.2, 2.2);
-            F(@"C:\Users\dawid\AppData\Local\Docker\wsl\disk\docker_data.vhdx", "vmmemWSL", 0.1, 0.8);
-            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons", "", 0.05, 0.4);
+            F(@"C:\Users\Alex\AppData\Local\Docker\wsl\disk\docker_data.vhdx", "vmmemWSL", 0.1, 0.8);
+            F(@"C:\Users\Alex\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons", "", 0.05, 0.4);
             F(@"C:\$LogFile", "", 0.9, 12.1);
             F(@"C:\$Mft", "", 0.2, 2.3);
             F(@"C:\System Volume Information\{6738a87d-e8b4-11f1-b959-70d8231d3f16}", "", 0.4, 9.6);
-            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons-journal", "opera", 0.02, 0.3);
-            F(@"C:\Users\dawid\AppData\Local\Opera Software\Opera Stable\Default\Cache\Cache_Data\data_1", "opera", 0.03, 0.25);
+            F(@"C:\Users\Alex\AppData\Roaming\Opera Software\Opera Stable\Default\Favicons-journal", "opera", 0.02, 0.3);
+            F(@"C:\Users\Alex\AppData\Local\Opera Software\Opera Stable\Default\Cache\Cache_Data\data_1", "opera", 0.03, 0.25);
             F(@"C:\ProgramData\Windows Master Store\Common\disk_analysis.db-journal", "MSPCManagerCore", 0.01, 0.2);
-            F(@"C:\Users\dawid\ntuser.dat.LOG1", "System", 0.01, 0.12);
-            F(@"C:\Users\dawid\AppData\Roaming\Opera Software\*", "", 0.04, 0.5);
+            F(@"C:\Users\Alex\ntuser.dat.LOG1", "System", 0.01, 0.12);
+            F(@"C:\Users\Alex\AppData\Roaming\Opera Software\*", "", 0.04, 0.5);
             F(SmallPath, "", 0.1, 3.4);
             // disk D: a game being downloaded, most of its files no longer kept one by one
             F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_016.vpk", "steam", 0.80, 0.80, 0);

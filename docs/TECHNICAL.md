@@ -5240,11 +5240,15 @@ the endurance left. Under the cards a line says what the three colours of a day'
 up to 30 GB, 30 to 100 GB, above (`DayTypicalBytes`, `DayHighBytes`). These are levels of "how
 much", not a verdict on the drive.
 
+![Status → Disks: a card per drive, the legend of the levels, the list by folder with one folder open](images/disks_view.png)
+
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
 seven days at a time, for all drives together so the same week is compared; the caption then
 names the days ("16.11 - 22.11"), and "Today" brings the window back in one click. The last
 thirty days come from the current file, older days from the archive (`DiskWrites.Daily` with
 `back`); the left arrow stops at the first day ever counted (`FirstDay`).
+
+![The bars one week back: the caption names the days, "Today" brings the window back](images/disks_week_back.png)
 
 **Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
 after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
