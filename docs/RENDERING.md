@@ -795,6 +795,8 @@ Two parts of a window are drawn by Windows, not by the app, and stayed light in 
 the title bar of a framed window and the scroll bars of scrolling pages. `UI/WindowChrome.cs`
 puts both in the theme through switches Windows itself offers; the app draws neither.
 
+![The main window before and after: the title bar and the scroll bar in the dark theme](images/dark_chrome_before_after.png)
+
 - **Title bar.** `WindowChrome.Track(form)` sets the DWM attribute "use dark mode" on the window
   (number 20; 19 on Windows 10 before 2004) and, on Windows 11, the caption colour to
   `Theme.Surface`, the colour of the strip right under the bar, with the text in `Theme.Text` and
