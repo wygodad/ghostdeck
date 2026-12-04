@@ -8,6 +8,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Bravo 15 C7V / Katana A15 AI B8VG** (`158NIMS1`, model database 20261222, [#375](../../issues/375), thanks
   @SixPathsofPain) - a clean power test on firmware 1.10F, the first report from that firmware: every profile read back
   as written and the run ended 0 % slower than it started; the owner joins the model's credit.
+- **GS66 Stealth** (`16V1EMS1`, model database 20261223, [#377](../../issues/377), thanks @AFencehopp3r) - a third owner's
+  Dragon Center capture matches the recipes in all four scenarios, Silent included; added to the model's credit.
 
 ## [1.47.0] - 2026-11-24
 ### Added

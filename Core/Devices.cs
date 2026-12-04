@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261222;
+    public const int DataVersion = 20261223;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -757,11 +757,13 @@ public static class Devices
         //   the table was raised), so the curve stays off. Tested on 23 Nov 2026 (#291): the owner
         //   confirmed Silent quieter than Balanced under a light load and switching stable over
         //   days - the two checks the test cannot make. Fan Boost stays unavailable on this path.
+        //   Third owner (AFencehopp3r, #377, firmware 16V1EMS1.116, Dragon Center 2.0.158): his
+        //   capture moved System[7] C1/C1/C4/C2 and System[9] 1D/0D/0D/0D - the recipes 1:1 again.
         new() { Name = "MSI GS66 Stealth", FirmwarePrefixes = new[] { "16V1EMS1" }, Tier = Tier.Tested,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #258
-                Credit = "SFIsaksen, MyatThuyaAung", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/291",
-                CreditIssues = Issues("SFIsaksen:258,268; MyatThuyaAung:291,292") },
+                Credit = "SFIsaksen, MyatThuyaAung, AFencehopp3r", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/291",
+                CreditIssues = Issues("SFIsaksen:258,268; MyatThuyaAung:291,292; AFencehopp3r:377") },
         new() { Name = "MSI Katana GF66",                FirmwarePrefixes = new[] { "1582EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Katana GF76",                FirmwarePrefixes = new[] { "17L1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // GE66 Raider / GP66 Leopard (1543EMS1) — owner dump from a GP66 Leopard 11UG (issue #52)
