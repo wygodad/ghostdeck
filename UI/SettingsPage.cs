@@ -254,7 +254,80 @@ public sealed partial class SettingsPage : ThemedPage
     }
     // Sync overlay toggles from settings (they can change via the Scenarios brick / tray / hotkey);
     // no re-layout here, which would reset the scroll position mid-edit.
-    public override void LiveRefresh() { SyncTravelRow(); SyncExternal(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); RefreshTiles(); }
+    public override void LiveRefresh() { SyncTravelRow(); SyncExternal(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncDiskAlert(); RefreshTiles(); }
+
+    // ---- Disk write alert (Settings → Automation) ----
+    // The card of the alert that Status → Disks feeds: a note of what it does, its switch, the
+    // two limits, the two channels, and the list of programs and folders it leaves alone. The
+    // list can change from outside this page (the alert's card, a row's menu on Status → Disks),
+    // so the chips and the "needs tracking" line follow the settings on every refresh.
+    private ChipList? _daChips;
+    private Label? _daNeedTrack;
+    private static readonly int[] DaHourGb = { 0, 1, 2, 5, 10, 20, 50, 100 };
+    private static readonly int[] DaDayGb = { 0, 10, 20, 50, 100, 200, 500 };
+
+    private CardSection BuildDiskAlert()
+    {
+        var da = new CardSection(Lang.T("da_enable"), "");   // MDL2 HardDrive, the glyph of Status → Disks
+        da.AddRow(null, new NoteBox(Lang.T("da_box_title"),
+            new[] { Lang.T("da_box_counts"), Lang.T("da_box_warns"), Lang.T("da_box_only") }) { Name = "wp-wide" });
+        // programs are known only while files are tracked: say so where the alert is switched on
+        _daNeedTrack = new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 9f), Tag = "warn", Text = "⚠  " + string.Format(Lang.T("da_need_track"), Lang.T("menu_status"), Lang.T("st_sub_disks"), Lang.T("dw_track")), Visible = !D.Settings.DiskTrackFiles };
+        da.AddRow(null, _daNeedTrack);
+        da.AddRow(Lang.T("da_enable"), Toggle(D.Settings.DiskAlertEnabled, v => { D.Settings.DiskAlertEnabled = v; D.SaveSettings(); D.SettingsChanged(); RefreshTiles(); }));
+        string Gb(int v) => v == 0 ? Lang.T("gen_off") : v + " GB";
+        int Nearest(int[] vals, int v) => Array.IndexOf(vals, vals.OrderBy(x => Math.Abs(x - v)).First());
+        var hour = Combo(DaHourGb.Select(Gb).ToArray(), Nearest(DaHourGb, D.Settings.DiskAlertHourGb));
+        hour.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertHourGb = DaHourGb[Math.Max(0, hour.SelectedIndex)]; D.SaveSettings(); D.SettingsChanged(); };
+        da.AddRow(Lang.T("da_hour"), hour);
+        var day = Combo(DaDayGb.Select(Gb).ToArray(), Nearest(DaDayGb, D.Settings.DiskAlertDayGb));
+        day.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertDayGb = DaDayGb[Math.Max(0, day.SelectedIndex)]; D.SaveSettings(); D.SettingsChanged(); };
+        da.AddRow(Lang.T("da_day"), day);
+        da.AddRow(Lang.T("alert_osd"), Toggle(D.Settings.DiskAlertOsd, v => { D.Settings.DiskAlertOsd = v; D.SaveSettings(); }));
+        da.AddRow(Lang.T("alert_card"), Toggle(D.Settings.DiskAlertCard, v => { D.Settings.DiskAlertCard = v; D.SaveSettings(); }));
+        da.AddRow(null, new SepLine());
+        da.AddRow(null, new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 10.5f), Text = Lang.T("da_skip") });
+        var chips = new ChipList("+ " + Lang.T("da_add"), D.Settings.DiskAlertSkip) { Name = "wp-wide" };
+        chips.RemoveClicked += entry =>
+        {
+            D.Settings.DiskAlertSkip.RemoveAll(s => s.Equals(entry, StringComparison.OrdinalIgnoreCase));
+            D.SaveSettings(); D.SettingsChanged();
+            chips.SetItems(D.Settings.DiskAlertSkip);
+            Layout2();
+        };
+        chips.AddClicked += () =>
+        {
+            string? name = InputDialog.Ask(FindForm(), Lang.T("da_skip"), Lang.T("da_add_label"), "",
+                t => t.Length == 0 ? "" : null, "//DISK-WRITE");
+            if (name == null) return;
+            name = name.Trim().Trim('"');
+            if (name.Length == 0 || D.Settings.DiskAlertSkip.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
+            D.Settings.DiskAlertSkip.Add(name);
+            D.SaveSettings(); D.SettingsChanged();
+            chips.SetItems(D.Settings.DiskAlertSkip);
+            Layout2();
+        };
+        da.AddRow(null, chips);
+        _daChips = chips;
+        return da;
+    }
+
+    private void SyncDiskAlert()
+    {
+        bool moved = false;
+        if (_daChips is { IsDisposed: false } chips && !chips.Items.SequenceEqual(D.Settings.DiskAlertSkip))
+        {
+            int before = chips.Height;
+            chips.SetItems(D.Settings.DiskAlertSkip);
+            moved |= chips.Height != before;
+        }
+        if (_daNeedTrack is { IsDisposed: false } note && note.Visible == D.Settings.DiskTrackFiles)
+        {
+            note.Visible = !D.Settings.DiskTrackFiles;
+            moved = true;
+        }
+        if (moved) Layout2();
+    }
 
     // The Start page is a dashboard: every tile carries a live third line with the group's
     // current values, so all of it must be re-read whenever the page shows or state changes.
@@ -292,9 +365,10 @@ public sealed partial class SettingsPage : ThemedPage
         if (rules > 0) auto.Add(string.Format(Lang.T("st2_sched"), rules));
         if (s.TempAlertEnabled) auto.Add($"{s.TempAlertDegrees} °C / {s.TempAlertSeconds} s");
         if (s.SsdAlertEnabled) auto.Add($"SSD {s.SsdAlertDegrees} °C");
+        if (s.DiskAlertEnabled) auto.Add(Lang.T("da_enable"));
         if (auto.Count == 0) auto.Add(Lang.T("gen_off"));
         auto.Add($"OSD {s.OsdSeconds} s");
-        _tiles[2].SetState(string.Join(" · ", auto), rules > 0 || s.TempAlertEnabled || s.SsdAlertEnabled);
+        _tiles[2].SetState(string.Join(" · ", auto), rules > 0 || s.TempAlertEnabled || s.SsdAlertEnabled || s.DiskAlertEnabled);
 
         int mc = Enum.GetValues<OverlayMetric>().Count(m => s.HasMetric(m));
         _tiles[3].SetState("Overlay " + Lang.T(s.OverlayEnabled ? "st_on" : "st_off") + " · " + string.Format(Lang.T("st2_metrics"), mc),
@@ -1174,6 +1248,7 @@ public sealed partial class SettingsPage : ThemedPage
         };
         alerts.AddRow("", alertsReset);
         _gLeft[SubNotif].Add(alerts);
+        _gLeft[SubNotif].Add(BuildDiskAlert());
         // (the game-session report options live in the Gaming-overlay panel, next to the feature)
 
         var upd = new CardSection(Lang.T("set_grp_updates"), "");

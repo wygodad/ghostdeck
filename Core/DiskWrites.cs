@@ -187,7 +187,7 @@ internal static unsafe class DiskWrites
         try { ArchiveClosedDays(); } catch { }   // days that ended while the app was not running
         int archivedOn = _dayKey;
         var clock = Stopwatch.StartNew();
-        long lastSave = 0, lastHealth = -3600_000, lastTopology = 0;
+        long lastSave = 0, lastHealth = -3600_000, lastTopology = 0, lastAlert = 0;
         while (_run)
         {
             try
@@ -199,6 +199,7 @@ internal static unsafe class DiskWrites
                 if (now - lastHealth >= 3600_000 || _healthDue) { lastHealth = now; _healthDue = false; ReadHealth(); }
                 SampleDisks();
                 Steer(now);
+                if (_alertOn && _mode != Mode.Off && now - lastAlert >= 60_000) { lastAlert = now; CheckAlert(); }
                 if (now - lastSave >= 600_000) { lastSave = now; Save(); }
                 try { Changed?.Invoke(); } catch { }
             }
@@ -633,10 +634,21 @@ internal static unsafe class DiskWrites
     /// <summary>Test builds (x.y.90 and up) keep a small log of what the session does, next to the history file.</summary>
     public static bool Verbose { get; set; }
 
+    private const long LogMaxBytes = 2L << 20;
+
+    // The log does not grow without end: at 2 MB it becomes "disk-writes.log.old" (replacing the
+    // one before it) and a new log starts, so the two together stay under 4 MB.
     private static void Note(string line)
     {
         if (!Verbose) return;
-        try { File.AppendAllText(Path.Combine(AppSettings.Dir, "disk-writes.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}"); } catch { }
+        try
+        {
+            string path = Path.Combine(AppSettings.Dir, "disk-writes.log");
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length >= LogMaxBytes) File.Move(path, path + ".old", true);
+            File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {line}{Environment.NewLine}");
+        }
+        catch { }
     }
 
     private static bool EtwStart(Mode mode)
@@ -1412,6 +1424,187 @@ internal static unsafe class DiskWrites
         return range >= RangeYear ? sum + ArchiveSum(disk, RangeFrom(range), today).Disk : sum;
     }
 
+    // ---------------- the programs ----------------
+
+    /// <summary>
+    /// One program in the list of programs: what it wrote in the range on all disks, in the last
+    /// hour, and the folders it wrote to most ("#reg" = the registry's files).
+    /// </summary>
+    public sealed record ProgramStat(string Program, long Value, long Hour, IReadOnlyList<(int Disk, string Folder, long Value)> Where);
+
+    private sealed class ProgSum
+    {
+        public long Value, Hour;
+        public readonly Dictionary<(int Disk, string Folder), long> Where = new();
+    }
+
+    /// <summary>
+    /// The programs that wrote most in a range, all disks together, largest first. Unknown = what
+    /// was written to files whose program is not known (a file's program is learned only once it
+    /// has written enough; a folder's sum of small files carries none). Total = what the disks' own
+    /// counters say for the range. The file system's own files are in neither list: they are what
+    /// every write drags along, whoever writes. A year and "everything" take the closed days from
+    /// the archive, which keeps the three largest programs of a folder.
+    /// </summary>
+    public static (IReadOnlyList<ProgramStat> Programs, long Unknown, long Total) Programs(int range, int count)
+    {
+        int today = DayKey(DateTime.Today);
+        bool deep = range >= RangeYear;
+        int from = deep ? MonthFrom() : RangeFrom(range);
+        var sums = new Dictionary<string, ProgSum>(StringComparer.OrdinalIgnoreCase);
+        void Add(string program, long value, long hour, int disk, string folder)
+        {
+            if (!sums.TryGetValue(program, out var s)) sums[program] = s = new ProgSum();
+            s.Value += value; s.Hour += hour;
+            s.Where[(disk, folder)] = (s.Where.TryGetValue((disk, folder), out long v) ? v : 0) + value;
+        }
+        long unknown = 0, total = 0;
+        List<int> disks;
+        lock (_lock)
+        {
+            disks = _disks.Select(d => d.Number).ToList();
+            foreach (var f in _files.Values)
+            {
+                if (f.System) continue;
+                long hour = HourOf(f), t = f.Days.TryGetValue(today, out long tv) ? tv : 0;
+                long value = range == RangeHour ? hour : range == RangeToday || deep ? t : f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+                if (value <= 0) continue;
+                if (f.Program.Length == 0) { unknown += value; continue; }
+                Add(f.Program, value, hour, f.Disk, HiveOfFile(f.Path).Length > 0 ? "#reg" : GroupOf(f.Path));
+            }
+            foreach (var d in _disks)
+                total += range == RangeHour ? d.Minutes.Sum()
+                    : deep ? (d.Days.TryGetValue(today, out long dt) ? dt : 0)
+                    : d.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+        }
+        if (deep)
+            foreach (int disk in disks)
+            {
+                var arch = ArchiveSum(disk, RangeFrom(range), today);
+                total += arch.Disk;
+                unknown += arch.Small;
+                foreach (var a in arch.Folders)
+                {
+                    if (a.Key == "#sys") continue;
+                    long known = 0;
+                    foreach (var p in a.Value.Programs) { Add(p.Key, p.Value, 0, disk, a.Key); known += p.Value; }
+                    unknown += Math.Max(0, a.Value.Bytes - known);
+                }
+            }
+        var res = sums.OrderByDescending(s => s.Value.Value).Take(Math.Max(0, count))
+            .Select(s => new ProgramStat(s.Key, s.Value.Value, s.Value.Hour,
+                s.Value.Where.OrderByDescending(w => w.Value).Take(2).Select(w => (w.Key.Disk, w.Key.Folder, w.Value)).ToList()))
+            .ToList();
+        // "unknown" is only what no program is known for; what the programs beyond the list wrote belongs to neither figure
+        return (res, unknown, total);
+    }
+
+    // ---------------- the alert ----------------
+
+    /// <summary>
+    /// A large write: Subject = the program, or (Folder) the folder written to by a program that is
+    /// not known; Day = today's limit was passed, else the last hour's; Bytes = what was written in
+    /// that time; Disk / Letters = the disk most of it went to; Path = the file written to most ("" = none known by name).
+    /// </summary>
+    public sealed record WriteAlert(string Subject, bool Folder, bool Day, long Bytes, int Disk, string Letters, string Path);
+
+    /// <summary>Raised on the worker thread, at most once a minute, and once a day for the same program or folder.</summary>
+    public static event Action<WriteAlert>? Alert;
+
+    private static volatile bool _alertOn;
+    private static long _alertHour, _alertDay;                       // the limits in bytes; 0 = that limit is off
+    private static volatile string[] _alertSkip = Array.Empty<string>();
+    private static readonly Dictionary<string, int> _alerted = new(StringComparer.OrdinalIgnoreCase);   // "P|program" / "F|folder" -> the day it was reported
+
+    /// <summary>Turns the alert on or off and sets its limits (bytes, 0 = no such limit) and the programs and folders it leaves alone.</summary>
+    public static void SetAlert(bool on, long hourBytes, long dayBytes, IEnumerable<string> skip)
+    {
+        Interlocked.Exchange(ref _alertHour, Math.Max(0, hourBytes));
+        Interlocked.Exchange(ref _alertDay, Math.Max(0, dayBytes));
+        _alertSkip = skip.Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+        _alertOn = on;
+    }
+
+    /// <summary>
+    /// Is this program or folder on the list the alert leaves alone. A program is matched by its
+    /// name, with or without ".exe"; a folder by its path, and a folder on the list covers the
+    /// folders under it.
+    /// </summary>
+    public static bool AlertSkipped(IEnumerable<string> skip, string subject, bool folder)
+    {
+        static string NoExe(string s) => s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s[..^4] : s;
+        foreach (var raw in skip)
+        {
+            string s = raw.Trim().Trim('"');
+            if (s.Length == 0) continue;
+            bool isPath = s.Contains('\\') || s.Contains(':');
+            if (folder)
+            {
+                if (!isPath) continue;
+                string f = s.TrimEnd('\\');
+                if (subject.Equals(f, StringComparison.OrdinalIgnoreCase) || subject.StartsWith(f + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            else if (!isPath && NoExe(subject).Equals(NoExe(s), StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    private sealed class AlertSum
+    {
+        public long Hour, Day, TopBytes;
+        public string Top = "";
+        public readonly Dictionary<int, long> Disks = new();
+    }
+
+    // The worker, once a minute while files are tracked: every program's writes of the last hour
+    // and of today (a file with no known program counts for its folder), against the two limits.
+    // The one furthest above its limit is reported, and not again today; the next one follows a
+    // minute later. The file system's own files and the small files kept under no folder are left out.
+    private static void CheckAlert()
+    {
+        long hourLimit = Interlocked.Read(ref _alertHour), dayLimit = Interlocked.Read(ref _alertDay);
+        if (hourLimit <= 0 && dayLimit <= 0) return;
+        var skip = _alertSkip;
+        WriteAlert? hit = null;
+        lock (_lock)
+        {
+            int today = _dayKey;
+            foreach (var k in _alerted.Where(kv => kv.Value != today).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
+            var sums = new Dictionary<string, AlertSum>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in _files.Values)
+            {
+                if (f.System || f.Disk < 0 || f.Path == SmallPath) continue;
+                long hour = HourOf(f), day = f.Days.TryGetValue(today, out long dv) ? dv : 0;
+                if (hour <= 0 && day <= 0) continue;
+                string key = f.Program.Length > 0 ? "P|" + f.Program : "F|" + GroupOf(f.Path).TrimEnd('\\');
+                if (!sums.TryGetValue(key, out var s)) sums[key] = s = new AlertSum();
+                s.Hour += hour; s.Day += day;
+                s.Disks[f.Disk] = (s.Disks.TryGetValue(f.Disk, out long bv) ? bv : 0) + Math.Max(hour, day);
+                if (!IsFolderSum(f.Path) && Math.Max(hour, day) > s.TopBytes) { s.TopBytes = Math.Max(hour, day); s.Top = f.Path; }
+            }
+            string best = ""; double bestOver = 0; bool bestDay = false;
+            foreach (var kv in sums)
+            {
+                double overHour = hourLimit > 0 ? kv.Value.Hour / (double)hourLimit : 0, overDay = dayLimit > 0 ? kv.Value.Day / (double)dayLimit : 0;
+                double over = Math.Max(overHour, overDay);
+                if (over < 1 || over <= bestOver || _alerted.ContainsKey(kv.Key)) continue;
+                if (AlertSkipped(skip, kv.Key[2..], kv.Key[0] == 'F')) continue;
+                best = kv.Key; bestOver = over; bestDay = overHour < 1;   // the hour's limit is the more urgent news when both are passed
+            }
+            if (best.Length > 0)
+            {
+                var s = sums[best];
+                _alerted[best] = today;
+                int disk = s.Disks.OrderByDescending(d => d.Value).First().Key;
+                string letters = _disks.FirstOrDefault(d => d.Number == disk)?.Letters ?? "";
+                hit = new WriteAlert(best[2..], best[0] == 'F', bestDay, bestDay ? s.Day : s.Hour, disk, letters, s.Top);
+            }
+        }
+        if (hit == null) return;
+        Note($"alert: {(hit.Folder ? "folder" : "program")} {hit.Subject}, {(hit.Day ? "today" : "last hour")} {hit.Bytes / 1048576} MB, disk {hit.Disk}");
+        try { Alert?.Invoke(hit); } catch { }
+    }
+
     // ---------------- what the pages read ----------------
 
     public static IReadOnlyList<DiskStat> Disks()
@@ -1906,6 +2099,8 @@ internal static unsafe class DiskWrites
         public int ArchThrough { get; set; }
         // disk number -> [when GhostDeck first read the drive's "written since new" (ticks), how many bytes it was then]
         public Dictionary<string, long[]> Life { get; set; } = new();
+        // the alert: "P|program" / "F|folder" -> the day (yyyymmdd) it was reported, so a restart does not report it twice a day
+        public Dictionary<string, int> Alerted { get; set; } = new();
         public long MinAt { get; set; }
         public long SlotAt { get; set; }
     }
@@ -1946,6 +2141,7 @@ internal static unsafe class DiskWrites
             long minute = Interlocked.Read(ref _minute), slot = Interlocked.Read(ref _slot5);
             sf.MinAt = minute; sf.SlotAt = slot;
             sf.ArchThrough = _archivedThrough;
+            foreach (var a in _alerted) sf.Alerted[a.Key] = a.Value;
             foreach (var d in _disks)
             {
                 sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
@@ -2008,6 +2204,7 @@ internal static unsafe class DiskWrites
         lock (_lock)
         {
             _archivedThrough = sf.ArchThrough;
+            if (sf.Alerted != null) foreach (var a in sf.Alerted) _alerted[a.Key] = a.Value;
             foreach (var kv in sf.Disks)
             {
                 if (!int.TryParse(kv.Key, out int n)) continue;

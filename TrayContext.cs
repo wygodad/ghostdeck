@@ -272,6 +272,8 @@ public sealed class TrayContext : ApplicationContext
             var ver = AppVersion().Split('.', '+', '-');
             DiskWrites.Verbose = ver.Length >= 3 && int.TryParse(ver[2], out int patch) && patch >= 90;
         }
+        DiskWrites.Alert += a => (_ui ?? SynchronizationContext.Current)?.Post(_ => OnWriteAlert(a), null);
+        ApplyDiskAlert();
         DiskWrites.Start(_settings.DiskTrackFiles);
 
         // Scene schedule: the active window applies at startup too, AFTER the restore logic
@@ -2812,6 +2814,7 @@ public sealed class TrayContext : ApplicationContext
             // an imported or restored settings file changes the switch without the user touching it:
             // the engine follows the setting, so "off" on screen is off in fact
             DiskWrites.SetTracking(_settings.DiskTrackFiles);
+            ApplyDiskAlert();
         },
         StartReportWizard = OpenReport,
         SetChargeLimit = limit =>
@@ -3626,6 +3629,40 @@ public sealed class TrayContext : ApplicationContext
         if (_settings.SsdAlertOsd) _osd.ShowProfile(OsdPrefix + Lang.T("ssd_alert_title"), text, Theme.Red, minSeconds: 5);
         if (_settings.SsdAlertCard) ShowCard("//SSD", Lang.T("ssd_alert_title"), text);
         ChangeLog.Add(ChangeSource.Thermal, text);
+    }
+
+    // ---------------- disk write alert ----------------
+    // The engine (Core/DiskWrites.cs) compares every program's writes of the last hour and of
+    // today with the two limits, once a minute while files are tracked, and reports one program
+    // (or, where the program is not known, one folder) at most once a day. Here the report becomes
+    // what the user chose in Settings → Automation: the on-screen message, the card, and always a
+    // line in the change history. Nothing is stopped and nothing leaves the computer.
+    private void ApplyDiskAlert() =>
+        DiskWrites.SetAlert(_settings.DiskAlertEnabled, _settings.DiskAlertHourGb * 1_000_000_000L, _settings.DiskAlertDayGb * 1_000_000_000L, _settings.DiskAlertSkip);
+
+    private void OnWriteAlert(DiskWrites.WriteAlert a)
+    {
+        if (!_settings.DiskAlertEnabled) return;
+        if (DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) return;   // put on the list since the engine looked
+        string text = StatusPage.DiskAlertText(a);
+        if (_settings.DiskAlertOsd) _osd.ShowProfile(OsdPrefix + Lang.T("da_title"), text, Theme.Amber, minSeconds: 5);
+        if (_settings.DiskAlertCard)
+        {
+            // the card names the file written to most, opens the list, or puts the program on the list of exceptions
+            void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
+            StatusPage.DiskAlertCard(a, Details, () => SkipDiskAlert(a.Subject, a.Folder)).Show();
+        }
+        ChangeLog.Add(ChangeSource.Disk, text, a.Path.Length > 1 ? a.Path : "");
+    }
+
+    /// <summary>Puts a program (by name) or a folder (by path) on the list the disk write alert leaves alone.</summary>
+    private void SkipDiskAlert(string subject, bool folder)
+    {
+        if (DiskWrites.AlertSkipped(_settings.DiskAlertSkip, subject, folder)) return;
+        _settings.DiskAlertSkip.Add(subject);
+        _settings.Save();
+        ApplyDiskAlert();
+        if (_main is { IsDisposed: false }) _main.RefreshActive();
     }
 
     // ---------------- display refresh-rate switch (AC/battery, discussion #18) ----------------

@@ -463,6 +463,13 @@ public sealed class MainForm : Form
         if (_pages.TryGetValue(MainTab.Status, out var p) && p is StatusPage sp) sp.ShowGaming();
     }
 
+    /// <summary>Open Status on the Disks sub-tab (the disk write alert's "Show details").</summary>
+    public void ShowStatusDisks()
+    {
+        ShowTab(MainTab.Status);
+        if (_pages.TryGetValue(MainTab.Status, out var p) && p is StatusPage sp) sp.ShowDisks();
+    }
+
     /// <summary>Open Status on the change-history sub-tab (tray menu, jump list).</summary>
     public void ShowStatusLog()
     {

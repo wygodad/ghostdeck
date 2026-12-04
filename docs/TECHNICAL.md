@@ -5243,12 +5243,29 @@ much", not a verdict on the drive.
 ![Status → Disks: a card per drive, the legend of the levels, the list by folder with one folder open](images/disks_view.png)
 
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
-seven days at a time, for all drives together so the same week is compared; the caption then
-names the days ("16.11 - 22.11"), and "Today" brings the window back in one click. The last
-thirty days come from the current file, older days from the archive (`DiskWrites.Daily` with
-`back`); the left arrow stops at the first day ever counted (`FirstDay`).
+seven days at a time; the caption then names the days ("16.11 - 22.11"), and "Today" brings the
+window back in one click. The last thirty days come from the current file, older days from the
+archive (`DiskWrites.Daily` with `back`); the left arrow stops at the first day ever counted
+(`FirstDay`).
 
 ![The bars one week back: the caption names the days, "Today" brings the window back](images/disks_week_back.png)
+
+With more than one drive, a switch under the cards says whose week an arrow moves
+(`AppSettings.DiskWeeksTogether`, on by default): every drive's, so the same week is compared, or
+only the drive whose arrow was clicked. Each drive keeps its own position (`_diskWeekBack`, drive
+number → weeks back); with the switch on, a click sets them all to the clicked drive's new week.
+
+A change of week slides (`MoveDiskWeek`, 280 ms, ease-out): the bars of the week left behind move
+out and the new ones move in, towards the right when going back in time. The page's buffer is
+rendered with the new week at once; while the slide runs, the canvas paints the moving bars over
+the buffer (`DrawDiskAnim`, called from the canvas' `OnPaint` like the History cursor), and a
+15 ms timer invalidates only the bars' rectangles. A frame is therefore one small rectangle, not
+a render of the page. The scale goes from the one week's to the other's during the slide, so the
+two dashed marks glide. The moving figures and dates are drawn with
+`TextFormatFlags.PreserveGraphicsClipping` inside a clip of the bars' area (RENDERING §5.1). No
+slide when Windows has its interface animations off (`SystemInformation.UIEffectsEnabled`).
+
+![A frame in the middle of the slide between two weeks](images/disks_week_slide.png)
 
 **Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
 after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
@@ -5259,37 +5276,93 @@ the year in which the wear figure reaches 100 % at that rate. It speaks of the f
 drive lasting until a date: 100 percent is the maker's rated endurance, not the day the drive
 stops.
 
-**The list** is per drive: the drive's total, its eight largest folders (a click opens a folder's
+**The list** has two parts for the range picked in its header.
+
+*Programs, all disks together* (`DiskWrites.Programs`): the ten programs that wrote most, each
+with the two folders it wrote to most, then one row for what was written to files whose program
+is not known. A program's bar is its share of everything the drives' own counters say was written
+in the range. The file system's own files are in neither figure: they are what every write drags
+along, whoever writes. A program is known only for a file that has written enough to be looked
+at in a full window (§91.1), so the "not identified" row can be the largest one; it is shown so
+the ten figures are not read as the whole. For Year and All time the closed days come from the
+archive, which keeps the three largest programs of a folder.
+
+![The programs that wrote most today, with where each writes](images/disks_programs.png)
+
+*Folders, disk by disk*: the drive's total, its eight largest folders (a click opens a folder's
 eight largest files), the other folders as one row that opens, the small files without names, and
 what no file accounts for. The "Share" bar is a row's part of the drive's total. For Year and All
 time the folders come from the archive and the files under them from the last thirty days.
+
+The menu behind "···" on a program's row and on a folder's row has the line that puts it on the
+list the alert leaves alone, or takes it off again (§91.5).
 
 **Stored data** is the card under the list: what the current file and each month of the archive
 take on the disk, with Delete on each behind a question card, and a button that writes the picked
 range as CSV (`period`, `day`, `disk`, `folder`, `file`, `program`, `bytes`; the system's list
 separator; a `(disk total)` row per day and drive).
 
-### 91.5 Known limits
+### 91.5 The alert
+
+Off by default (`AppSettings.DiskAlertEnabled`), set in Settings → Automation, and working only
+while files are tracked: without tracking no program is known. The card there says so in an amber
+line when tracking is off.
+
+**What is compared.** Once a minute the worker adds up, for every program, what it wrote in the
+last hour and today (`CheckAlert`). A file whose program is not known counts for its folder
+(`GroupOf`), so a folder is the subject when the program is not. The file system's own files and
+the small files kept under no folder are left out. Each sum is compared with two limits, one for
+the last hour and one for today (`DiskAlertHourGb` 5, `DiskAlertDayGb` 20; 0 turns a limit off).
+"Today" is the calendar day, the same day the list shows, not the last 24 hours.
+
+**What is reported.** The subject furthest above its limit, once; the next one follows a minute
+later. A subject is not reported again the same day (`_alerted`, kept in the history file under
+`Alerted`, so a restart does not repeat it). When both limits are passed, the report speaks of the
+last hour. `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it
+to the window thread and turns it into what the user chose: the on-screen message, the card, and
+always a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing leaves
+the computer.
+
+![The alert's card for a program: the sentence, the file written to most, two buttons](images/disks_alert_card.png)
+
+**The card** (`StatusPage.DiskAlertCard`, tag `//DISK-WRITE`, shown without taking the focus) has
+"Show details", which opens Status → Disks, and a button that puts the program or the folder on
+the list of exceptions. The corner cross only closes it.
+
+**Exceptions** (`DiskAlertSkip`, `DiskWrites.AlertSkipped`): a program by its name, with or
+without ".exe", in any case; a folder by its path, and a folder on the list covers the folders
+under it. A name never matches a folder and a path never matches a program. The list is edited in
+three places that write the same setting: the chips in Settings → Automation (`ChipList`, one
+drawn control), the card's button, and the row menus on Status → Disks.
+
+![Settings → Automation: the alert's card with its limits and the list of exceptions](images/disks_alert_settings.png)
+
+### 91.6 Known limits
 
 - A file's last hour is 12 cells of five minutes, a drive's is 60 minutes.
 - The program of a file is the first one seen writing to it; bytes are not split between programs.
 - A registry file of one user and of another are told apart only by the pattern of the hive's
   name.
-- The query that recognises an orphaned session has not been exercised with a real orphaned
-  session (test builds log, once per run, whether a query by name answers with the session's own
-  identifier), and the drive reconciliation was checked in an isolated probe (fabricated drives),
-  not by swapping real ones.
+- On the owner's laptop the query by name answered with the session's own identifier on each of
+  nine starts (the test log's line `session query by name`); stopping a real orphaned session
+  through that query has not been exercised.
+- The drive reconciliation ran live with an external drive plugged in and a device taken away
+  (kept as a detached drive); two internal drives changing places was checked only in an isolated
+  probe with fabricated drives.
+- The alert was checked in the isolated probe (limits, order, once a day, exceptions) and its
+  card and settings in the preview tool; it has not yet fired on a real machine.
 - Two drives of one model that give no serial number cannot be told apart; each keeps the history
   of its number.
 - A future version of the three event providers is not decoded until its layout has been read
   from real events; file tracking then shows less, and the test log says how many records.
 
-### 91.6 Where it lives
+### 91.7 Where it lives
 
 | What | Where |
 | --- | --- |
-| counters, session, books, files, archive, export, clearing | `Core/DiskWrites.cs` |
-| the view | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
-| the switch | `AppSettings.DiskTrackFiles` (off by default); `TrayContext` starts and stops the engine and keeps it in step with imported settings |
-| texts | `Core/Lang.cs`, keys `dw_*` |
-| test log | `%AppData%\GhostDeck\disk-writes.log`, written by builds x.y.90 and up |
+| counters, session, books, files, archive, export, clearing, the programs, the alert's check | `Core/DiskWrites.cs` |
+| the view, the week slide, the alert's card | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
+| the alert's settings | `SettingsPage.BuildDiskAlert` (Settings → Automation), the chips in `UI/Controls/ChipList.cs` |
+| the switches | `AppSettings.DiskTrackFiles` (off by default), `DiskWeeksTogether`, `DiskAlert*`; `TrayContext` starts and stops the engine, hands it the alert's limits and keeps both in step with imported settings |
+| texts | `Core/Lang.cs`, keys `dw_*` (the view) and `da_*` (the alert) |
+| test log | `%AppData%\GhostDeck\disk-writes.log`, written by builds x.y.90 and up; at 2 MB it becomes `disk-writes.log.old` and a new one starts |

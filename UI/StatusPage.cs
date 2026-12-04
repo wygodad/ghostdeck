@@ -66,7 +66,7 @@ public sealed partial class StatusPage : ThemedPage
         Controls.Add(_canvas);
 
         _statusTabs.Location = new Point(Pad, SubY);
-        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; _diskTrack.Visible = _diskRange.Visible = _diskExport.Visible = i == SubDisks; if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
+        _statusTabs.Changed += i => { _statusSub = i; _hist.Visible = i == 4; _histRange.Visible = _histExport.Visible = _histPng.Visible = i == 1; _sessPick.Visible = _sessExport.Visible = i == 2; ShowDiskControls(i == SubDisks); if (i == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_statusTabs);
         InitDisks();   // Status → Disks (StatusDisks.cs)
 
@@ -130,6 +130,7 @@ public sealed partial class StatusPage : ThemedPage
     /// <summary>Deep-link: jump straight to the Gaming sub-tab (used by the session-report popup).</summary>
     public void ShowGaming() => _statusTabs.SetActive(2, raise: true);
     public void ShowLog() => _statusTabs.SetActive(4, raise: true);
+    public void ShowDisks() => _statusTabs.SetActive(SubDisks, raise: true);
 
     private GameSession? SelectedSession()
     {
@@ -340,7 +341,7 @@ public sealed partial class StatusPage : ThemedPage
     /// <summary>Clicking the Status tab while already on it goes back to the first sub-tab.</summary>
     public override void OnReenter() => _statusTabs.SetActive(0, raise: true);
 
-    public override void OnEnter() { _hist.Visible = _statusSub == 4; _diskTrack.Visible = _diskRange.Visible = _diskExport.Visible = _statusSub == SubDisks; _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
+    public override void OnEnter() { _hist.Visible = _statusSub == 4; ShowDiskControls(_statusSub == SubDisks); _histRange.Visible = _histExport.Visible = _histPng.Visible = _statusSub == 1; _sessPick.Visible = _sessExport.Visible = _statusSub == 2; if (_statusSub == 2) RefreshSessions(); UpdateFpsViewer(); Relayout(); _canvas.Rebuild(); RefreshAsync(); }
     public override void ApplyTheme() { base.ApplyTheme(); if (_canvas != null) { _canvas.BackColor = Theme.Surface; _hist.ApplyTheme(); _statusTabs.Invalidate(); _canvas.Rebuild(); } }
     public override void OnLanguageChanged()
     {
@@ -356,7 +357,7 @@ public sealed partial class StatusPage : ThemedPage
         _canvas.Rebuild();
     }
 
-    protected override void Dispose(bool disposing) { if (disposing) { _timer.Dispose(); ChangeLog.Changed -= OnLogChanged; UpdateFpsViewer(); } base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { _timer.Dispose(); _diskAnimTimer?.Dispose(); ChangeLog.Changed -= OnLogChanged; UpdateFpsViewer(); } base.Dispose(disposing); }
 
     // The page is painted by an inner canvas sized to the full content height; WinForms scrolls that
     // child natively (no manual translate), which removes the ghosting the self-scrolled paint had.
@@ -421,6 +422,7 @@ public sealed partial class StatusPage : ThemedPage
                 if (_p.D.Settings.ShowGrid) Ui.DrawGrid(e.Graphics, rest);
             }
             _p.DrawHistCursor(e.Graphics);   // cheap per-paint overlay (crosshair on the history charts)
+            _p.DrawDiskAnim(e.Graphics);     // Disks: the bars of a week that is sliding in
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

@@ -9,7 +9,7 @@ public enum ChangeSource
 {
     Startup, Hotkey, Tray, Panel, AutoAc, FanCurve, ExternalSync,
     ChargeLimit, CoolerBoost, Firmware, Test, Thermal, Cli, Display, Game, Restore, Scene,
-    Schedule, Battery,
+    Schedule, Battery, Disk,
 }
 
 public sealed record LogEntry(DateTime Time, ChangeSource Source, string Detail, string Result);
@@ -228,6 +228,7 @@ public static class ChangeLog
         ChangeSource.Scene        => Lang.T("log_src_scene"),
         ChangeSource.Schedule     => Lang.T("log_src_schedule"),
         ChangeSource.Battery      => Lang.T("log_src_battery"),
+        ChangeSource.Disk         => Lang.T("log_src_disk"),
         _                         => s.ToString(),
     };
 
