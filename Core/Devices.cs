@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261221;
+    public const int DataVersion = 20261222;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1294,10 +1294,13 @@ public static class Devices
         // on the owner's Katana (4-zone RGB) the tile's Off / Low / Mid / High writes changed
         // nothing visible, while MSI Center and the keyboard shortcut still set the brightness
         // (#276), so the backlight tile is off for this board.
+        // Firmware 158NIMS1.10F (#375, SixPathsofPain, app 1.47.0): clean power test, every phase
+        // read back exactly as written (0xD2 C1/C1/C4, 0xD4 1D/0D/0D), 0% drift. Turbo boost was
+        // off in that owner's Windows power plan, so the CPU sat at 3.27 GHz / 31 W in every phase.
         new() { Name = "MSI Bravo 15 C7V, Katana A15 AI B8VG", FirmwarePrefixes = new[] { "158NIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "dmas-dll, Lofre, PedroElBigo", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
-                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276") },
+                Credit = "dmas-dll, Lofre, PedroElBigo, SixPathsofPain", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
+                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276; SixPathsofPain:375") },
         new() { Name = "MSI Summit E16 Flip A11UCT",        FirmwarePrefixes = new[] { "1591EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Summit E16 Flip A12UCT / A12MT", FirmwarePrefixes = new[] { "1592EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 Studio A13VE / Summit E16 Flip A13VFT (1594EMS1) - one board, two retail

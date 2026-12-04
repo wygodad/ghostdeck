@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+### Changed
+- **Bravo 15 C7V / Katana A15 AI B8VG** (`158NIMS1`, model database 20261222, [#375](../../issues/375), thanks
+  @SixPathsofPain) - a clean power test on firmware 1.10F, the first report from that firmware: every profile read back
+  as written and the run ended 0 % slower than it started; the owner joins the model's credit.
+
 ## [1.47.0] - 2026-11-24
 ### Added
 - **An update that needs a newer .NET asks first.** When a GhostDeck release needs a newer version of Microsoft's .NET Desktop Runtime than the one on your computer, the update no longer goes ahead on its own. A card offers to install .NET together with the update, to open Microsoft's download page, or to cancel and keep the current version. This is the only case in which GhostDeck installs anything, and it only happens after that click. See the FAQ "Does GhostDeck install anything on my computer?".
