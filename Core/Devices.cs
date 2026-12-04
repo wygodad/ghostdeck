@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261223;
+    public const int DataVersion = 20261224;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2023,11 +2023,16 @@ public static class Devices
         //   reverted, performs like Extreme - the Extreme recipe stays at the standard turbo
         //   value, the Vector 16 HX AI verdict. His curve capture re-confirms both tables
         //   (GPU slider 4 stored as 49 for a requested 50 - a snap, not a mismatch).
+        //   Extended power test (#376, the same owner, app 1.47.0, CPU+GPU load, Balanced phases
+        //   100/100/100/98, every profile read back as written): Silent 108% of Balanced's work at
+        //   30 vs 22 W CPU and 81 vs ~73 C on slower fans (3392 vs 4430 rpm); Extreme 100% at
+        //   Balanced's clock and power; Apex accepted, reverted, and 115% at 7.24 GHz / 30 W - in
+        //   the September runs Apex matched Extreme. One run, so the Extreme recipe stays as it is.
         new() { Name = "MSI Stealth 16 AI+ B3WI / B3WH", FirmwarePrefixes = new[] { "2631EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 Credit = "SteppinStone, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/66",
-                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205") },
+                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205,376") },
 
         // Raider 16 Max HX B2WJ (2651EMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's per-scenario capture (issue #221, MSI Center 2.0.71, firmware .111; retail

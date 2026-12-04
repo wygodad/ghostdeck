@@ -10,6 +10,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   as written and the run ended 0 % slower than it started; the owner joins the model's credit.
 - **GS66 Stealth** (`16V1EMS1`, model database 20261223, [#377](../../issues/377), thanks @AFencehopp3r) - a third owner's
   Dragon Center capture matches the recipes in all four scenarios, Silent included; added to the model's credit.
+- **Stealth 16 AI+ B3WI / B3WH** (`2631EMS1`, model database 20261224, [#376](../../issues/376), thanks @AiM-lab-owl) -
+  a clean extended power test under a CPU and graphics load: Silent 108 % of Balanced's work, Extreme 100 %, Apex 115 %;
+  the run joins the owner's issues in the model's credit.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -
