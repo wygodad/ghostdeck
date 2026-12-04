@@ -39,6 +39,9 @@ internal sealed class ChipList : Control
 
     public IReadOnlyList<string> Items => _items;
 
+    /// <summary>Where the adding chip is, in the control's own coordinates (a menu opened by it hangs under it).</summary>
+    public Rectangle AddBounds => _zones.Count > 0 ? _zones[^1].Chip : ClientRectangle;
+
     public void SetItems(IEnumerable<string> items)
     {
         var list = items.ToList();

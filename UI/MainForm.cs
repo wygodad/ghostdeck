@@ -317,6 +317,13 @@ public sealed class MainForm : Form
         _version.Visible = _version.Left >= _tabsRight;
     }
 
+    /// <summary>A row menu on Status → Disks: jump to Settings → Automation and flash the disk write alert's card.</summary>
+    public void FocusDiskAlert()
+    {
+        ShowTab(MainTab.Settings);
+        if (_pages.TryGetValue(MainTab.Settings, out var p) && p is SettingsPage sp) sp.FocusDiskAlert();
+    }
+
     /// <summary>Gear on the Scenarios tab: jump to Settings → General and flash the visibility card.</summary>
     public void FocusScenVisibility()
     {

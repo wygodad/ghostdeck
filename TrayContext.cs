@@ -2860,6 +2860,7 @@ public sealed class TrayContext : ApplicationContext
         SetMic = on => SetMicState(on, ChangeSource.Panel),
         SetTouchpad = on => SetTouchpadState(on, ChangeSource.Panel),
         OpenScenSettings = () => { OpenMain(MainTab.Settings); _main!.FocusScenVisibility(); },
+        OpenDiskAlertSettings = () => { OpenMain(MainTab.Settings); _main!.FocusDiskAlert(); },
         RunScene = s => ApplyScene(s, ChangeSource.Panel),          // (#21)
         HasFanCurve = () => _device?.FanCurve != null,
         PanicReset = PanicReset,

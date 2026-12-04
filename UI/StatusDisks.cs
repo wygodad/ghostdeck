@@ -1024,13 +1024,12 @@ public sealed partial class StatusPage
             if (!dots.Contains(p)) continue;
             if (path.StartsWith('#')) { ShowDiskDetails(path); return; }
             var menu = new ContextMenuStrip();
+            menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
             if (path.StartsWith('@'))
             {
-                // a program's row: the one thing to do with a program is to keep the alert quiet about it, or let it speak again
-                menu.Items.Add(DiskSkipItem(path[1..], folder: false));
-                ThemedMenu.Apply(menu);
-                menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
-                menu.Show(_canvas, new Point(dots.Left, dots.Bottom));
+                // a program's row: what the disk write alert does about this program
+                AddDiskAlertLines(menu, path[1..], folder: false);
+                ThemedMenu.ShowNear(menu, _canvas, dots);
                 return;
             }
             if (DiskWrites.HiveOfFile(path).Length > 0)
@@ -1048,28 +1047,41 @@ public sealed partial class StatusPage
             copy.Click += (_, _) => { try { Clipboard.SetText(path); } catch { } };
             menu.Items.Add(open);
             menu.Items.Add(copy);
-            if (folder && DiskWrites.HiveOfFile(path).Length == 0) menu.Items.Add(DiskSkipItem(path, folder: true));
-            ThemedMenu.Apply(menu);
-            menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
-            menu.Show(_canvas, new Point(dots.Left, dots.Bottom));
+            if (folder && DiskWrites.HiveOfFile(path).Length == 0)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                AddDiskAlertLines(menu, path, folder: true);
+            }
+            ThemedMenu.ShowNear(menu, _canvas, dots);
             return;
         }
     }
 
-    // The menu line that puts a program or a folder on the list the disk write alert leaves alone,
-    // or takes it off again (Settings → Automation shows the same list).
-    private ToolStripMenuItem DiskSkipItem(string subject, bool folder)
+    // The part of a row's menu that is about the disk write alert, under a caption that names it:
+    // the line that puts this program or folder on the list the alert leaves alone (or takes it
+    // off again), and the way to the alert's own settings, which also says when the alert is off.
+    // The alert is one switch for all programs; a row's menu only makes an exception.
+    private void AddDiskAlertLines(ContextMenuStrip menu, string subject, bool folder)
     {
+        var caption = new ToolStripLabel(Lang.T("da_enable")) { Font = Dpi.Font("Segoe UI", 9) };
+        ThemedMenu.Tone(caption, MenuTone.Muted);
+        menu.Items.Add(caption);
         bool skipped = DiskWrites.AlertSkipped(D.Settings.DiskAlertSkip, subject, folder);
-        var item = new ToolStripMenuItem(Lang.T(skipped ? "da_unskip" : folder ? "da_skip_folder" : "da_skip_prog"));
-        item.Click += (_, _) =>
+        var skip = new ToolStripMenuItem(Lang.T(skipped ? (folder ? "da_menu_watch_folder" : "da_menu_watch_prog") : (folder ? "da_menu_skip_folder" : "da_menu_skip_prog")));
+        skip.Click += (_, _) =>
         {
             if (skipped) D.Settings.DiskAlertSkip.RemoveAll(s => DiskWrites.AlertSkipped(new[] { s }, subject, folder));
             else D.Settings.DiskAlertSkip.Add(subject);
             D.SaveSettings();
             D.SettingsChanged();
         };
-        return item;
+        menu.Items.Add(skip);
+        if (D.OpenDiskAlertSettings is { } openSettings)
+        {
+            var settings = new ToolStripMenuItem(Lang.T(D.Settings.DiskAlertEnabled ? "da_menu_settings" : "da_menu_off"));
+            settings.Click += (_, _) => openSettings();
+            menu.Items.Add(settings);
+        }
     }
 
     private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p)) || _diskNavHits.Any(h => h.Hit.Contains(p));

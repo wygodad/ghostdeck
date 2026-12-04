@@ -263,6 +263,55 @@ public sealed partial class SettingsPage : ThemedPage
     // so the chips and the "needs tracking" line follow the settings on every refresh.
     private ChipList? _daChips;
     private Label? _daNeedTrack;
+    private CardSection? _daCard;              // flash target for "Disk write alert: settings" on Status → Disks
+
+    /// <summary>A row menu on Status → Disks: open Automation, bring the alert's card into view and flash it.</summary>
+    public void FocusDiskAlert()
+    {
+        SelectSub(SubNotif, save: true);
+        if (_daCard is not { IsDisposed: false } card) return;
+        ScrollControlIntoView(card);
+        card.Flash(FlashPink, 30);
+    }
+
+    // "+ Add" on the list of exceptions. Nobody should have to guess what to type: the programs seen
+    // writing in the last thirty days are offered by name, largest first; the last line asks for a
+    // name or a folder path by hand (a program that has not written yet, a folder).
+    private void AddDiskAlertSkip(ChipList chips)
+    {
+        void Add(string? name)
+        {
+            name = name?.Trim().Trim('"');
+            if (string.IsNullOrEmpty(name) || D.Settings.DiskAlertSkip.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
+            D.Settings.DiskAlertSkip.Add(name);
+            D.SaveSettings(); D.SettingsChanged();
+            chips.SetItems(D.Settings.DiskAlertSkip);
+            Layout2();
+        }
+        void Ask() => Add(InputDialog.Ask(FindForm(), Lang.T("da_skip"), Lang.T("da_add_label"), "", t => t.Length == 0 ? "" : null, "//DISK-WRITE"));
+
+        var seen = DiskWrites.Programs(DiskWrites.RangeMonth, 40).Programs
+            .Select(p => p.Program)
+            .Where(p => p != "System" && !DiskWrites.AlertSkipped(D.Settings.DiskAlertSkip, p, folder: false))
+            .Take(15).ToList();
+        if (seen.Count == 0) { Ask(); return; }
+        var menu = new ContextMenuStrip();
+        var head = new ToolStripLabel(Lang.T("da_add_seen")) { Font = Dpi.Font("Segoe UI", 9) };
+        ThemedMenu.Tone(head, MenuTone.Muted);
+        menu.Items.Add(head);
+        foreach (string p in seen)
+        {
+            var it = new ToolStripMenuItem(p);
+            it.Click += (_, _) => Add(p);
+            menu.Items.Add(it);
+        }
+        menu.Items.Add(new ToolStripSeparator());
+        var other = new ToolStripMenuItem(Lang.T("da_add_type"));
+        other.Click += (_, _) => Ask();
+        menu.Items.Add(other);
+        menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
+        ThemedMenu.ShowNear(menu, chips, chips.AddBounds, rightEdge: false);
+    }
     private static readonly int[] DaHourGb = { 0, 1, 2, 5, 10, 20, 50, 100 };
     private static readonly int[] DaDayGb = { 0, 10, 20, 50, 100, 200, 500 };
 
@@ -295,18 +344,7 @@ public sealed partial class SettingsPage : ThemedPage
             chips.SetItems(D.Settings.DiskAlertSkip);
             Layout2();
         };
-        chips.AddClicked += () =>
-        {
-            string? name = InputDialog.Ask(FindForm(), Lang.T("da_skip"), Lang.T("da_add_label"), "",
-                t => t.Length == 0 ? "" : null, "//DISK-WRITE");
-            if (name == null) return;
-            name = name.Trim().Trim('"');
-            if (name.Length == 0 || D.Settings.DiskAlertSkip.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
-            D.Settings.DiskAlertSkip.Add(name);
-            D.SaveSettings(); D.SettingsChanged();
-            chips.SetItems(D.Settings.DiskAlertSkip);
-            Layout2();
-        };
+        chips.AddClicked += () => AddDiskAlertSkip(chips);
         da.AddRow(null, chips);
         _daChips = chips;
         return da;
@@ -1248,7 +1286,7 @@ public sealed partial class SettingsPage : ThemedPage
         };
         alerts.AddRow("", alertsReset);
         _gLeft[SubNotif].Add(alerts);
-        _gLeft[SubNotif].Add(BuildDiskAlert());
+        _gLeft[SubNotif].Add(_daCard = BuildDiskAlert());
         // (the game-session report options live in the Gaming-overlay panel, next to the feature)
 
         var upd = new CardSection(Lang.T("set_grp_updates"), "");

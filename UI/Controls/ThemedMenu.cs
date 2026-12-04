@@ -49,6 +49,27 @@ public static class ThemedMenu
         }
     }
 
+    /// <summary>
+    /// Themes the menu and shows it at a spot of <paramref name="owner"/> (<paramref name="anchor"/>
+    /// in the owner's client coordinates, for example the "···" of a row): under the spot, its
+    /// right edge on the spot's right edge (or, with <paramref name="rightEdge"/> false, its left
+    /// edge on the spot's left edge), and wholly on the screen the owner's window is on.
+    /// A menu left to place itself at a spot near the window's right edge sticks out of that
+    /// screen, and Windows Forms then moves it to the screen most of it lies on: with a second
+    /// monitor to the right, the menu opened there. Here it is moved back inside instead; with no
+    /// room under the spot it opens above it.
+    /// </summary>
+    public static void ShowNear(ContextMenuStrip menu, Control owner, Rectangle anchor, bool rightEdge = true)
+    {
+        Apply(menu);
+        var size = menu.GetPreferredSize(Size.Empty);
+        var spot = owner.RectangleToScreen(anchor);
+        var work = Screen.FromControl(owner.FindForm() ?? owner).WorkingArea;
+        int x = Math.Clamp(rightEdge ? spot.Right - size.Width : spot.Left, work.Left, Math.Max(work.Left, work.Right - size.Width));
+        int y = spot.Bottom + size.Height <= work.Bottom ? spot.Bottom : Math.Max(work.Top, spot.Top - size.Height);
+        menu.Show(new Point(x, y));
+    }
+
     /// <summary>The on/off marker of a switch line: a filled accent dot, or a dim ring.</summary>
     public static void Dot(ToolStripMenuItem it, bool on)
     {
