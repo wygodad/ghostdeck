@@ -3055,8 +3055,8 @@ every phase, about 7,000 characters for a 90-second phase). Measured on real rep
 is about 28,000 characters, an extended run about 55,000 to 57,000 (#381, #395), and an extended run
 on a board with a fourth mode about 75,000 (#376), because the fourth mode adds its own phase, one
 more Balanced phase and four EC dumps. That last report could not be pasted; the owner attached the
-saved file instead. Only two boards in the database have a fourth mode today (`15M3EMS1`,
-`2631EMS1`), so only their extended run crosses the limit.
+saved file instead. Only the boards whose entry records a fourth mode cross the limit, and only in
+the extended run: four today (`15M3EMS1`, `15T1EMS1`, `2631EMS1`, `2651EMS1`).
 
 The saved file and the clipboard copy are now two texts. `ReportPage.PreparePowerReport` writes the
 full report (`PowerTest.BuildReport`) to the file first, then copies
