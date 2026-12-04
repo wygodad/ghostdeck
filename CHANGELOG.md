@@ -5,6 +5,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 ### Changed
+- **Stealth A16 AI+ A3XWHG / A3XWIG** (`15FLIMS1`, model database 20270101, [#399](../../issues/399), thanks
+  @Fleishmann83) - a second owner's power test on firmware .107 read every profile back as written with 0 % drift; the
+  entry gains the name A3XWIG, which that owner gives for the machine, and the owner joins the model's credit.
 - **Vector GP77 13VG is a tested model** (`17K7EMS1`, model database 20261226, [#380](../../issues/380),
   [#381](../../issues/381), [#382](../../issues/382), thanks @stimul14): two clean power tests read every profile back
   as written (2 % and 1 % drift); Silent did Balanced's work on fans at about 2700 rpm against 3800-4300, and Extreme

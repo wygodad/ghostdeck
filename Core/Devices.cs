@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261231;
+    public const int DataVersion = 20270101;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1432,10 +1432,16 @@ public static class Devices
         //   STAPM write-up) - so the owner confirmed the checks in-game instead: Silent
         //   noticeably quieter than Balanced under the same load, Extreme ramping the fans
         //   clearly faster, and switching already proven stable by the two runs.
-        new() { Name = "MSI Stealth A16 AI+ A3XWHG",        FirmwarePrefixes = new[] { "15FLIMS1" }, Tier = Tier.Tested,
+        //   Second owner (issue #399, Fleishmann83, firmware .107, app 1.47.0, RTX 5080): the
+        //   owner names the machine a Stealth A16 AI+ A3XWIG (name taken from the report, not
+        //   checked elsewhere). Power test with CPU+GPU load: every phase read back as the
+        //   recipes, 0 % drift, but all profiles ran the CPU at the same ~2624 MHz / 37 W
+        //   (Silent 103, Extreme 100) - the same unreadable picture as #199 on this platform.
+        //   CPU fan duty 40 / 40 / 52 / 55 % (Silent / Balanced / Extreme / Balanced again).
+        new() { Name = "MSI Stealth A16 AI+ A3XWHG / A3XWIG", FirmwarePrefixes = new[] { "15FLIMS1" }, Tier = Tier.Tested,
                 FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Sagajaz", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/199",
-                CreditIssues = Issues("Sagajaz:199") },
+                Credit = "Sagajaz, Fleishmann83", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/199",
+                CreditIssues = Issues("Sagajaz:199; Fleishmann83:399") },
         new() { Name = "MSI Stealth A16 Mercedes AMG AI+ A3XWGG", FirmwarePrefixes = new[] { "15FMIBA1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI CreatorPro Z16HXStudio B13VJTO / B13VKTO", FirmwarePrefixes = new[] { "15G2EWS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Modern 15 B13M",                FirmwarePrefixes = new[] { "15H1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
