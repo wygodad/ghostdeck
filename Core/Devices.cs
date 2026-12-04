@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261225;
+    public const int DataVersion = 20261226;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1703,11 +1703,20 @@ public static class Devices
         //   sits byte-for-byte at the shipped 0x72/0x8A on both fans.
         //   RPM: live single-byte divisors at 0xC9/0xCB with high bytes 00 in the curve dump
         //   (E1/EA = ~2120/2040 rpm), the 17K3/17K4 format.
-        new() { Name = "MSI Vector GP77 13VG",              FirmwarePrefixes = new[] { "17K7EMS1" }, Tier = Tier.Experimental,
+        //   TESTED (4 Dec 2026): two clean power tests by the same owner (#380 standard, #381
+        //   extended; app 1.47.0, CPU+GPU load, every phase's bytes read back as the recipes,
+        //   2 % / 1 % drift). Silent did Balanced's work (99 %) on far slower fans (~2700 vs
+        //   ~3800-4300 rpm) - the "quieter, not slower" trait; Extreme = Balanced (100-101 %)
+        //   under the combined load (the shared-budget pattern).
+        //   Two-table test (#382, two fans): fan 1 (CPU) follows the HIGHER of the two tables
+        //   (25/25 2148, 25/45 2699, 45/25 2724 rpm; 0 % in either table changes nothing while the
+        //   other holds 45 %), fan 2 (GPU) follows table 2 only. The owner's MSI Center accepts 0 %
+        //   on every point (both fans stopped, 0 rpm) and the fans peaked near 5800 rpm.
+        new() { Name = "MSI Vector GP77 13VG",              FirmwarePrefixes = new[] { "17K7EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "stimul14", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/372",
-                CreditIssues = Issues("stimul14:372,373") },
+                CreditIssues = Issues("stimul14:372,373,380,381,382") },
         // Alpha 17 C7VF / C7VG (17KKIMS1) - owner-verified (issues #152/#153, MSI Center 2.0.48,
         // app 1.36.0, firmware .115), the first Alpha-line board confirmed on real hardware.
         // Curve VERIFIED (#152): the test curve sits byte-for-byte at the shipped 0x72/0x8A on

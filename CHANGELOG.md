@@ -5,6 +5,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 ### Changed
+- **Vector GP77 13VG is a tested model** (`17K7EMS1`, model database 20261226, [#380](../../issues/380),
+  [#381](../../issues/381), [#382](../../issues/382), thanks @stimul14): two clean power tests read every profile back
+  as written (2 % and 1 % drift); Silent did Balanced's work on fans at about 2700 rpm against 3800-4300, and Extreme
+  matched Balanced under the combined CPU and graphics load. The owner's two-table test shows that the CPU fan follows
+  the higher of the two curve tables and the GPU fan its own table only.
 - **Bravo 15 C7V / Katana A15 AI B8VG** (`158NIMS1`, model database 20261222, [#375](../../issues/375), thanks
   @SixPathsofPain) - a clean power test on firmware 1.10F, the first report from that firmware: every profile read back
   as written and the run ended 0 % slower than it started; the owner joins the model's credit.
