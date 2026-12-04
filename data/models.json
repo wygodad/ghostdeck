@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20261230,
+  "dataVersion": 20261231,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5202,7 +5202,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "Liuwins",
+      "credit": "Liuwins, yuan7s",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/152",
       "creditIssues": {
         "Liuwins": [
@@ -5210,6 +5210,10 @@
           152,
           153,
           161
+        ],
+        "yuan7s": [
+          401,
+          402
         ]
       },
       "added": "2026-06-29",

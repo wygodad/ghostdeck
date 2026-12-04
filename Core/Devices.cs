@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261230;
+    public const int DataVersion = 20261231;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1757,10 +1757,13 @@ public static class Devices
         //   Super Battery, the same no-limiter pattern as the other AMD boards (Bravo 15/17,
         //   Raider A18). 0x34 reads 01 everywhere (left alone), and 0xD6 read 03 only under
         //   the vendor's Extreme (the #52 observation).
+        //   A second owner (issue #402, firmware .115, MSI Center 2.0.48, Silent check ticked; #401
+        //   was his first try without the full dump): 0xD2 C1/C1/C4/C2, 0xD4 1D/0D/0D/0D and 0xEB
+        //   00 in every column - the recipes 1:1 again.
         new() { Name = "MSI Alpha 17 C7VF / C7VG",          FirmwarePrefixes = new[] { "17KKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Liuwins", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/152",
-                CreditIssues = Issues("Liuwins:151,152,153,161") },
+                Credit = "Liuwins, yuan7s", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/152",
+                CreditIssues = Issues("Liuwins:151,152,153,161; yuan7s:401,402") },
         // Katana GF76 11UC / 11UD (17L2EMS1) - owner per-scenario dump (issue #165, MSI Center
         // 2.0.61, app 1.36.0) matches StdRecipes 1:1 with a real Silent column and four distinct
         // columns; no hardware checks yet, so the tier stays Experimental until his power test.
