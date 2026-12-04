@@ -45,6 +45,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **New model: Crosshair A16 HX E8WGXK** (`265LIMS1`, model database 20270102, [#404](../../issues/404),
   [#405](../../issues/405), thanks @kern068): the owner's capture on MSI Center 2.0.48, real Silent included, matches the
   standard recipes in all four scenarios, and the fan curve is verified on both fans. Experimental until a power test.
+- **Raider 16 Max HX B2WJ / B2WI** (`2651EMS1`, model database 20270103, [#406](../../issues/406), thanks @eksprestren) -
+  a second owner's capture on MSI Center 2.0.48, real Silent included, matches the recipes, with all three hardware
+  checks confirmed; the B2WI name joins the entry (same B2WX series) and the owner joins the model's credit.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -

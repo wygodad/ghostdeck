@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270102;
+    public const int DataVersion = 20270103;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2135,12 +2135,18 @@ public static class Devices
         //   still exceeds any aggressive limit, so a capped Silent would have dropped in
         //   both runs. Two runs, no cap either time. The run-2 readbacks also confirm the
         //   real Silent fan byte 0x1D on this board (closing the family assumption above).
-        new() { Name = "MSI Raider 16 Max HX B2WJ",         FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
+        //   A second owner (issue #406, a Raider 16 Max HX B2WI - the same B2WX series on msi.com,
+        //   hence the second name; firmware .306, MSI Center 2.0.48 with a real Silent, all three
+        //   checks ticked): shift C1/C1/C4/C2 and fan 1D/0D/0D/0D, the recipes 1:1. Observations
+        //   only, recipes unchanged: 0xEB read 00 in his Super Battery column (2.0.71/2.0.74 set
+        //   0F on the first owner's board), 0x34 read 03 everywhere, 0xED C2 -> DA in Extreme and
+        //   Super Battery.
+        new() { Name = "MSI Raider 16 Max HX B2WJ / B2WI",  FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Giperzvuk", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/221",
-                CreditIssues = Issues("Giperzvuk:221,225,226") },
+                Credit = "Giperzvuk, eksprestren", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/221",
+                CreditIssues = Issues("Giperzvuk:221,225,226; eksprestren:406") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,
