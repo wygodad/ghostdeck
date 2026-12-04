@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270101;
+    public const int DataVersion = 20270102;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1971,6 +1971,21 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "warenbe", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/360",
                 CreditIssues = Issues("warenbe:360,361") },
+
+        // Crosshair A16 HX E8WGXK (265LIMS1) - NEW prefix, absent from msi-ec; added from one owner's
+        // paired reports (issues #404/#405, kern068, firmware .102, MSI Center 2.0.48 with the real
+        // Silent tile, app 1.47.0). Name on msi.com (Crosshair A16 HX E8WX series, E8WGXK = RTX 5070);
+        // only E8WGXK is confirmed on this board. The 265K sibling's picture again: the per-scenario
+        // capture matches StdRecipes 1:1 - shift 0xD2 C1/C1/C4/C2, fan 0xD4 1D/0D/0D/0D - and 0xEB=00
+        // in every column, Super Battery included, so the 0xEB write is dropped. No hardware checks
+        // ticked - Experimental until a power test. Fan curve VERIFIED (#405): the test curve sits
+        // byte-for-byte at 0x72 (19 23 2D 37 41 4B) and 0x8A (14 1E 28 32 3C 46), 0xD4=8D.
+        // RPM: pairs 0xC8:C9 / 0xCA:CB as on 265KIMS1 (00:F3 / 00:FB in the capture, high bytes 00).
+        // Observations only: 0xD3 83 -> 80 in Super Battery, 0xF5/0xF7 change with the scenario.
+        new() { Name = "MSI Crosshair A16 HX E8WGXK", FirmwarePrefixes = new[] { "265LIMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
+                Credit = "kern068", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/404",
+                CreditIssues = Issues("kern068:404,405") },
 
         // Vector A18 HX A9WHG (182LIMS1) — owner dump (issue #54) shows the same picture as its Raider
         // sibling: recipe matches, 0xEB stays 00 in Super Battery → dropped. All three hardware

@@ -42,6 +42,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Alpha 17 C7VF / C7VG** (`17KKIMS1`, model database 20261231, [#402](../../issues/402), thanks @yuan7s) - a second
   owner's capture on MSI Center 2.0.48, real Silent included, matches the recipes in all four scenarios; added to the
   model's credit.
+- **New model: Crosshair A16 HX E8WGXK** (`265LIMS1`, model database 20270102, [#404](../../issues/404),
+  [#405](../../issues/405), thanks @kern068): the owner's capture on MSI Center 2.0.48, real Silent included, matches the
+  standard recipes in all four scenarios, and the fan curve is verified on both fans. Experimental until a power test.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -
