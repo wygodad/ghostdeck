@@ -13,6 +13,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Stealth 16 AI+ B3WI / B3WH** (`2631EMS1`, model database 20261224, [#376](../../issues/376), thanks @AiM-lab-owl) -
   a clean extended power test under a CPU and graphics load: Silent 108 % of Balanced's work, Extreme 100 %, Apex 115 %;
   the run joins the owner's issues in the model's credit.
+- **GE66 Raider / GP66 Leopard** (`1543EMS1`, model database 20261225, [#385](../../issues/385), thanks @NicoDemo-3) -
+  a third owner's capture on MSI Center 2.0.76, real Silent included, matches the recipes in all four scenarios, with
+  all three hardware checks confirmed; added to the model's credit.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -

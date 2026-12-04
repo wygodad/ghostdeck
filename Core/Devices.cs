@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261224;
+    public const int DataVersion = 20261225;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -789,11 +789,15 @@ public static class Devices
         //   Extreme, 05 in Balanced, the reverse of the .115 capture above. 03 in Silent is seen on
         //   no other board; whether MSI Center or the EC set it is unknown. Recipes unchanged; the
         //   owner was asked for a power test. He joins the credit.
+        //   A third owner (issue #385, firmware .113, MSI Center 2.0.76 with a real Silent, all three
+        //   hardware checks ticked): shift, fan and super-battery match the recipes 1:1 in all four
+        //   scenarios; 0xD6 read 05 / 05 / 03 / 05 - a third pattern, after 05/03/05/05 (.115, #52)
+        //   and 03/05/03/05 (#309). Who sets 0xD6 is still unknown; recipes unchanged.
         new() { Name = "MSI GE66 Raider, GP66 Leopard", FirmwarePrefixes = new[] { "1543EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified,
                 Recipes = StdRecipesPlus(0xD2, 0xD4, 0xEB, 0xD6, silent: 0x05, balanced: 0x03, extreme: 0x05, superB: 0x05),
-                Credit = "krystian-pytlik, hjka007", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/52",
-                CreditIssues = Issues("krystian-pytlik:52,53; hjka007:309") },
+                Credit = "krystian-pytlik, hjka007, NicoDemo-3", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/52",
+                CreditIssues = Issues("krystian-pytlik:52,53; hjka007:309; NicoDemo-3:385") },
 
         // G1 family — shift 0xF2 / fan 0xF4 / charge 0xEF, no super-battery register
         new() { Name = "MSI GS65 Stealth", FirmwarePrefixes = new[] { "16Q4EMS1" }, Tier = Tier.Experimental,
