@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20261229,
+  "dataVersion": 20261230,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5152,7 +5152,9 @@
           382
         ],
         "fabrika41rus": [
-          390
+          390,
+          392,
+          394
         ]
       },
       "added": "2026-11-24",

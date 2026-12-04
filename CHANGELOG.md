@@ -29,6 +29,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Vector GP77 13VG** (`17K7EMS1`, model database 20261228, [#390](../../issues/390), thanks @fabrika41rus) - the first
   capture from this laptop with the scenarios switched (MSI Center 2.0.48, real Silent included) matches the recipes in
   all four scenarios, which until now came from its sibling models; added to the model's credit.
+- **Vector GP77 13VG** (`17K7EMS1`, model database 20261230, [#392](../../issues/392), [#394](../../issues/394), thanks
+  @fabrika41rus) - the same owner's power test on firmware .102 is clean (every profile read back as written, 3 % drift)
+  and shows Silent at 95 % of Balanced's work on fans at about 2700 rpm; the fan-curve report finds the test curve at the
+  shipped addresses on this firmware too.
 - **Pulse A16 AI+ C3HWFKG** (`15PKIMS1`, model database 20261229, [#393](../../issues/393), [#395](../../issues/395), thanks
   @AiM-lab-owl) - a second owner confirms the fan curve and runs a clean extended power test: Silent 86 % of Balanced's
   work at 31 W instead of 48 W, Extreme 127 % at 87 W, in line with the first owner's run; added to the model's credit.
