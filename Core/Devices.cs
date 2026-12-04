@@ -1610,7 +1610,7 @@ public static class Devices
         //   back as written): Silent 86% of Balanced's work at 31 vs 48 W CPU (2798 vs ~3220 MHz,
         //   60 vs 65-67 C, ~2450 vs 3400-3670 rpm), Extreme 127% at 87 W (4072 MHz, 86 C) -
         //   agreeing with #228. His profile capture (#391) has four identical columns (C4/8D), no
-        //   switching. The RTX 5070 points at the C3HWGKG name - asked, not added.
+        //   switching.
         new() { Name = "MSI Pulse A16 AI+ C3HWFKG",         FirmwarePrefixes = new[] { "15PKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
