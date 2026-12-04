@@ -20,6 +20,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   leaves (`0xC?`). On a laptop where no MSI software has run since boot the firmware holds its boot value `0x80` there,
   so the test refused to start, with nothing written (GF63 Thin 9SC without Dragon Center). It now accepts `0x80` as a
   starting point too and, like any value it finds, writes it back at the end.
+- **A long power-test report fits GitHub's form** ([#376](../../issues/376), thanks @AiM-lab-owl) - the extended run on a
+  laptop with a fourth performance mode (Apex) wrote a report of about 75,000 characters, more than the 65,536 GitHub
+  accepts in an issue, so it could not be pasted. The saved file still holds the whole report; the copy on the clipboard
+  now leaves out the per-second samples of the warm-up and of the repeated Balanced phases when the report would not fit
+  (their figures stay in the tables), says which ones and names the file. The page shows a note when that happens, and
+  the form's report field explains it. Shorter reports are copied unchanged. See
+  [TECHNICAL.md](docs/TECHNICAL.md) §60.13.
 
 ## [1.47.0] - 2026-11-24
 ### Added

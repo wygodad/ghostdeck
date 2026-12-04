@@ -3046,6 +3046,48 @@ builder in its `powerreport` mode, which is how the wording above was checked.
 
 ![The power test sub-tab with the extended run selected](images/power_test_extended.png)
 
+### 60.13 A report longer than GitHub's form (1.48, #376)
+
+GitHub refuses an issue whose text is longer than 65,536 characters, and the limit covers the
+whole issue: the report field and every other field of the form together. The power-test report
+grows with the number of phases, and most of it is the per-second samples (one line per second of
+every phase, about 7,000 characters for a 90-second phase). Measured on real reports: a standard run
+is about 28,000 characters, an extended run about 55,000 to 57,000 (#381, #395), and an extended run
+on a board with a fourth mode about 75,000 (#376), because the fourth mode adds its own phase, one
+more Balanced phase and four EC dumps. That last report could not be pasted; the owner attached the
+saved file instead. Only two boards in the database have a fourth mode today (`15M3EMS1`,
+`2631EMS1`), so only their extended run crosses the limit.
+
+The saved file and the clipboard copy are now two texts. `ReportPage.PreparePowerReport` writes the
+full report (`PowerTest.BuildReport`) to the file first, then copies
+`PowerTest.BuildFormReport(result, device, full, fileName)`:
+
+- a report of up to `PowerTest.FormBudget` = 60,000 characters is copied unchanged, so the standard
+  run and the extended run without a fourth mode are exactly as before; the remaining 5,536
+  characters are left to the other fields of the form;
+- a longer report leaves out the per-second samples of the warm-up and of every Balanced phase after
+  the first. Their figures stay in the steady-state table and the baseline check, the samples of
+  Balanced (1), Silent, Extreme and the fourth mode stay, and so do the tables, the probe and the EC
+  dumps, character for character. The #376 report shrinks from about 75,000 to about 45,000;
+- if that is still too long (no such run exists today), all per-second samples are left out.
+
+A shortened copy says so where the samples begin: which phases are missing and the name of the saved
+file that holds them (or that the file could not be written). Each omitted block keeps its
+`[phase]` header with `(left out of this copy, see above)` under it, so a reader sees the structure
+of the run. The file never carries these lines. On the page a muted note under the saved-file link
+(`pt_form_short`) tells the user the copy is shortened and that the file can be attached to the
+issue, and the report field of `power-test.yml` says the same. The rule lives in one place, so a
+future run with more phases falls under it without another change.
+
+Checked without hardware by `DOC/tools/report-limit-probe` (25 checks on synthetic runs: an
+extended run with Apex sized like #376 is shortened to under 60,000 with the head and the dumps
+unchanged; the extended run without a fourth mode and the standard run with one are copied byte for
+byte; an oversized run drops every block; a Polish culture on the thread changes nothing). The
+preview tool shows the finished sub-tab with `PTDONE=1`, and with the note with `PTDONE=2`
+(on a fourth-mode board: `HARNESS_FW=2631EMS1.110`).
+
+![A finished extended run whose copy for the form was shortened](images/power_test_shortened_copy.png)
+
 ### 60.5 Where it lives
 
 `Core/PowerTest.cs` holds the measurement, the processor load and the report builder, with no UI
