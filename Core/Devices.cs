@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261228;
+    public const int DataVersion = 20261229;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1604,11 +1604,18 @@ public static class Devices
         //   MSI Center (2.0.71) enables the curve as 0xD4=9D - bit7 on the current value
         //   instead of our fixed 8D, the known pattern from #138; both work. Tachometers
         //   read 00 in that capture (fans stopped).
+        //   A second owner (issues #391 / #393 / #395, firmware .104, MSI Center 2.0.48, RTX 5070,
+        //   app 1.47.0): curve VERIFIED again (#393, test curve byte-for-byte at 0x72 / 0x8A);
+        //   extended power test clean (#395, CPU+GPU load, Balanced 100/99/100, every phase read
+        //   back as written): Silent 86% of Balanced's work at 31 vs 48 W CPU (2798 vs ~3220 MHz,
+        //   60 vs 65-67 C, ~2450 vs 3400-3670 rpm), Extreme 127% at 87 W (4072 MHz, 86 C) -
+        //   agreeing with #228. His profile capture (#391) has four identical columns (C4/8D), no
+        //   switching. The RTX 5070 points at the C3HWGKG name - asked, not added.
         new() { Name = "MSI Pulse A16 AI+ C3HWFKG",         FirmwarePrefixes = new[] { "15PKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Xakson", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
-                CreditIssues = Issues("Xakson:228,229") },
+                Credit = "Xakson, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
+                CreditIssues = Issues("Xakson:228,229; AiM-lab-owl:391,393,395") },
         new() { Name = "MSI GV62 8RD",                      FirmwarePrefixes = new[] { "16JFEMS1" }, Tier = Tier.Experimental, ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Thin GF63 12HW",                FirmwarePrefixes = new[] { "16R7IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Thin 15 B12UCX / B12VE (16R8IMS2) - fan curve VERIFIED (issue #111): the test curve sits
