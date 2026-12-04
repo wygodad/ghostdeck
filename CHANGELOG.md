@@ -26,6 +26,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   puts them apart: Silent 18.2 W, Balanced 32.9 W, Extreme 71.4 W. His two-table test shows the one fan following the
   higher of the two curve tables, the second single-fan board where that is measured
   ([TWO-FAN-TABLES.md](docs/TWO-FAN-TABLES.md)).
+- **Vector GP77 13VG** (`17K7EMS1`, model database 20261228, [#390](../../issues/390), thanks @fabrika41rus) - the first
+  capture from this laptop with the scenarios switched (MSI Center 2.0.48, real Silent included) matches the recipes in
+  all four scenarios, which until now came from its sibling models; added to the model's credit.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -

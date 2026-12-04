@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20261227,
+  "dataVersion": 20261228,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5136,7 +5136,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "stimul14",
+      "credit": "stimul14, fabrika41rus",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/372",
       "creditIssues": {
         "stimul14": [
@@ -5145,6 +5145,9 @@
           380,
           381,
           382
+        ],
+        "fabrika41rus": [
+          390
         ]
       },
       "added": "2026-11-24",

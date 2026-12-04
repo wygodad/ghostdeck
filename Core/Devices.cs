@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261227;
+    public const int DataVersion = 20261228;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1719,11 +1719,15 @@ public static class Devices
         //   (25/25 2148, 25/45 2699, 45/25 2724 rpm; 0 % in either table changes nothing while the
         //   other holds 45 %), fan 2 (GPU) follows table 2 only. The owner's MSI Center accepts 0 %
         //   on every point (both fans stopped, 0 rpm) and the fans peaked near 5800 rpm.
+        //   Recipes measured on this board (issue #390, a second owner, firmware .102, MSI Center
+        //   2.0.48 with a real Silent): the first GP77 capture with the scenarios switched -
+        //   0xD2 C1/C1/C4/C2, 0xD4 1D/0D/0D/0D, 0xEB 00/00/00/0F, StdRecipes 1:1. 0xD6 read
+        //   05/05/03/05 (not written on this board; observation only).
         new() { Name = "MSI Vector GP77 13VG",              FirmwarePrefixes = new[] { "17K7EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "stimul14", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/372",
-                CreditIssues = Issues("stimul14:372,373,380,381,382") },
+                Credit = "stimul14, fabrika41rus", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/372",
+                CreditIssues = Issues("stimul14:372,373,380,381,382; fabrika41rus:390") },
         // Alpha 17 C7VF / C7VG (17KKIMS1) - owner-verified (issues #152/#153, MSI Center 2.0.48,
         // app 1.36.0, firmware .115), the first Alpha-line board confirmed on real hardware.
         // Curve VERIFIED (#152): the test curve sits byte-for-byte at the shipped 0x72/0x8A on
