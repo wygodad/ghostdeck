@@ -4638,8 +4638,9 @@ the hook is `Ec.MirrorToFan2`, set by the tray context and the one-shot CLI). Sw
 removes the prefix and writes the saved Fan 2 tables back, so the board is as it was before the
 opt-in. The chart's note line says which state the page is in. It is a settings matter, not a
 model-database one: `SingleFan` keeps its meaning (one fan, one slider), and the rule "the fan
-follows the higher table" has been measured on one board so far - the switch's help and the
-consent card say to run the two-table test first on any other single-fan model.
+follows the higher table" has been measured on two single-fan boards so far (`15K1IMS1`, #293;
+`15T1EMS1`, #388) - the switch's help and the consent card say to run the two-table test first on
+any other single-fan model.
 
 The two-table test is also the fourth card on the Report start screen (`UI/ReportPage.cs`,
 `LandN` = 4, four in a row on a wide window, two by two below that); the card jumps to the Fan

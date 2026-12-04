@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261226;
+    public const int DataVersion = 20261227;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1552,12 +1552,19 @@ public static class Devices
         //   stronger, switching stable; the owner's checks, no power test yet). Capture: Balanced C1,
         //   Super Battery C2 + 0xEB=0F, the "Silent" tile writes the Super Battery set, Extreme
         //   reads C5 (the board's fourth mode) - the Extreme recipe stays on C4.
+        //   The first owner again (issues #387 / #388, firmware .303, no MSI Center, app 1.47.0):
+        //   the app's own profiles read back as their recipes in all four columns, all three
+        //   checks ticked, and his own measurement under one CPU load puts the profiles apart -
+        //   Silent 18.2 W (max 68 C, 1825 rpm), Balanced 32.9 W (78 C, 2264 rpm), Extreme 71.4 W
+        //   (stopped at his 90 C limit, 3243 rpm). His two-table test: the one fan follows the
+        //   HIGHER of the two tables (25/25 = 1525 rpm, 25/45 = 45/25 = 45/45 = ~2760 rpm), the
+        //   rule first measured on the Cyborg 15 A12VF / A13VF / A13VE (#293).
         new() { Name = "MSI Cyborg 15 C13WEO / C2WF",       FirmwarePrefixes = new[] { "15T1EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8,
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 FanCurve = ModernCurveVerified with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Achillesfeel, SlikeynesIn480p", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/340",
-                CreditIssues = Issues("Achillesfeel:173,174,175,251; SlikeynesIn480p:340") },
+                CreditIssues = Issues("Achillesfeel:173,174,175,251,387,388; SlikeynesIn480p:340") },
 
         // Pulse A16 AI+ C3HWFKG (15PKIMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's read-only per-scenario report (issue #228, Ryzen AI 7 350 + RTX 5060; retail
