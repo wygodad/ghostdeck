@@ -11,6 +11,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **GS66 Stealth** (`16V1EMS1`, model database 20261223, [#377](../../issues/377), thanks @AFencehopp3r) - a third owner's
   Dragon Center capture matches the recipes in all four scenarios, Silent included; added to the model's credit.
 
+### Fixed
+- **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -
+  before its first write the test reads the shift mode and accepted only a value a Dragon Center or MSI Center scenario
+  leaves (`0xC?`). On a laptop where no MSI software has run since boot the firmware holds its boot value `0x80` there,
+  so the test refused to start, with nothing written (GF63 Thin 9SC without Dragon Center). It now accepts `0x80` as a
+  starting point too and, like any value it finds, writes it back at the end.
+
 ## [1.47.0] - 2026-11-24
 ### Added
 - **An update that needs a newer .NET asks first.** When a GhostDeck release needs a newer version of Microsoft's .NET Desktop Runtime than the one on your computer, the update no longer goes ahead on its own. A card offers to install .NET together with the update, to open Microsoft's download page, or to cancel and keep the current version. This is the only case in which GhostDeck installs anything, and it only happens after that click. See the FAQ "Does GhostDeck install anything on my computer?".

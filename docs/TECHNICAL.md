@@ -4336,7 +4336,7 @@ The curve table has the shape of the §17.3 tables: an anchor, six thresholds an
 
 **The path test** (`Core/BackupPathTest.cs`, cards in `Forms/BackupTestForm.cs`) establishes on the owner's machine that profile switching works, and unlocks it there. It is offered at start while it has not passed, and from the tray menu. The order is fixed and each stage must succeed before the next one writes:
 
-1. *Read.* Block survey, current shift and fan mode, layout check. A mismatch ends the run with nothing written.
+1. *Read.* Block survey, current shift and fan mode, layout check. The shift slot must hold a `0xC?` value (a scenario Dragon Center or MSI Center set since boot) or `0x80`, the firmware's boot value when no vendor software has run since boot (accepted from 1.48.0, #368; seen also in #290, #316, #366); the fan slot a `0x?D` value. A mismatch ends the run with nothing written. Whatever this stage finds is what stage 5 writes back.
 2. *One byte.* The fan-mode slot is set to the other stock value (auto / silent), read back, and put back. A value that does not stick ends the run.
 3. *Profiles.* Silent and Balanced are applied, read back, held for 6 s and read again. Extreme, Super Battery and Extreme again each run a 20 s all-core load.
 4. *Fan curve (optional, off unless the owner turns it on).* See below.
