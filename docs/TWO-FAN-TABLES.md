@@ -128,9 +128,10 @@ GhostDeck cannot check it. Watch the temperatures after you lower the curve.
 held it. Switching off writes that table back, so the board is exactly as it was before - not
 left with the last mirrored curve in its second table.
 
-**Why experimental:** the rule "the fan follows the higher table" has been measured on one
-board so far (the Cyborg 15 A12VF / A13VF / A13VE). On another single-fan model, run the
-two-table test first; if your fan follows table 1 only, the switch changes nothing for you.
+**Why experimental:** the rule "the fan follows the higher table" has been measured on two
+single-fan boards so far: the Cyborg 15 A12VF / A13VF / A13VE ([#293](../../../issues/293)) and the
+Cyborg 15 C13WEO ([#388](../../../issues/388)). On another single-fan model, run the two-table test
+first; if your fan follows table 1 only, the switch changes nothing for you.
 
 ## 5. Technical notes
 

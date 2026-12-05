@@ -55,9 +55,12 @@ body:
     attributes:
       label: Full power-test report
       description: |
-        The app copies the whole report to your clipboard and saves it to a file on your Desktop.
+        The app copies the report to your clipboard and saves it to a file on your Desktop.
         Paste it here with Ctrl+V. It contains the steady-state table, the per-second samples and the
-        EC dumps taken before, during and after the run.
+        EC dumps taken before, during and after the run. A long run (the extended one on a laptop with
+        a fourth performance mode) does not fit GitHub's limit, so its clipboard copy leaves out part
+        of the per-second samples and says so; the saved file is the whole report, and you can drag it
+        into one of the boxes below.
       render: text
     validations:
       required: true

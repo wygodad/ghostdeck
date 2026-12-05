@@ -48,6 +48,9 @@ public static class BackupPathTest
     private const double EffectRatio = 0.90;
     private const int CurveRiseRpm = 500;
     private const byte FanAuto = 0x0D, FanSilent = 0x1D, FanAdvanced = 0x8D;
+    // The shift slot after a cold boot with no vendor software started: the firmware's own boot
+    // value, no scenario chosen yet (#368; the same value in the captures of #290, #316, #366).
+    private const int ShiftBoot = 0x80;
 
     public enum Verdict { Passed, NoEffect, WriteNotKept, RestoreUnconfirmed, Cancelled, Refused, Failed }
     public enum CurveVerdict { NotRun, Skipped, EveryProfile, ExtremeOnly, NoReaction }
@@ -126,7 +129,11 @@ public static class BackupPathTest
             shift0 = EcBlocks.ReadFresh(spec.ShiftMode);
             fan0 = EcBlocks.ReadFresh(spec.FanMode);
             Log($"read {spec.ShiftMode} = 0x{shift0:X2}, {spec.FanMode} = 0x{fan0:X2}");
-            if ((shift0 & 0xF0) != 0xC0 || (fan0 & 0x0F) != 0x0D)
+            // A known starting point is a C? shift value (a scenario Dragon Center or MSI Center
+            // set since boot) or the boot value 0x80 (none set since boot, #368), with a ?D fan
+            // value. Whatever is found here is what stage 5 writes back.
+            bool shiftKnown = (shift0 & 0xF0) == 0xC0 || shift0 == ShiftBoot;
+            if (!shiftKnown || (fan0 & 0x0F) != 0x0D)
                 return End(Verdict.Refused, $"the values do not match the layout on record ({spec.ShiftMode} = 0x{shift0:X2}, {spec.FanMode} = 0x{fan0:X2})", false, true);
 
             if (withCurve)

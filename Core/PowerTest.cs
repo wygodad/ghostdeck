@@ -634,18 +634,61 @@ public static class PowerTest
     private static Sample[] Steady(Sample[] s) =>
         s.Length == 0 ? s : s.Where(x => x.Sec > s[^1].Sec - SteadySeconds).ToArray();
 
-    public static string BuildReport(Result r, DeviceProfile dev)
+    public static string BuildReport(Result r, DeviceProfile dev) => Invariant(() => BuildReportCore(r, dev));
+
+    /// <summary>
+    /// How long the copy for the GitHub form may be. GitHub refuses an issue whose text is longer
+    /// than 65,536 characters, the other fields of the form included, so the report keeps this
+    /// much and leaves the rest of the room to them (#376).
+    /// </summary>
+    public const int FormBudget = 60000;
+
+    /// <summary>
+    /// The text that goes to the clipboard for the issue form. A report that fits is the full
+    /// report, unchanged. A longer one (the extended run on a board with a fourth mode: about
+    /// 75,000 characters) leaves out the per-second samples of the warm-up and of the repeated
+    /// Balanced phases, whose figures stay in the tables above them; if that is still too long,
+    /// all per-second samples. The full report is the saved file, named in the copy.
+    /// </summary>
+    public static (string Text, bool Shortened) BuildFormReport(Result r, DeviceProfile dev, string full, string? savedFile)
+    {
+        if (full.Length <= FormBudget) return (full, false);
+        var leaveOut = RepeatPhases(r);
+        string text = Invariant(() => BuildReportCore(r, dev, leaveOut, savedFile));
+        if (text.Length > FormBudget)
+        {
+            leaveOut = new HashSet<string>(r.Phases.Select(p => p.Name));
+            if (r.Fourth is { } f) leaveOut.Add(f.Name);
+            text = Invariant(() => BuildReportCore(r, dev, leaveOut, savedFile));
+        }
+        return (text, true);
+    }
+
+    /// <summary>The phases whose per-second samples a shortened copy leaves out first: the warm-up and every Balanced after the first.</summary>
+    private static HashSet<string> RepeatPhases(Result r)
+    {
+        var names = new HashSet<string> { WarmUpName };
+        if (r.Steps is { } steps)
+        {
+            string first = BaselineName(r.Options.Extended);
+            foreach (var s in steps)
+                if (s.Kind == StepKind.Baseline && s.Name != first) names.Add(s.Name);
+        }
+        return names;
+    }
+
+    private static string Invariant(Func<string> build)
     {
         // The report is read on GitHub, not in the reporter's locale, so it is written in invariant
         // English throughout. Without this a Polish machine emits "13,9 s" and "81,0 %" into an
         // otherwise English file, and anything parsing it later has to guess the separator.
         var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
         System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
-        try { return BuildReportCore(r, dev); }
+        try { return build(); }
         finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
     }
 
-    private static string BuildReportCore(Result r, DeviceProfile dev)
+    private static string BuildReportCore(Result r, DeviceProfile dev, HashSet<string>? leaveOut = null, string? savedFile = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("=== GhostDeck - power test report ===");
@@ -962,6 +1005,15 @@ public static class PowerTest
         // ---- raw material ----
         sb.AppendLine("--- Per-second samples (sec, ms since the previous one, own% of the machine,");
         sb.AppendLine("    CPU C, GPU C, CPU fan%, GPU fan%, CPU rpm, GPU rpm, MHz, GPU load%, work per second, CPU W) ---");
+        var omitted = leaveOut == null ? new List<string>()
+            : r.Phases.Select(p => p.Name).Concat(r.Fourth is { Samples.Length: > 0 } f0 ? new[] { f0.Name } : Array.Empty<string>())
+                .Where(leaveOut.Contains).ToList();
+        string where = savedFile != null ? $"the saved file {savedFile}" : "the full report, which could not be saved to a file";
+        if (omitted.Count > 0)
+        {
+            sb.AppendLine($"This copy is shortened to fit GitHub's issue form ({FormBudget:N0} characters at most): the samples of");
+            sb.AppendLine($"{string.Join(", ", omitted)} are only in {where}. Their figures are in the tables above.");
+        }
         foreach (var p in r.Phases) Samples(p.Name, p.Samples);
         if (r.Fourth is { } fs && fs.Samples.Length > 0) Samples(fs.Name, fs.Samples);
 
@@ -969,6 +1021,7 @@ public static class PowerTest
         {
             sb.AppendLine();
             sb.AppendLine($"[{name}]");
+            if (omitted.Contains(name)) { sb.AppendLine("(left out of this copy, see above)"); return; }
             foreach (var s in samples)
                 sb.AppendLine($"{s.Sec,3}  {s.Ms,5}  {s.Own,3}  {s.CpuTemp,3}  {s.GpuTemp,3}  {s.CpuFan,3}  {s.GpuFan,3}  " +
                               $"{s.CpuRpm,5}  {s.GpuRpm,5}  {s.ClockMhz,5}  {s.GpuUsage,3}  {s.Work,12}  {(s.CpuW >= 0 ? s.CpuW.ToString("F0") : "--"),5}");

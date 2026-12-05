@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20261221,
+  "dataVersion": 20270104,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -528,10 +528,10 @@
         "gpuTempBase": "0x81",
         "gpuSpeedBase": "0x8A",
         "points": 6,
-        "verified": false,
+        "verified": true,
         "singleFan": false
       },
-      "credit": "Qaron-makaron, SrBeans",
+      "credit": "Qaron-makaron, SrBeans, boudywho",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/30",
       "creditIssues": {
         "Qaron-makaron": [
@@ -539,6 +539,9 @@
         ],
         "SrBeans": [
           118
+        ],
+        "boudywho": [
+          407
         ]
       },
       "added": "2026-06-29",
@@ -975,7 +978,7 @@
           "count": 7
         }
       },
-      "credit": "SFIsaksen, MyatThuyaAung",
+      "credit": "SFIsaksen, MyatThuyaAung, AFencehopp3r",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/291",
       "creditIssues": {
         "SFIsaksen": [
@@ -985,6 +988,9 @@
         "MyatThuyaAung": [
           291,
           292
+        ],
+        "AFencehopp3r": [
+          377
         ]
       },
       "added": "2026-06-26",
@@ -1108,7 +1114,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "krystian-pytlik, hjka007",
+      "credit": "krystian-pytlik, hjka007, NicoDemo-3",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/52",
       "creditIssues": {
         "krystian-pytlik": [
@@ -1117,6 +1123,9 @@
         ],
         "hjka007": [
           309
+        ],
+        "NicoDemo-3": [
+          385
         ]
       },
       "added": "2026-06-26",
@@ -3118,7 +3127,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "dmas-dll, Lofre, PedroElBigo",
+      "credit": "dmas-dll, Lofre, PedroElBigo, SixPathsofPain",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/27",
       "creditIssues": {
         "dmas-dll": [
@@ -3134,6 +3143,9 @@
           274,
           275,
           276
+        ],
+        "SixPathsofPain": [
+          375
         ]
       },
       "added": "2026-06-29",
@@ -3851,7 +3863,7 @@
       }
     },
     {
-      "name": "MSI Stealth A16 AI\u002B A3XWHG",
+      "name": "MSI Stealth A16 AI\u002B A3XWHG / A3XWIG",
       "prefixes": [
         "15FLIMS1"
       ],
@@ -3866,11 +3878,14 @@
         "verified": false,
         "singleFan": false
       },
-      "credit": "Sagajaz",
+      "credit": "Sagajaz, Fleishmann83",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/199",
       "creditIssues": {
         "Sagajaz": [
           199
+        ],
+        "Fleishmann83": [
+          399
         ]
       },
       "added": "2026-06-29",
@@ -4401,7 +4416,9 @@
           173,
           174,
           175,
-          251
+          251,
+          387,
+          388
         ],
         "SlikeynesIn480p": [
           340
@@ -4450,12 +4467,17 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "Xakson",
+      "credit": "Xakson, AiM-lab-owl",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/228",
       "creditIssues": {
         "Xakson": [
           228,
           229
+        ],
+        "AiM-lab-owl": [
+          391,
+          393,
+          395
         ]
       },
       "added": "2026-10-01",
@@ -5110,7 +5132,7 @@
       "prefixes": [
         "17K7EMS1"
       ],
-      "tier": "Experimental",
+      "tier": "Tested",
       "cpuRpmAddr": "0xC9",
       "gpuRpmAddr": "0xCB",
       "cpuRpmAddr16": "0xC8",
@@ -5125,15 +5147,24 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "stimul14",
+      "credit": "stimul14, fabrika41rus",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/372",
       "creditIssues": {
         "stimul14": [
           372,
-          373
+          373,
+          380,
+          381,
+          382
+        ],
+        "fabrika41rus": [
+          390,
+          392,
+          394
         ]
       },
       "added": "2026-11-24",
+      "tested": "2026-12-04",
       "recipes": {
         "Silent": [
           "0xD2=0xC1",
@@ -5177,7 +5208,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "Liuwins",
+      "credit": "Liuwins, yuan7s",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/152",
       "creditIssues": {
         "Liuwins": [
@@ -5185,6 +5216,10 @@
           152,
           153,
           161
+        ],
+        "yuan7s": [
+          401,
+          402
         ]
       },
       "added": "2026-06-29",
@@ -6046,6 +6081,52 @@
       }
     },
     {
+      "name": "MSI Crosshair A16 HX E8WGXK",
+      "prefixes": [
+        "265LIMS1"
+      ],
+      "tier": "Experimental",
+      "cpuRpmAddr16": "0xC8",
+      "gpuRpmAddr16": "0xCA",
+      "fanCurve": {
+        "advancedModeValue": "0x8D",
+        "cpuTempBase": "0x69",
+        "cpuSpeedBase": "0x72",
+        "gpuTempBase": "0x81",
+        "gpuSpeedBase": "0x8A",
+        "points": 6,
+        "verified": true,
+        "singleFan": false
+      },
+      "credit": "kern068",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/404",
+      "creditIssues": {
+        "kern068": [
+          404,
+          405
+        ]
+      },
+      "added": "2026-12-04",
+      "recipes": {
+        "Silent": [
+          "0xD2=0xC1",
+          "0xD4=0x1D"
+        ],
+        "Balanced": [
+          "0xD2=0xC1",
+          "0xD4=0x0D"
+        ],
+        "Extreme": [
+          "0xD2=0xC4",
+          "0xD4=0x0D"
+        ],
+        "SuperBattery": [
+          "0xD2=0xC2",
+          "0xD4=0x0D"
+        ]
+      }
+    },
+    {
       "name": "MSI Vector A18 HX A9WHG, Raider A18 HX A9WIG / A9WJG",
       "prefixes": [
         "182LIMS1"
@@ -6239,7 +6320,8 @@
           187,
           188,
           189,
-          205
+          205,
+          376
         ]
       },
       "added": "2026-08-07",
@@ -6268,7 +6350,7 @@
       }
     },
     {
-      "name": "MSI Raider 16 Max HX B2WJ",
+      "name": "MSI Raider 16 Max HX B2WJ / B2WI",
       "prefixes": [
         "2651EMS1"
       ],
@@ -6289,13 +6371,16 @@
         "name": "Apex",
         "shiftValue": "0xC5"
       },
-      "credit": "Giperzvuk",
+      "credit": "Giperzvuk, eksprestren",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/221",
       "creditIssues": {
         "Giperzvuk": [
           221,
           225,
           226
+        ],
+        "eksprestren": [
+          406
         ]
       },
       "added": "2026-09-28",
@@ -6822,6 +6907,28 @@
       "shiftMode": "0xF2",
       "fanMode": "0xF4",
       "chargeCtrl": "0xEF",
+      "blockPath": {
+        "shiftMode": "MSI_System[7]",
+        "fanMode": "MSI_System[9]",
+        "cpuTemp": "MSI_CPU[1]",
+        "gpuTemp": "MSI_VGA[1]",
+        "cpuDuty": "MSI_CPU[2]",
+        "gpuDuty": "MSI_VGA[2]",
+        "cpuRpm": "MSI_AP[2]",
+        "gpuRpm": "MSI_AP[4]",
+        "cpuCurve": {
+          "class": "MSI_CPU",
+          "tempFirst": 4,
+          "speedFirst": 11,
+          "count": 7
+        },
+        "gpuCurve": {
+          "class": "MSI_VGA",
+          "tempFirst": 4,
+          "speedFirst": 11,
+          "count": 7
+        }
+      },
       "added": "2026-06-29",
       "recipes": {
         "Silent": [

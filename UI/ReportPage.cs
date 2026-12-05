@@ -76,6 +76,7 @@ public sealed class ReportPage : ThemedPage
     private bool _ptRunning;
     private PowerTest.Result? _ptResult;
     private string? _ptSavedPath;
+    private bool _ptShortened;                        // the clipboard copy left samples out to fit GitHub's form (#376)
     private string _ptLive = "", _ptStage = "";
     private string? _ptMsg;                           // blocked reason / missing consent / EC failure
     private int _ptStep, _ptSteps = 1;
@@ -1332,7 +1333,7 @@ public sealed class ReportPage : ThemedPage
     private void OnPowerSecondary(object? sender, EventArgs e)
     {
         if (_ptRunning) { _ptCts?.Cancel(); return; }
-        _ptResult = null; _ptSavedPath = null; _ptMsg = null; _ptBar = 0; _ptStep = 0; _ptLive = ""; _ptStage = "";
+        _ptResult = null; _ptSavedPath = null; _ptShortened = false; _ptMsg = null; _ptBar = 0; _ptStep = 0; _ptLive = ""; _ptStage = "";
         _ptConsent.Checked = false;
         RefreshPowerRows(); SyncPower(); Relayout(); Invalidate();
     }
@@ -1349,7 +1350,7 @@ public sealed class ReportPage : ThemedPage
 
         _ptRunning = true;
         _ptResult = null;   // only a refusal can survive to here, and it must not stack with what follows
-        _ptMsg = null; _ptSavedPath = null; _ptCopied = true; _ptBar = 0; _ptStep = 0; _ptStage = ""; _ptLive = "";
+        _ptMsg = null; _ptSavedPath = null; _ptShortened = false; _ptCopied = true; _ptBar = 0; _ptStep = 0; _ptStage = ""; _ptLive = "";
         _ptOptions = new PowerTest.Options(_ptLength.Selected == 1, _ptCpuOnly.Checked);
         _ptSteps = PowerTest.StepCount(dev!, _ptOptions);
         _ptCts = new CancellationTokenSource();
@@ -1423,10 +1424,11 @@ public sealed class ReportPage : ThemedPage
     {
         if (_ptResult is not { } r) return;
         string report = PowerTest.BuildReport(r, dev);
-        _ptCopied = Ui.CopyText(report);
         // A standard run that drifted past the bar: the verdict says the extended run is built
         // for this machine, and Start over then finds it already selected.
         if (PowerTest.Drifted(r)) _ptLength.Selected = 1;
+        // The file first and always whole: the copy for the form names it when it has to leave
+        // something out to fit GitHub's limit (#376).
         try
         {
             string dir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -1436,6 +1438,10 @@ public sealed class ReportPage : ThemedPage
             File.WriteAllText(_ptSavedPath, report, new UTF8Encoding(false));
         }
         catch { _ptSavedPath = null; }
+        var (form, shortened) = PowerTest.BuildFormReport(r, dev, report,
+            _ptSavedPath == null ? null : Path.GetFileName(_ptSavedPath));
+        _ptShortened = shortened;
+        _ptCopied = Ui.CopyText(form);
     }
 
     private void OpenPowerIssue()
@@ -1520,7 +1526,7 @@ public sealed class ReportPage : ThemedPage
 
         // bottoms in CONTENT coords (a child's .Bottom is client-side once the page is scrolled)
         int leftBottom = _ptWritesY + SecH + _ptWritesH + 14 + PillH;   // address block + firmware pill
-        int rightBottom = _ptBarY + 180 + (_ptCopied ? 0 : ClipWarnHeight(rightW));
+        int rightBottom = _ptBarY + 180 + (_ptCopied ? 0 : ClipWarnHeight(rightW)) + (_ptShortened ? ShortNoteHeight(rightW) : 0);
         AutoScrollMinSize = new Size(_rightX + 360 + Pad, Math.Max(leftBottom, rightBottom) + 20);
     }
 
@@ -1583,6 +1589,13 @@ public sealed class ReportPage : ThemedPage
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             y += vh + 10;
             y += PaintSaved(g, _rightX, y, rightW, _ptSavedPath, _ptCopied) + 8;
+            if (_ptShortened)
+            {
+                int nh = ShortNoteHeight(rightW);
+                Ui.DrawText(g, Lang.T("pt_form_short"), HintFont, new Rectangle(_rightX, y, rightW, nh), Theme.Muted,
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+                y += nh + 8;
+            }
         }
 
         if (_ptMsg != null)
@@ -1985,6 +1998,11 @@ public sealed class ReportPage : ThemedPage
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         return sh + wh + 6;
     }
+
+    // The note under a shortened power-test copy (#376); layout reserves it like the warning below.
+    private static int ShortNoteHeight(int w) =>
+        TextRenderer.MeasureText(Lang.T("pt_form_short"), HintFont, new Size(Math.Max(40, w), 0),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 4;
 
     // Layout has to reserve this too, or the warning lands below the scrollable area and the one
     // person who needs to read it is the one who cannot reach it.

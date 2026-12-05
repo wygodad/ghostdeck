@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20261221;
+    public const int DataVersion = 20270104;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -608,10 +608,13 @@ public static class Devices
         //   single-byte divisor at 0xC9 (A1/A0/9F = ~2400 rpm) while 0xC8/0xCA/0xCB stay 00 in
         //   every capture, so only the CPU address ships; reporter asked to cross-check HWiNFO64.
         //   Credit shared as thanks.
+        //   Fan curve VERIFIED (issue #407, firmware .106, MSI Center 2.0.76): the curve wizard found
+        //   the test curve byte for byte at 0x72 / 0x8A. Its dump again shows 0xC9 live (E2) and
+        //   0xCB = 00, as in #118.
         new() { Name = "MSI GF63 Thin 11UC / 11SC", FirmwarePrefixes = new[] { "16R6EMS1" }, Tier = Tier.Tested,
-                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Qaron-makaron, SrBeans", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/30",
-                CreditIssues = Issues("Qaron-makaron:30; SrBeans:118") },
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Qaron-makaron, SrBeans, boudywho", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/30",
+                CreditIssues = Issues("Qaron-makaron:30; SrBeans:118; boudywho:407") },
 
         // Katana GF66 11UE / 11UG (1581EMS1) — owner per-scenario dump (issue #34) matches
         // StdRecipes 1:1 (shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB=0F only in Super Battery).
@@ -757,11 +760,13 @@ public static class Devices
         //   the table was raised), so the curve stays off. Tested on 23 Nov 2026 (#291): the owner
         //   confirmed Silent quieter than Balanced under a light load and switching stable over
         //   days - the two checks the test cannot make. Fan Boost stays unavailable on this path.
+        //   Third owner (AFencehopp3r, #377, firmware 16V1EMS1.116, Dragon Center 2.0.158): his
+        //   capture moved System[7] C1/C1/C4/C2 and System[9] 1D/0D/0D/0D - the recipes 1:1 again.
         new() { Name = "MSI GS66 Stealth", FirmwarePrefixes = new[] { "16V1EMS1" }, Tier = Tier.Tested,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #258
-                Credit = "SFIsaksen, MyatThuyaAung", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/291",
-                CreditIssues = Issues("SFIsaksen:258,268; MyatThuyaAung:291,292") },
+                Credit = "SFIsaksen, MyatThuyaAung, AFencehopp3r", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/291",
+                CreditIssues = Issues("SFIsaksen:258,268; MyatThuyaAung:291,292; AFencehopp3r:377") },
         new() { Name = "MSI Katana GF66",                FirmwarePrefixes = new[] { "1582EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Katana GF76",                FirmwarePrefixes = new[] { "17L1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // GE66 Raider / GP66 Leopard (1543EMS1) — owner dump from a GP66 Leopard 11UG (issue #52)
@@ -787,11 +792,15 @@ public static class Devices
         //   Extreme, 05 in Balanced, the reverse of the .115 capture above. 03 in Silent is seen on
         //   no other board; whether MSI Center or the EC set it is unknown. Recipes unchanged; the
         //   owner was asked for a power test. He joins the credit.
+        //   A third owner (issue #385, firmware .113, MSI Center 2.0.76 with a real Silent, all three
+        //   hardware checks ticked): shift, fan and super-battery match the recipes 1:1 in all four
+        //   scenarios; 0xD6 read 05 / 05 / 03 / 05 - a third pattern, after 05/03/05/05 (.115, #52)
+        //   and 03/05/03/05 (#309). Who sets 0xD6 is still unknown; recipes unchanged.
         new() { Name = "MSI GE66 Raider, GP66 Leopard", FirmwarePrefixes = new[] { "1543EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified,
                 Recipes = StdRecipesPlus(0xD2, 0xD4, 0xEB, 0xD6, silent: 0x05, balanced: 0x03, extreme: 0x05, superB: 0x05),
-                Credit = "krystian-pytlik, hjka007", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/52",
-                CreditIssues = Issues("krystian-pytlik:52,53; hjka007:309") },
+                Credit = "krystian-pytlik, hjka007, NicoDemo-3", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/52",
+                CreditIssues = Issues("krystian-pytlik:52,53; hjka007:309; NicoDemo-3:385") },
 
         // G1 family — shift 0xF2 / fan 0xF4 / charge 0xEF, no super-battery register
         new() { Name = "MSI GS65 Stealth", FirmwarePrefixes = new[] { "16Q4EMS1" }, Tier = Tier.Experimental,
@@ -1294,10 +1303,13 @@ public static class Devices
         // on the owner's Katana (4-zone RGB) the tile's Off / Low / Mid / High writes changed
         // nothing visible, while MSI Center and the keyboard shortcut still set the brightness
         // (#276), so the backlight tile is off for this board.
+        // Firmware 158NIMS1.10F (#375, SixPathsofPain, app 1.47.0): clean power test, every phase
+        // read back exactly as written (0xD2 C1/C1/C4, 0xD4 1D/0D/0D), 0% drift. Turbo boost was
+        // off in that owner's Windows power plan, so the CPU sat at 3.27 GHz / 31 W in every phase.
         new() { Name = "MSI Bravo 15 C7V, Katana A15 AI B8VG", FirmwarePrefixes = new[] { "158NIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "dmas-dll, Lofre, PedroElBigo", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
-                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276") },
+                Credit = "dmas-dll, Lofre, PedroElBigo, SixPathsofPain", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
+                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276; SixPathsofPain:375") },
         new() { Name = "MSI Summit E16 Flip A11UCT",        FirmwarePrefixes = new[] { "1591EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Summit E16 Flip A12UCT / A12MT", FirmwarePrefixes = new[] { "1592EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 Studio A13VE / Summit E16 Flip A13VFT (1594EMS1) - one board, two retail
@@ -1423,10 +1435,16 @@ public static class Devices
         //   STAPM write-up) - so the owner confirmed the checks in-game instead: Silent
         //   noticeably quieter than Balanced under the same load, Extreme ramping the fans
         //   clearly faster, and switching already proven stable by the two runs.
-        new() { Name = "MSI Stealth A16 AI+ A3XWHG",        FirmwarePrefixes = new[] { "15FLIMS1" }, Tier = Tier.Tested,
+        //   Second owner (issue #399, Fleishmann83, firmware .107, app 1.47.0, RTX 5080): the
+        //   owner names the machine a Stealth A16 AI+ A3XWIG (name taken from the report, not
+        //   checked elsewhere). Power test with CPU+GPU load: every phase read back as the
+        //   recipes, 0 % drift, but all profiles ran the CPU at the same ~2624 MHz / 37 W
+        //   (Silent 103, Extreme 100) - the same unreadable picture as #199 on this platform.
+        //   CPU fan duty 40 / 40 / 52 / 55 % (Silent / Balanced / Extreme / Balanced again).
+        new() { Name = "MSI Stealth A16 AI+ A3XWHG / A3XWIG", FirmwarePrefixes = new[] { "15FLIMS1" }, Tier = Tier.Tested,
                 FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Sagajaz", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/199",
-                CreditIssues = Issues("Sagajaz:199") },
+                Credit = "Sagajaz, Fleishmann83", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/199",
+                CreditIssues = Issues("Sagajaz:199; Fleishmann83:399") },
         new() { Name = "MSI Stealth A16 Mercedes AMG AI+ A3XWGG", FirmwarePrefixes = new[] { "15FMIBA1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI CreatorPro Z16HXStudio B13VJTO / B13VKTO", FirmwarePrefixes = new[] { "15G2EWS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Modern 15 B13M",                FirmwarePrefixes = new[] { "15H1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
@@ -1543,12 +1561,19 @@ public static class Devices
         //   stronger, switching stable; the owner's checks, no power test yet). Capture: Balanced C1,
         //   Super Battery C2 + 0xEB=0F, the "Silent" tile writes the Super Battery set, Extreme
         //   reads C5 (the board's fourth mode) - the Extreme recipe stays on C4.
+        //   The first owner again (issues #387 / #388, firmware .303, no MSI Center, app 1.47.0):
+        //   the app's own profiles read back as their recipes in all four columns, all three
+        //   checks ticked, and his own measurement under one CPU load puts the profiles apart -
+        //   Silent 18.2 W (max 68 C, 1825 rpm), Balanced 32.9 W (78 C, 2264 rpm), Extreme 71.4 W
+        //   (stopped at his 90 C limit, 3243 rpm). His two-table test: the one fan follows the
+        //   HIGHER of the two tables (25/25 = 1525 rpm, 25/45 = 45/25 = 45/45 = ~2760 rpm), the
+        //   rule first measured on the Cyborg 15 A12VF / A13VF / A13VE (#293).
         new() { Name = "MSI Cyborg 15 C13WEO / C2WF",       FirmwarePrefixes = new[] { "15T1EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8,
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 FanCurve = ModernCurveVerified with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Achillesfeel, SlikeynesIn480p", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/340",
-                CreditIssues = Issues("Achillesfeel:173,174,175,251; SlikeynesIn480p:340") },
+                CreditIssues = Issues("Achillesfeel:173,174,175,251,387,388; SlikeynesIn480p:340") },
 
         // Pulse A16 AI+ C3HWFKG (15PKIMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's read-only per-scenario report (issue #228, Ryzen AI 7 350 + RTX 5060; retail
@@ -1588,11 +1613,18 @@ public static class Devices
         //   MSI Center (2.0.71) enables the curve as 0xD4=9D - bit7 on the current value
         //   instead of our fixed 8D, the known pattern from #138; both work. Tachometers
         //   read 00 in that capture (fans stopped).
+        //   A second owner (issues #391 / #393 / #395, firmware .104, MSI Center 2.0.48, RTX 5070,
+        //   app 1.47.0): curve VERIFIED again (#393, test curve byte-for-byte at 0x72 / 0x8A);
+        //   extended power test clean (#395, CPU+GPU load, Balanced 100/99/100, every phase read
+        //   back as written): Silent 86% of Balanced's work at 31 vs 48 W CPU (2798 vs ~3220 MHz,
+        //   60 vs 65-67 C, ~2450 vs 3400-3670 rpm), Extreme 127% at 87 W (4072 MHz, 86 C) -
+        //   agreeing with #228. His profile capture (#391) has four identical columns (C4/8D), no
+        //   switching.
         new() { Name = "MSI Pulse A16 AI+ C3HWFKG",         FirmwarePrefixes = new[] { "15PKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Xakson", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
-                CreditIssues = Issues("Xakson:228,229") },
+                Credit = "Xakson, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
+                CreditIssues = Issues("Xakson:228,229; AiM-lab-owl:391,393,395") },
         new() { Name = "MSI GV62 8RD",                      FirmwarePrefixes = new[] { "16JFEMS1" }, Tier = Tier.Experimental, ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Thin GF63 12HW",                FirmwarePrefixes = new[] { "16R7IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Thin 15 B12UCX / B12VE (16R8IMS2) - fan curve VERIFIED (issue #111): the test curve sits
@@ -1694,11 +1726,30 @@ public static class Devices
         //   sits byte-for-byte at the shipped 0x72/0x8A on both fans.
         //   RPM: live single-byte divisors at 0xC9/0xCB with high bytes 00 in the curve dump
         //   (E1/EA = ~2120/2040 rpm), the 17K3/17K4 format.
-        new() { Name = "MSI Vector GP77 13VG",              FirmwarePrefixes = new[] { "17K7EMS1" }, Tier = Tier.Experimental,
+        //   TESTED (4 Dec 2026): two clean power tests by the same owner (#380 standard, #381
+        //   extended; app 1.47.0, CPU+GPU load, every phase's bytes read back as the recipes,
+        //   2 % / 1 % drift). Silent did Balanced's work (99 %) on far slower fans (~2700 vs
+        //   ~3800-4300 rpm) - the "quieter, not slower" trait; Extreme = Balanced (100-101 %)
+        //   under the combined load (the shared-budget pattern).
+        //   Two-table test (#382, two fans): fan 1 (CPU) follows the HIGHER of the two tables
+        //   (25/25 2148, 25/45 2699, 45/25 2724 rpm; 0 % in either table changes nothing while the
+        //   other holds 45 %), fan 2 (GPU) follows table 2 only. The owner's MSI Center accepts 0 %
+        //   on every point (both fans stopped, 0 rpm) and the fans peaked near 5800 rpm.
+        //   Recipes measured on this board (issue #390, a second owner, firmware .102, MSI Center
+        //   2.0.48 with a real Silent): the first GP77 capture with the scenarios switched -
+        //   0xD2 C1/C1/C4/C2, 0xD4 1D/0D/0D/0D, 0xEB 00/00/00/0F, StdRecipes 1:1. 0xD6 read
+        //   05/05/03/05 (not written on this board; observation only).
+        //   The same owner's power test (#392, firmware .102, app 1.47.0, CPU+GPU load, Windows
+        //   plan Balanced) is clean (bytes read back as the recipes, 3 % drift) and here Silent
+        //   caps the board: 95 % of Balanced's work, 45 vs 52 W, 4447 vs 4697 MHz, fans ~2700 vs
+        //   4730/3850 rpm; Extreme 98 % with the fans at ~5130 rpm. Why it caps here and did not
+        //   in #380/#381 (.104) is not known. The curve report (#394, MSI Center 2.0.48) found the
+        //   test curve byte-for-byte at 0x72 / 0x8A again, so the curve holds on .102 too.
+        new() { Name = "MSI Vector GP77 13VG",              FirmwarePrefixes = new[] { "17K7EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "stimul14", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/372",
-                CreditIssues = Issues("stimul14:372,373") },
+                Credit = "stimul14, fabrika41rus", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/372",
+                CreditIssues = Issues("stimul14:372,373,380,381,382; fabrika41rus:390,392,394") },
         // Alpha 17 C7VF / C7VG (17KKIMS1) - owner-verified (issues #152/#153, MSI Center 2.0.48,
         // app 1.36.0, firmware .115), the first Alpha-line board confirmed on real hardware.
         // Curve VERIFIED (#152): the test curve sits byte-for-byte at the shipped 0x72/0x8A on
@@ -1715,10 +1766,13 @@ public static class Devices
         //   Super Battery, the same no-limiter pattern as the other AMD boards (Bravo 15/17,
         //   Raider A18). 0x34 reads 01 everywhere (left alone), and 0xD6 read 03 only under
         //   the vendor's Extreme (the #52 observation).
+        //   A second owner (issue #402, firmware .115, MSI Center 2.0.48, Silent check ticked; #401
+        //   was his first try without the full dump): 0xD2 C1/C1/C4/C2, 0xD4 1D/0D/0D/0D and 0xEB
+        //   00 in every column - the recipes 1:1 again.
         new() { Name = "MSI Alpha 17 C7VF / C7VG",          FirmwarePrefixes = new[] { "17KKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Liuwins", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/152",
-                CreditIssues = Issues("Liuwins:151,152,153,161") },
+                Credit = "Liuwins, yuan7s", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/152",
+                CreditIssues = Issues("Liuwins:151,152,153,161; yuan7s:401,402") },
         // Katana GF76 11UC / 11UD (17L2EMS1) - owner per-scenario dump (issue #165, MSI Center
         // 2.0.61, app 1.36.0) matches StdRecipes 1:1 with a real Silent column and four distinct
         // columns; no hardware checks yet, so the tier stays Experimental until his power test.
@@ -1921,6 +1975,21 @@ public static class Devices
                 Credit = "warenbe", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/360",
                 CreditIssues = Issues("warenbe:360,361") },
 
+        // Crosshair A16 HX E8WGXK (265LIMS1) - NEW prefix, absent from msi-ec; added from one owner's
+        // paired reports (issues #404/#405, kern068, firmware .102, MSI Center 2.0.48 with the real
+        // Silent tile, app 1.47.0). Name on msi.com (Crosshair A16 HX E8WX series, E8WGXK = RTX 5070);
+        // only E8WGXK is confirmed on this board. The 265K sibling's picture again: the per-scenario
+        // capture matches StdRecipes 1:1 - shift 0xD2 C1/C1/C4/C2, fan 0xD4 1D/0D/0D/0D - and 0xEB=00
+        // in every column, Super Battery included, so the 0xEB write is dropped. No hardware checks
+        // ticked - Experimental until a power test. Fan curve VERIFIED (#405): the test curve sits
+        // byte-for-byte at 0x72 (19 23 2D 37 41 4B) and 0x8A (14 1E 28 32 3C 46), 0xD4=8D.
+        // RPM: pairs 0xC8:C9 / 0xCA:CB as on 265KIMS1 (00:F3 / 00:FB in the capture, high bytes 00).
+        // Observations only: 0xD3 83 -> 80 in Super Battery, 0xF5/0xF7 change with the scenario.
+        new() { Name = "MSI Crosshair A16 HX E8WGXK", FirmwarePrefixes = new[] { "265LIMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
+                Credit = "kern068", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/404",
+                CreditIssues = Issues("kern068:404,405") },
+
         // Vector A18 HX A9WHG (182LIMS1) — owner dump (issue #54) shows the same picture as its Raider
         // sibling: recipe matches, 0xEB stays 00 in Super Battery → dropped. All three hardware
         // checks confirmed by the first owner → promoted to Tested.
@@ -2018,11 +2087,16 @@ public static class Devices
         //   reverted, performs like Extreme - the Extreme recipe stays at the standard turbo
         //   value, the Vector 16 HX AI verdict. His curve capture re-confirms both tables
         //   (GPU slider 4 stored as 49 for a requested 50 - a snap, not a mismatch).
+        //   Extended power test (#376, the same owner, app 1.47.0, CPU+GPU load, Balanced phases
+        //   100/100/100/98, every profile read back as written): Silent 108% of Balanced's work at
+        //   30 vs 22 W CPU and 81 vs ~73 C on slower fans (3392 vs 4430 rpm); Extreme 100% at
+        //   Balanced's clock and power; Apex accepted, reverted, and 115% at 7.24 GHz / 30 W - in
+        //   the September runs Apex matched Extreme. One run, so the Extreme recipe stays as it is.
         new() { Name = "MSI Stealth 16 AI+ B3WI / B3WH", FirmwarePrefixes = new[] { "2631EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 Credit = "SteppinStone, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/66",
-                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205") },
+                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205,376") },
 
         // Raider 16 Max HX B2WJ (2651EMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's per-scenario capture (issue #221, MSI Center 2.0.71, firmware .111; retail
@@ -2064,12 +2138,18 @@ public static class Devices
         //   still exceeds any aggressive limit, so a capped Silent would have dropped in
         //   both runs. Two runs, no cap either time. The run-2 readbacks also confirm the
         //   real Silent fan byte 0x1D on this board (closing the family assumption above).
-        new() { Name = "MSI Raider 16 Max HX B2WJ",         FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
+        //   A second owner (issue #406, a Raider 16 Max HX B2WI - the same B2WX series on msi.com,
+        //   hence the second name; firmware .306, MSI Center 2.0.48 with a real Silent, all three
+        //   checks ticked): shift C1/C1/C4/C2 and fan 1D/0D/0D/0D, the recipes 1:1. Observations
+        //   only, recipes unchanged: 0xEB read 00 in his Super Battery column (2.0.71/2.0.74 set
+        //   0F on the first owner's board), 0x34 read 03 everywhere, 0xED C2 -> DA in Extreme and
+        //   Super Battery.
+        new() { Name = "MSI Raider 16 Max HX B2WJ / B2WI",  FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Giperzvuk", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/221",
-                CreditIssues = Issues("Giperzvuk:221,225,226") },
+                Credit = "Giperzvuk, eksprestren", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/221",
+                CreditIssues = Issues("Giperzvuk:221,225,226; eksprestren:406") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,
@@ -2144,8 +2224,17 @@ public static class Devices
                 CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352") },
         new() { Name = "MSI Modern 15 B7M", FirmwarePrefixes = new[] { "15HKEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+        // GS65 Stealth Thin 8RF (issue #408, tinguspingus8, EC 16Q2EMS1.T40, BIOS E16Q2IMS.112,
+        // MSI Center 2.0.48): firmware without MSI_ACPI, block report in the Dragon Center-era
+        // layout (System 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). All four
+        // columns were identical (shift 0x80, fan 0x8C, both outside the recipe set), so the
+        // capture confirms no recipe. Layout added from the report; switching stays locked, and the
+        // path test refuses to start while the fan slot reads a ?C value, so the owner was asked
+        // for a report with Dragon Center switching the modes (as #366). Two fans (MSI_AP[2] and
+        // MSI_AP[4] both live).
         new() { Name = "MSI GS65 Stealth Thin 8RE / 8RF", FirmwarePrefixes = new[] { "16Q2EMS1" }, Tier = Tier.Experimental,
-                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks },   // block report in issue #408
         new() { Name = "MSI P65 Creator 8RE", FirmwarePrefixes = new[] { "16Q3EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI GF63 8RC-249", FirmwarePrefixes = new[] { "16R1EMS1" }, Tier = Tier.Experimental,
