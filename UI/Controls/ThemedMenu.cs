@@ -88,12 +88,20 @@ public static class ThemedMenu
             }
             catch { }
         };
-        menu.Show(owner, owner.PointToClient(Place(menu.GetPreferredSize(Size.Empty))));
+        try { menu.Show(owner, owner.PointToClient(Place(menu.GetPreferredSize(Size.Empty)))); } catch { }
+        if (!menu.Visible)
+        {
+            // The menu did not open (the opening was called off, or showing it failed): no "closed"
+            // will come for it, so the page is let go of and the menu disposed here.
+            owner.HandleDestroyed -= OwnerGone;
+            try { if (!menu.IsDisposed) menu.Dispose(); } catch { }
+            return;
+        }
         // The size before the menu has a window is an estimate. With the real size known the place
         // is worked out once more, and the menu moved if that changes it (it can, at a display
         // scale other than the main screen's).
         var real = Place(menu.Size);
-        if (menu.Visible && menu.Location != real) menu.Location = real;
+        if (menu.Location != real) menu.Location = real;
     }
 
     /// <summary>The on/off marker of a switch line: a filled accent dot, or a dim ring.</summary>

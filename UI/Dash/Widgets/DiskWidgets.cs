@@ -50,9 +50,9 @@ internal static class DiskWidgetData
 
     // The programs of a range, one answer for every widget that shows that range. Working it out
     // reads every file the engine holds, so it is done on a pool thread, at most every three
-    // seconds per range (the engine samples every three), and never by the window thread: a widget
-    // asks, gets the last answer at once (an empty one the very first time) and repaints when a
-    // newer one has arrived. Eight copies of the widget cost what one costs.
+    // seconds per range (the engine samples every three), and never by the window thread, the first
+    // time included: a widget asks, gets the last answer at once (an empty one the very first time)
+    // and repaints when a newer one has arrived. Eight copies of the widget cost what one costs.
     private sealed class TopAnswer { public long At = -10_000; public IReadOnlyList<DiskWrites.ProgramStat> Rows = Array.Empty<DiskWrites.ProgramStat>(); public int Version; }
     private static readonly TopAnswer[] _top = { new(), new(), new(), new(), new(), new() };   // by range, DiskWrites.RangeHour .. RangeAll
     private static readonly int[] _topBusy = new int[6];
@@ -63,30 +63,29 @@ internal static class DiskWidgetData
     {
         range = Math.Clamp(range, 0, _top.Length - 1);
         var cur = Volatile.Read(ref _top[range]);
-        if (cur.Version == 0 && Interlocked.CompareExchange(ref _topBusy[range], 1, 0) == 0)
-        {
-            // the very first answer for a range is worked out on the spot, once, so a widget does not open on "collecting data"
-            try
-            {
-                cur = new TopAnswer { At = Environment.TickCount64, Rows = DiskWrites.Programs(range, TopRows).Programs, Version = 1 };
-                Volatile.Write(ref _top[range], cur);
-            }
-            catch { }
-            finally { Volatile.Write(ref _topBusy[range], 0); }
-            return (cur.Rows, cur.Version);
-        }
+        // the first answer is worked out on a pool thread like every other: the widget opens empty for a moment and fills in
         if (Environment.TickCount64 - cur.At >= 3000 && Interlocked.CompareExchange(ref _topBusy[range], 1, 0) == 0)
             Task.Run(() =>
             {
                 try
                 {
                     var rows = DiskWrites.Programs(range, TopRows).Programs;
-                    Volatile.Write(ref _top[range], new TopAnswer { At = Environment.TickCount64, Rows = rows, Version = cur.Version + 1 });
+                    // one writer at a time (the gate), and the number follows the answer that is there now: two answers never carry the same number
+                    Volatile.Write(ref _top[range], new TopAnswer { At = Environment.TickCount64, Rows = rows, Version = Volatile.Read(ref _top[range]).Version + 1 });
                 }
                 catch { }
                 finally { Volatile.Write(ref _topBusy[range], 0); }
             });
         return (cur.Rows, cur.Version);
+    }
+
+    /// <summary>The preview tool and the tests only: asks for a range and waits, at most <paramref name="ms"/>, for its first answer, so one drawn frame shows the rows.</summary>
+    internal static void TopWait(int range, int ms)
+    {
+        range = Math.Clamp(range, 0, _top.Length - 1);
+        long until = Environment.TickCount64 + ms;
+        Top(range);
+        while (Volatile.Read(ref _top[range]).Version == 0 && Environment.TickCount64 < until) Thread.Sleep(10);
     }
 
     /// <summary>A size as a number and its unit apart ("118", "GB"), so a widget can set them in two sizes.</summary>

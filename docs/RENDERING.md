@@ -795,7 +795,9 @@ edges inside the working area. The size measured before the menu has a window is
 the place is worked out once more from the real size after the menu is shown, and the menu moved
 if that changes it. `ShowNear` also owns the menu's end: it closes the menu when the control it
 was opened from loses its window, and disposes it from the menu's own queue, so a page that goes
-away first leaves nothing behind. Not tried on two monitors of different scales.
+away first leaves nothing behind. A menu that did not open (the opening was called off, or showing
+it failed) gets no "closed": it is let go of and disposed right after the attempt. Not tried on
+two monitors of different scales.
 
 **Checking.** The preview tool draws the menus without showing a window: `menu dark` and
 `menu light` build a strip shaped like the tray menu (every kind of line, one hovered), two of

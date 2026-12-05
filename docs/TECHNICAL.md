@@ -5019,10 +5019,17 @@ the controller holds at that moment, so a custom curve stays a custom curve). A 
 finds Fan Boost off already writes nothing. When the mode could not be written, it stays owed
 (`_fanRestoreDue`) and is tried again by the timer and by the samples above, up to six times,
 then given up with a line in the change history. A fan mode set on purpose in between (a profile,
-a curve, the stock fans) settles the debt: the owed mode is out of date and is dropped. The
-command line's answer says what happened: "fan boost: on", "already on", or the reason it failed;
-"(auto-off in N s)" only when a timer was set for it. The paths after a failed write and the
-one-shot switch-off were read from the code and not tried on a laptop.
+a curve switched on in the editor, the stock fans) settles the debt: the owed mode is out of date
+and is dropped. This is decided in one place for every path: `Ec.WritesTo(register)` counts the
+writes to a register that went through in this run, the count is noted when the mode becomes owed
+(`_fanRestoreMark`), and an owed mode whose register has been written since is not written
+(`DropStaleFanRestore`). A profile whose recipe failed half way through after it had set the fan
+mode is covered the same way. The command line's answer says what happened: "fan boost: on",
+"already on", or the reason it failed; "on" only when this call changed the bit (`Ec.SetCoolerBoost`
+reads and writes in one step and says so), not when something else brought it to the asked state
+a moment before; "(auto-off in N s)" only when a timer was set for it. The paths after a failed
+write and the one-shot switch-off were read from the code and not tried on a laptop; whether the
+controller keeps the fan mode it had before the boost while the boost runs was not measured.
 
 The row's label carries a help dot (`CardSection.AddRow(label, control, help)`, the "?" right
 after the label, so the list keeps its column). Its bubble says what "cooled" means: both the
@@ -5227,7 +5234,7 @@ size alone do not tell two drives apart.
 | --- | --- |
 | Hour | rings: 60 one-minute cells per drive, 12 five-minute cells per file |
 | Today, 7 days, 30 days | day buckets in the current file |
-| Year, All time | closed days from the archive; from the current file today and the closed days the archive cannot answer for yet |
+| Year, All time | the days up to the archive's marker from the archive, the days after it from the current file |
 
 "Seven days" is today and the six days before it, for the drives' totals and the files' alike;
 "thirty days" is today and the 29 before it.
@@ -5239,38 +5246,73 @@ thirty, the minutes of the last hour and the drive's identity; the 600 largest f
 with their program, their days and their last-hour cells; up to 300 folder sums; the per-disk
 sums; and up to 200 pairs of hive and program with three keys each.
 
-**The archive**, `%AppData%\GhostDeck\disk-writes-archive\YYYY-MM.json`, has no time limit. A day
-that is over is written once into its month's file: each drive's total with the drive's identity,
-and per drive its 60 largest folders with up to three programs each; the rest of the day is one
-sum. No single files. A day leaves the current file only once the archive has it
-(`ArchThrough`). Days that ended while the app was not running are archived at the next start.
+**The archive**, `%AppData%\GhostDeck\disk-writes-archive\YYYY-MM.json`, has no time limit. It
+holds, per day, each drive's total with the drive's identity, and per drive its 60 largest folders
+with up to three programs each; the rest of the day is one sum. No single files.
 
-**A day can change after it was archived.** Bytes whose file had no name yet are booked on the
-day they were written (§91.2); when the name arrives after midnight, that day is already in the
-archive. Such a day is marked (`_archDirty`, kept in the current file as `ArchDirty`) and written
-again with the next save, at most ten minutes later, and at exit. It is written drive by drive:
-what the picture has of a drive replaces what the file had of that drive, by its number or by its
-identity under another number; a drive the picture has nothing of (unplugged since) keeps what
-was stored. Until then a year and "everything" take that day from the current list and leave it
-out of the archive's sum (`ArchiveState`, `Owed`), so it is counted once.
+**A day is in one place.** The current file has every day after a marker (`ArchThrough`, the last
+day the archive speaks for), the archive every day up to it. A day moves when it leaves the
+thirty kept in detail (`ArchiveOldDays`, on the worker: at the start, when the day changes, and
+with every save): it is written into its month's file, and only when that worked does the marker
+pass it and the list let it go, in one step under the lock a "Delete" needs. Every reader (the
+view, the totals, the programs, the bars moved back by weeks, the first day, the CSV) takes the
+days after the marker from the list and the days up to it from the archive, through one function
+(`Through`), so a day is counted once and all of them agree. The marker is never a day of the last
+thirty by today's clock: those are the list's. The current file says how its marker is meant
+(`ArchV` 2); a file without it is of a test build that copied a day to the archive the morning
+after, and its marker steps back to the last day before the thirty when it is read.
+
+What this rules out by construction: there are no two copies of a day to keep alike. A name that
+arrives after midnight (§91.2) finds its day still in the list, for thirty days. While a month is
+being written, readers go on taking its days from the list; from the moment the marker moves they
+take them from the archive, never from both and never from neither. A month's file may hold a day
+after the marker (the app ended between the write and the save of the list, or the file is of a
+test build that copied a day the next morning): the list speaks for that day, and the next pass
+writes the same day over itself, drive by drive (`KeepOthers`): what the picture has of a drive
+takes the place of what stood there, a drive the picture has nothing of keeps what was stored,
+and when its number is another drive's in the picture it keeps it under a number of its own.
 
 **A month that cannot be read is never replaced.** `ReadArchive` tells three cases apart: the
 file is not there (a new one may be started), it was read, or it is there and cannot be read (in
-use, damaged, written by a newer version). In the last case the file is left as it is, its days
-stay owed and are tried again with every save; the current list keeps an owed day for up to sixty
-days (`ArchiveOwedDays`). A sum made while a month could not be read is given but not kept, so the
-next question reads again. Writing and deleting archive files share one lock (`_archIoLock`) and a
-count of deletions: an archive pass that took its picture before a "Delete" writes nothing.
+use, damaged, written by a newer version). In the last case the file is left as it is and the
+pass ends there: its days and the days after them stay in the list, are counted from the list,
+and are tried again with every save. After sixty days (`ArchiveOwedDays`) such a day is given up,
+so the list does not grow without end; the test log says so. A sum made while a month could not
+be read is given but not kept, so the next question reads again.
+
+**Deleting.** Writing and deleting archive files share one lock (`_archIoLock`) and a count of
+deletions: an archive pass that took its picture before a "Delete" writes nothing. What a month's
+file held is gone for good, because nothing in the list can write it again. Days of that month
+that are still inside the last thirty were never in the file: they are part of "current" and
+move to the month's file when their time comes. Deleting "current" empties the list under the same
+lock and deletes the spare copy and a damaged file set aside (below) with it.
+
+**The spare copy.** The current file is the only place the last thirty days are in, so:
+- every file is written beside its place, flushed to the disk and moved into it (`WriteWhole`):
+  after a power cut it is the old file or the new one, never half of one;
+- once a day, after a save, the file is read back from the disk and, when it reads as a history
+  file, copied to `disk-writes.backup.json` (`SpareCopyIfDue`);
+- a history file that cannot be read at the start is moved to `disk-writes.damaged.json` (one is
+  kept) and the spare copy is read in its place; so is the spare copy when the file is not there.
+  A file written by another version (`V` other than 1) is not called damaged and is left alone.
+
+A damaged history file therefore costs a day at most. The engine takes no backup of the archive's
+months: they are written once and read only.
 
 **Every drive of a day carries its identity** in the archive, also when the drive's own counter
-showed nothing that day and only file bytes were counted. A drive with a serial number never
-takes a day's figures on its number alone (`NumberOn`): a day that names another drive under that
-number, or no drive at all while naming others, is not its history.
+showed nothing that day and only file bytes were counted. A number of an archived day goes to one
+drive at most (`NumberOn`, `Claims`). A drive with a serial number is found by its identity, under
+whatever number it had, and never takes a day's figures on its number alone. A drive without a
+serial number says only "this model, this size", and two such drives say the same: it is found
+under its own number, when the day does not name another drive there, and is not looked for under
+another number. Two drives of one model without serial numbers are therefore two drives in the
+archive as well; one of them under a new number shows its earlier days as "(not connected)".
 
-**Drives that are gone.** What the archive holds of a drive the engine does not know now (its
-last days left the current list a week after it was unplugged) still counts in the programs of
-Year and All time and has its rows in the CSV, named by its model and "(not connected)"
-(`ArchiveUnclaimed`). The per-drive list shows connected drives only.
+**Drives that are gone.** A drive that is not connected keeps its record, without a card, until
+the archive has every one of its days (thirty days on): until then the list is the only place
+they are in. What the archive holds of a drive the engine does not know now still counts in the
+programs of Year and All time and has its rows in the CSV, named by its model and "(not
+connected)" (`ArchiveSums`). The per-drive list shows connected drives only.
 
 ### 91.4 The view
 
@@ -5356,9 +5398,10 @@ take on the disk, with Delete on each behind a question card, and a button that 
 range as CSV (`period`, `day`, `disk`, `folder`, `file`, `program`, `bytes`; the system's list
 separator; a `(disk total)` row per day and drive). `DiskWrites.Clear` returns what it could not
 delete (a file open in another program), and the view shows a card naming it instead of a
-deletion that did not happen. In the CSV of Year and All time the last thirty days come from the
-current list with their files, older days from the archive (folders only); a drive that is not
-connected has its rows under its model and "(not connected)".
+deletion that did not happen. In the CSV of Year and All time the days after the archive's marker
+come from the current list with their files, the days up to it from the archive (folders only),
+every day and drive from one of the two; a drive that is not connected has its rows under its
+model and "(not connected)". "Current" is the current file with its spare copy (§91.3).
 
 ### 91.5 The alert
 
@@ -5375,16 +5418,22 @@ compared with two limits, one for the last hour and one for today (`DiskAlertHou
 levels of the view, so the report can name a disk and every figure in it is of that disk and of
 one window. "Today" is the calendar day, the same day the list shows, not the last 24 hours; the
 setting is labelled "Daily limit (from midnight)". The settings reach the engine as one object
-swapped whole (`AlertConfig`), so a check never sees a new limit with the old list.
+swapped whole (`AlertConfig`), so a check never sees a new limit with the old list, and a check
+that finds the alert switched off reports and remembers nothing. A program's name is one program
+however it is spelled: the sums, the memory of reports and the exceptions all compare it without
+regard to case.
 
 **What is reported.** The subject furthest above its limit, once; the next one follows a minute
 later. A subject is not reported again the same day, on any disk. A report is remembered with
 its minute (`_alerted`, in the history file as `AlertedAt`) and written to the file at once, not
 with the next ten-minute save, so an app that ends badly does not report the same thing again. It
 also counts for sixty minutes whatever the day: the last hour runs across midnight, and what was
-reported at 23:50 is still in it at 00:10; only the new day's own figure can be news in that hour. The files of a folder that was reported
-today are left out of the programs' sums: a program recognised for them afterwards is not a second
-piece of news. When both limits are passed, the report speaks of the last hour.
+reported at 23:50 is still in it at 00:10; only the new day's own figure can be news in that hour.
+A file that was reported with its folder, before its program was known, remembers how much it had
+written by then (`FileRec.ToldBytes`, kept in the history file): once its program is known, the
+file counts for that program only with what it wrote after the report. The same bytes are not
+news twice, and what a program writes to that folder later still is. When both limits are passed,
+the report speaks of the last hour.
 `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
 window thread and turns it into what the user chose: the on-screen message, the card, and always
 a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing is sent.
@@ -5395,8 +5444,10 @@ can carry the Windows account's name. They are in `changelog.json`, the yearly h
 `settings.json`, and so in the settings' backups and in a settings file the user exports. The
 diagnostic package (Settings → Diagnostics, `--diag`), which is made to be attached to a report,
 takes cleaned copies instead of the two files (`Diagnostics.CleanSettings`, `CleanChangeLog`):
-the list of exceptions is replaced by its count, an alert's entry keeps its time and loses its
-text. A file that cannot be cleaned is left out of the package, with a note, never sent as it is.
+the list of exceptions is replaced by its count (or by a note, when a file edited by hand holds
+something other than a list there), an alert's entry keeps its time and loses its text. A file
+that cannot be cleaned is left out of the package, with a note that names the kind of error only
+(an error's own text can carry the file's path), never sent as it is.
 The weekly statistics and the model report hold none of this.
 
 ![The alert's card for a program: the sentence, the file written to most, two buttons](images/disks_alert_card.png)
@@ -5460,8 +5511,10 @@ over a bar frames it and names its hour and figure (`FollowsPointer`, `PaintPoin
 (`dash_disk_need_track`). The bar is a row's part of the largest row. Working the list out reads
 every file the engine holds, so it is not done by the window thread: every copy of the widget
 shares one answer per range (`DiskWidgetData.Top`), refreshed on a pool thread at most every three
-seconds; a widget takes the last answer at once and repaints when a newer one has arrived (the
-very first answer of a range is worked out on the spot, once). With the switch on and the session
+seconds; a widget takes the last answer at once and repaints when a newer one has arrived. The
+very first answer of a range is worked out there too, so a tile can open empty for a moment and
+then fill in. Every answer has a number of its own, taken from the answer that is there when the
+new one is stored. With the switch on and the session
 refused (`TrackingError`), the rows are what was counted before, under an amber line that says
 tracking is not running.
 
@@ -5486,12 +5539,25 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
 - One GhostDeck at a time tracks files. The app's single-instance guard is per Windows session
   (per signed-in user), and the kernel session has one name for all of them, so the copy that
   tracks holds a mutex every session sees (`Global\GhostDeck_DiskIo_Owner`, `TakeOwnership`).
-  Another user's copy does not start tracking and does not stop a session by name; its view says
-  why and it tries again once a minute. The per-disk counters work in every copy. This was read
-  from the code and not tried with two signed-in users.
-- A change of the system clock backwards can reopen a day the archive has closed: bytes booked on
-  it mark it to be written again while it is inside the thirty days; the rings of the last hour
-  are not rewound.
+  The mutex is held only while a session runs (and for the moment a leftover session is cleaned
+  up at the start): a copy with tracking switched off holds nothing. Another user's copy does not
+  start tracking while the first one tracks and does not stop a session by name; its view says
+  why and it tries again once a minute. The per-disk counters work in every copy. Two copies that
+  share one settings folder (the same Windows account signed in twice) are not kept apart in the
+  history file. This was read from the code and not tried with two signed-in users.
+- The system clock set back by a day or a few (a time zone, a correction) books on days the list
+  still has; nothing is lost. Set back by more than thirty days, what is written under the wrong
+  date lands on days the archive already speaks for and is not counted in Year and All time; the
+  rings of the last hour are not rewound.
+- A file's name that arrives more than thirty days after its bytes were written (a computer
+  asleep for a month) finds its day moved to the archive: those bytes stay out of the lists. The
+  drive's own totals are not affected, they are booked when they are read.
+- A drive without a serial number that comes back under another number does not take its earlier
+  days along, in the list or in the archive (they show as "(not connected)").
+- The week position on Status → Disks follows a drive by its model and rounded size: two drives
+  of one model and size share it.
+- The chips of the exceptions list assume a card at least 80 units wide and do not scroll the page
+  to the chip the keyboard moved to.
 - Entries in the list of exceptions are compared as text: another spelling of the same folder (a
   short DOS name, a device path) is another entry.
 - Two drives of one model that give no serial number cannot be told apart; each keeps the history

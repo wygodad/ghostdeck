@@ -63,7 +63,8 @@ public static class Diagnostics
             var p = Path.Combine(AppSettings.Dir, name);
             if (!File.Exists(p)) continue;
             try { AddText(zip, name, clean(File.ReadAllText(p))); }
-            catch (Exception ex) { AddText(zip, name + ".left-out.txt", name + " was left out of this package: it could not be read and cleaned (" + ex.Message + ")."); }
+            // the kind of error only: an error's own text can carry the file's path, with the Windows account's name in it
+            catch (Exception ex) { AddText(zip, name + ".left-out.txt", name + " was left out of this package: it could not be read and cleaned (" + ex.GetType().Name + ")."); }
         }
         foreach (var name in new[] { "errors.log", "backup-path-test.txt" })
         {
@@ -80,8 +81,10 @@ public static class Diagnostics
     internal static string CleanSettings(string json)
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new InvalidDataException("not a JSON object");
-        if (root["DiskAlertSkip"] is System.Text.Json.Nodes.JsonArray skip)
-            root["DiskAlertSkip"] = new System.Text.Json.Nodes.JsonArray($"({skip.Count} entries, left out of the diagnostic package)");
+        // whatever the field holds, it does not go out: a list is replaced by its length, anything else (a file edited by hand) by a note
+        if (root.ContainsKey("DiskAlertSkip"))
+            root["DiskAlertSkip"] = new System.Text.Json.Nodes.JsonArray(root["DiskAlertSkip"] is System.Text.Json.Nodes.JsonArray skip
+                ? $"({skip.Count} entries, left out of the diagnostic package)" : "(left out of the diagnostic package)");
         return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
 

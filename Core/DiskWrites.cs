@@ -80,6 +80,11 @@ internal static unsafe class DiskWrites
         public readonly long[] Slots = new long[12]; public long SlotAt;          // 5-minute ring, Slots[11] = slot SlotAt
         public readonly Dictionary<int, long> Days = new();                       // local yyyyMMdd -> bytes
         public bool Gone;                                                         // left the list (Prune); a file key may still point here, see Live
+        // The alert: this file was reported with its folder, before its program was known. ToldMin =
+        // the minute of that report (0 = never), ToldDay = its day, ToldBytes = what the file had
+        // written that day by then. Those bytes were news once; a program learned later is
+        // measured by what the file wrote after them.
+        public long ToldMin, ToldBytes; public int ToldDay;
     }
 
     private static readonly List<DiskRec> _disks = new();
@@ -180,11 +185,12 @@ internal static unsafe class DiskWrites
 
     private static void Worker()
     {
-        try { if (TakeOwnership()) ControlStop(); } catch { }   // a session left behind is cleaned up only by the copy that may run one
+        // a session left behind is cleaned up only by a copy that may run one; the right is given back at once and taken again when tracking starts
+        try { if (TakeOwnership()) { ControlStop(); ReleaseOwnership(); } } catch { }
         try { Load(); } catch { }
         try { OpenDisks(); } catch { }
         Tick(DateTime.Now);
-        try { ArchiveClosedDays(); } catch { }   // days that ended while the app was not running
+        try { if (ArchiveOldDays()) Save(); } catch { }   // days that left the thirty while the app was not running
         int archivedOn = _dayKey;
         var clock = Stopwatch.StartNew();
         long lastSave = 0, lastHealth = -3600_000, lastTopology = 0, lastAlert = 0;
@@ -194,7 +200,7 @@ internal static unsafe class DiskWrites
             {
                 long now = clock.ElapsedMilliseconds;
                 Tick(DateTime.Now);
-                if (_dayKey != archivedOn) { archivedOn = _dayKey; ArchiveClosedDays(); }   // the day just ended goes to the archive, once
+                if (_dayKey != archivedOn) { archivedOn = _dayKey; if (ArchiveOldDays()) Save(); }   // a new day: the oldest of the thirty moves to the archive
                 if (now - lastTopology >= 60_000) { lastTopology = now; OpenDisks(); }   // drives come and go; the letters with them
                 if (now - lastHealth >= 3600_000 || _healthDue) { lastHealth = now; _healthDue = false; ReadHealth(); }
                 SampleDisks();
@@ -203,9 +209,7 @@ internal static unsafe class DiskWrites
                 if (now - lastSave >= 600_000)
                 {
                     lastSave = now;
-                    bool again;
-                    lock (_lock) again = _archDirty.Count > 0;
-                    if (again) ArchiveClosedDays();   // days the archive has to take again: late names after midnight, a month that could not be written
+                    ArchiveOldDays();   // nothing to do unless a month could not be written before: then it is tried again
                     Save();
                 }
                 try { Changed?.Invoke(); } catch { }
@@ -215,8 +219,7 @@ internal static unsafe class DiskWrites
             if (AppLifecycle.ShuttingDown) break;
         }
         try { EtwStop(2000); } catch { }
-        // the stop named the files that were still open: what waited for those names is booked now, and a closed day it touched goes to the archive again
-        try { bool again; lock (_lock) again = _archDirty.Count > 0; if (again) ArchiveClosedDays(); } catch { }
+        // the stop named the files that were still open: what waited for those names is booked now, on the day it was written
         try { Save(); } catch { }
         foreach (var d in _disks) if (d.Handle != IntPtr.Zero) CloseHandle(d.Handle);
         ReleaseOwnership();
@@ -262,7 +265,7 @@ internal static unsafe class DiskWrites
     // and by its number only when one side has no identity (a history file of the first test
     // builds). A known drive under a new number takes its history and its files along. A known
     // drive that is not there keeps its history under a number of GhostDeck's own until it comes
-    // back or its seven days are over; it has no card meanwhile. Returns the handles to close.
+    // back or the archive has all its days (thirty days on); it has no card meanwhile. Returns the handles to close.
     private static List<IntPtr> Reconcile(List<DiskRec> present)
     {
         var close = new List<IntPtr>();
@@ -452,13 +455,15 @@ internal static unsafe class DiskWrites
             long oldest = WeekFrom() * 100L;
             foreach (var d in _disks)
                 if (d.Hours.Count > 168) foreach (var k in d.Hours.Keys.Where(k => k < oldest).ToList()) d.Hours.Remove(k);
-            // days go after thirty days, and only once the archive has them
-            int oldestDay = Math.Min(MonthFrom(), _archivedThrough + 1);
+            // a day goes once the archive has it: the marker has passed it
+            int through = Through();
             foreach (var d in _disks)
-                if (d.Days.Count > 30) foreach (var k in d.Days.Keys.Where(k => k < oldestDay).ToList()) d.Days.Remove(k);
-            // A disk that is not connected leaves the list once its thirty days are over, and what was
-            // booked under its number goes with it: the number is free for another drive after that.
-            var over = _disks.Where(d => d.Handle == IntPtr.Zero && d.Number >= DetachedFrom && d.Days.Keys.All(k => k < oldestDay) && d.Hours.Keys.All(k => k < oldest)).Select(d => d.Number).ToHashSet();
+                if (d.Days.Count > 0 && d.Days.Keys.Min() <= through) foreach (var k in d.Days.Keys.Where(k => k <= through).ToList()) d.Days.Remove(k);
+            // A disk that is not connected leaves the list once the archive has every one of its days,
+            // its own and its files': until then the list is the only place they are in. What was
+            // booked under its number goes with it, and the number is free for another drive after that.
+            var over = _disks.Where(d => d.Handle == IntPtr.Zero && d.Number >= DetachedFrom && d.Days.Keys.All(k => k <= through) && d.Hours.Keys.All(k => k < oldest)
+                && !_files.Values.Any(f => f.Disk == d.Number && f.Days.Keys.Any(k => k > through))).Select(d => d.Number).ToHashSet();
             if (over.Count > 0)
             {
                 _disks.RemoveAll(d => over.Contains(d.Number));
@@ -615,7 +620,7 @@ internal static unsafe class DiskWrites
         lock (_lock) { pendingBefore = _pendingBytes; pendingFiles = _pending.Count; }
         var sw = Stopwatch.StartNew();
         var before = WrittenNow();
-        EtwStop();
+        EtwStop(keepOwner: true);
         _lastRestartMs = now;
         bool ok = EtwStart(mode);
         // Between the stop and the start nobody is listening. The disks' own counters say roughly
@@ -674,8 +679,10 @@ internal static unsafe class DiskWrites
     // every copy: a second user's GhostDeck would take the first one's running session for a
     // leftover and stop it. So the copy that tracks files holds a mutex that all sessions see;
     // another copy does not start tracking, does not stop a session by name, says why in the view
-    // and tries again once a minute (the other user may sign out). Taken and released on the
-    // worker thread only: a mutex belongs to the thread that took it.
+    // and tries again once a minute (the other user may sign out). The mutex is held only while a
+    // session runs (and for the moment a leftover one is cleaned up at the start): a copy with
+    // tracking switched off holds nothing, so the other user's copy can track. Taken and released
+    // on the worker thread only: a mutex belongs to the thread that took it.
     private static Mutex? _owner;
     private static volatile bool _ownerHeld;
 
@@ -700,6 +707,13 @@ internal static unsafe class DiskWrites
     }
 
     private static bool EtwStart(Mode mode)
+    {
+        bool ok = StartSession(mode);
+        if (!ok) ReleaseOwnership();   // no session runs: nothing to hold the right for
+        return ok;
+    }
+
+    private static bool StartSession(Mode mode)
     {
         try
         {
@@ -754,7 +768,13 @@ internal static unsafe class DiskWrites
     // waitMs: how long the consumer may take to read the list of open files Windows sends at the
     // stop. 15 s while the app runs (the names are what the stop is for); 2 s when the app is
     // closing, so leaving never hangs on it: bytes still unnamed then go to "written under no name".
-    private static void EtwStop(int waitMs = 15000)
+    private static void EtwStop(int waitMs = 15000, bool keepOwner = false)
+    {
+        try { StopSession(waitMs); }
+        finally { if (!keepOwner) ReleaseOwnership(); }   // a stop that is followed by a start at once (a restart) keeps the right
+    }
+
+    private static void StopSession(int waitMs)
     {
         if (_mode == Mode.Off && _consumer == ulong.MaxValue) return;
         lock (_lock) { _keep.Clear(); _rundown = true; }
@@ -1274,9 +1294,9 @@ internal static unsafe class DiskWrites
         Advance(rec.Slots, ref rec.SlotAt, now);
         long back = now - slot;
         if (back >= 0 && back < rec.Slots.Length) rec.Slots[rec.Slots.Length - 1 - back] += bytes;
+        // A name that arrives late (after midnight, after a restart of the session) finds its day
+        // still in the list: a day stays here for thirty days before it moves to the archive.
         rec.Days[day] = (rec.Days.TryGetValue(day, out long v) ? v : 0) + bytes;
-        // a day the archive already has (a name that arrived after midnight): the archive writes that day again
-        if (day <= _archivedThrough && day >= MonthFrom()) _archDirty.Add(day);
     }
 
     // caller holds _lock: bytes of a write whose file has no name yet
@@ -1339,17 +1359,12 @@ internal static unsafe class DiskWrites
     // caller holds _lock: the list keeps the files that matter; small ones from days ago go first
     private static void Prune()
     {
-        // Thirty days in detail; a day leaves only once the archive has it. A day the archive still
-        // owes (its month could not be read or written) is kept too, for at most sixty days: past
-        // that the list stops growing and the day is given up.
-        int oldest = Math.Min(MonthFrom(), _archivedThrough + 1);
-        int keepFrom = DayKey(DateTime.Today.AddDays(-ArchiveOwedDays));
-        _archDirty.RemoveWhere(d => d < keepFrom);
-        if (_archDirty.Count > 0) oldest = Math.Min(oldest, _archDirty.Min());
-        oldest = Math.Max(oldest, keepFrom);
-        foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k < oldest).ToList()) f.Days.Remove(k);
+        // A day leaves the list only once the archive has it (the marker has passed it). A day whose
+        // month cannot be written stays, and the archiver gives it up after sixty days.
+        int through = Through();
+        foreach (var f in _files.Values) foreach (var k in f.Days.Keys.Where(k => k <= through).ToList()) f.Days.Remove(k);
         foreach (var kv in _files.Where(kv => kv.Value.Days.Count == 0).ToList()) { kv.Value.Gone = true; _files.Remove(kv.Key); }
-        foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k < oldest).ToList()) r.Days.Remove(k);
+        foreach (var r in _reg.Values) foreach (var k in r.Days.Keys.Where(k => k <= through).ToList()) r.Days.Remove(k);
         foreach (var k in _reg.Where(kv => kv.Value.Days.Count == 0).Select(kv => kv.Key).ToList()) _reg.Remove(k);
         if (_files.Count <= MaxFiles) return;
         // the smallest files leave the list, their bytes stay: they move into their folder's sum, so the folder's total holds
@@ -1393,47 +1408,44 @@ internal static unsafe class DiskWrites
     {
         int today = DayKey(DateTime.Today);
         // Up to 30 days everything comes from the current list. A year and "everything" take the
-        // closed days from the archive (folders, no single files) and today from the current list;
-        // the files shown under a folder are then the ones of the last 30 days.
+        // days after the archive's marker from the list (with their files) and the days up to it
+        // from the archive (folders, no single files): every day from one place.
         bool deep = range >= RangeYear;
-        int from = deep ? MonthFrom() : RangeFrom(range);
-        var all = new List<(FileStat F, long Counts)>();   // Counts = what the file adds to its folder's value in this range
+        int from = RangeFrom(range);
+        var all = new List<FileStat>();
         long total = 0;
-        (int Through, HashSet<int> Dirty) st;
-        int deepFrom = deep ? RangeFrom(range) : 0;
+        int through;
         lock (_lock)
         {
-            st = ArchiveState();
-            // what the current list adds in a year or "everything": today and the closed days the archive cannot answer for yet
-            long Fresh(Dictionary<int, long> days) => days.Where(kv => kv.Key >= deepFrom && (kv.Key == today || Owed(kv.Key, today, st))).Sum(kv => kv.Value);
+            through = Through();
+            // what the list speaks for in this range
+            long Listed(Dictionary<int, long> days) => days.Where(kv => kv.Key >= from && (!deep || kv.Key > through)).Sum(kv => kv.Value);
             foreach (var f in _files.Values)
             {
                 if (f.Disk != disk) continue;
                 long hour = HourOf(f), t = f.Days.TryGetValue(today, out long tv) ? tv : 0;
-                long value = range == RangeHour ? hour : range == RangeToday ? t : f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
-                all.Add((new FileStat(f.Path, f.Program, f.Disk, f.System, hour, value), deep ? Fresh(f.Days) : value));
+                long value = range == RangeHour ? hour : range == RangeToday ? t : Listed(f.Days);
+                all.Add(new FileStat(f.Path, f.Program, f.Disk, f.System, hour, value));
             }
             // the disk's own figure under the same lock, so the two sides of the balance are of one moment
             if (_disks.FirstOrDefault(x => x.Number == disk) is { } dr)
-                total = range == RangeHour ? dr.Minutes.Sum()
-                    : deep ? Fresh(dr.Days)
-                    : dr.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+                total = range == RangeHour ? dr.Minutes.Sum() : range == RangeToday ? (dr.Days.TryGetValue(today, out long dt) ? dt : 0) : Listed(dr.Days);
         }
         long small = 0;
         var groups = new Dictionary<string, ViewGroup>(StringComparer.OrdinalIgnoreCase);
         ViewGroup Group(string key) => groups.TryGetValue(key, out var g) ? g : groups[key] = new ViewGroup();
-        foreach (var (f, counts) in all)
+        foreach (var f in all)
         {
             if (f.Value <= 0) continue;
-            if (f.Path == SmallPath) { small += counts; continue; }
+            if (f.Path == SmallPath) { small += f.Value; continue; }
             var g = Group(f.System ? "#sys" : HiveOfFile(f.Path).Length > 0 ? "#reg" : GroupOf(f.Path));
-            g.Value += counts; g.Hour += f.Hour;
+            g.Value += f.Value; g.Hour += f.Hour;
             if (!IsFolderSum(f.Path)) g.Named.Add(f);   // "?" (written under no name) is listed with the file system's files, like one of them
-            if (f.Program.Length > 0 && counts > 0) g.Programs[f.Program] = (g.Programs.TryGetValue(f.Program, out long pv) ? pv : 0) + counts;
+            if (f.Program.Length > 0) g.Programs[f.Program] = (g.Programs.TryGetValue(f.Program, out long pv) ? pv : 0) + f.Value;
         }
         if (deep)
         {
-            var arch = ArchiveSum(disk, RangeFrom(range), today, st);
+            var arch = ArchiveSum(disk, from, through);
             small += arch.Small;
             total += arch.Disk;
             foreach (var a in arch.Folders)
@@ -1489,20 +1501,18 @@ internal static unsafe class DiskWrites
     /// <summary>What a disk's own counter says was written to it in a range: the figure its list is measured against.</summary>
     public static long Total(int disk, int range)
     {
-        int today = DayKey(DateTime.Today);
         long sum = 0;
-        (int Through, HashSet<int> Dirty) st;
+        int through, from = RangeFrom(range);
         lock (_lock)
         {
             var d = _disks.FirstOrDefault(x => x.Number == disk);
             if (d == null) return 0;
             if (range == RangeHour) return d.Minutes.Sum();
-            st = ArchiveState();
-            int from = RangeFrom(range);
-            if (range >= RangeYear) sum = d.Days.Where(kv => kv.Key >= from && (kv.Key == today || Owed(kv.Key, today, st))).Sum(kv => kv.Value);
-            else sum = d.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+            through = Through();
+            // a year and "everything": the days after the archive's marker from the list, the days up to it from the archive
+            sum = d.Days.Where(kv => kv.Key >= from && (range < RangeYear || kv.Key > through)).Sum(kv => kv.Value);
         }
-        return range >= RangeYear ? sum + ArchiveSum(disk, RangeFrom(range), today, st).Disk : sum;
+        return range >= RangeYear ? sum + ArchiveSum(disk, from, through).Disk : sum;
     }
 
     // ---------------- the programs ----------------
@@ -1531,7 +1541,7 @@ internal static unsafe class DiskWrites
     {
         int today = DayKey(DateTime.Today);
         bool deep = range >= RangeYear;
-        int from = deep ? MonthFrom() : RangeFrom(range);
+        int from = RangeFrom(range);
         var sums = new Dictionary<string, ProgSum>(StringComparer.OrdinalIgnoreCase);
         void Add(string program, long value, long hour, int disk, string folder)
         {
@@ -1540,28 +1550,25 @@ internal static unsafe class DiskWrites
             s.Where[(disk, folder)] = (s.Where.TryGetValue((disk, folder), out long v) ? v : 0) + value;
         }
         long unknown = 0, total = 0;
-        List<int> disks;
-        (int Through, HashSet<int> Dirty) st;
-        int deepFrom = deep ? RangeFrom(range) : 0;
+        List<(int Number, string Id)> disks;
+        int through;
         lock (_lock)
         {
-            st = ArchiveState();
-            // what the current list adds in a year or "everything": today and the closed days the archive cannot answer for yet
-            long Fresh(Dictionary<int, long> days) => days.Where(kv => kv.Key >= deepFrom && (kv.Key == today || Owed(kv.Key, today, st))).Sum(kv => kv.Value);
-            disks = _disks.Select(d => d.Number).ToList();
+            through = Through();
+            // what the list speaks for in this range: in a year or "everything", the days after the archive's marker
+            long Listed(Dictionary<int, long> days) => days.Where(kv => kv.Key >= from && (!deep || kv.Key > through)).Sum(kv => kv.Value);
+            disks = _disks.Select(d => (d.Number, d.Id)).ToList();
             foreach (var f in _files.Values)
             {
                 if (f.System) continue;
                 long hour = HourOf(f), t = f.Days.TryGetValue(today, out long tv) ? tv : 0;
-                long value = range == RangeHour ? hour : range == RangeToday ? t : deep ? Fresh(f.Days) : f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+                long value = range == RangeHour ? hour : range == RangeToday ? t : Listed(f.Days);
                 if (value <= 0) continue;
                 if (f.Program.Length == 0) { unknown += value; continue; }
                 Add(f.Program, value, hour, f.Disk, HiveOfFile(f.Path).Length > 0 ? "#reg" : GroupOf(f.Path));
             }
             foreach (var d in _disks)
-                total += range == RangeHour ? d.Minutes.Sum()
-                    : deep ? Fresh(d.Days)
-                    : d.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+                total += range == RangeHour ? d.Minutes.Sum() : range == RangeToday ? (d.Days.TryGetValue(today, out long dt) ? dt : 0) : Listed(d.Days);
         }
         if (deep)
         {
@@ -1577,9 +1584,11 @@ internal static unsafe class DiskWrites
                     unknown += Math.Max(0, a.Value.Bytes - known);
                 }
             }
-            foreach (int disk in disks) AddArch(ArchiveSum(disk, RangeFrom(range), today, st), disk);
-            // drives the archive knows and the current list does not (unplugged long ago) wrote too
-            foreach (var (_, sum) in ArchiveUnclaimed(RangeFrom(range), today)) AddArch(sum, -1);
+            // One look at the archive for every drive: each archived number goes to the one known
+            // drive it is, or to "a drive that is not connected", never to both and never to two drives.
+            var (known, others) = ArchiveSums(disks, from, through);
+            foreach (var kv in known) AddArch(kv.Value, kv.Key);
+            foreach (var (_, sum) in others) AddArch(sum, -1);
         }
         var res = sums.OrderByDescending(s => s.Value.Value).Take(Math.Max(0, count))
             .Select(s => new ProgramStat(s.Key, s.Value.Value, s.Value.Hour,
@@ -1639,6 +1648,7 @@ internal static unsafe class DiskWrites
     // one program (or folder) on one disk: the two windows are kept apart, each with its own largest file
     private sealed class AlertSum
     {
+        public string Subject = ""; public int Disk;
         public long Hour, Day, TopHourBytes, TopDayBytes;
         public string TopHour = "", TopDay = "";
     }
@@ -1648,14 +1658,14 @@ internal static unsafe class DiskWrites
     // limits. A limit is about one program on one disk, like the levels of the view, so the report
     // can name a disk and be right. The one furthest above its limit is reported, and that program
     // or folder not again today, on any disk; the next one follows a minute later. Left out: the
-    // file system's own files, the small files kept under no folder, and the files of a folder that
-    // was reported today (their bytes were news once; a program recognised for them afterwards is
-    // not a second piece of news).
+    // file system's own files and the small files kept under no folder. A file that was reported
+    // with its folder counts for its program, once that is known, only with what it wrote after
+    // that report: the same bytes are not news twice, and what a program writes later still is.
     private static void CheckAlert()
     {
         var cfg = _alert;
         long hourLimit = cfg.Hour, dayLimit = cfg.Day;
-        if (hourLimit <= 0 && dayLimit <= 0) return;
+        if (!cfg.On || (hourLimit <= 0 && dayLimit <= 0)) return;
         WriteAlert? hit = null;
         lock (_lock)
         {
@@ -1668,39 +1678,50 @@ internal static unsafe class DiskWrites
             foreach (var k in _alerted.Where(kv => DayOfMinute(kv.Value) != today && nowMin - kv.Value >= 60).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
             bool ReportedToday(string key) => _alerted.TryGetValue(key, out long at) && DayOfMinute(at) == today;
             bool ReportedThisHour(string key) => _alerted.TryGetValue(key, out long at) && nowMin - at < 60;
-            var sums = new Dictionary<(string Subject, int Disk), AlertSum>();
+            static string FolderKey(FileRec f) => "F|" + GroupOf(f.Path).TrimEnd('\\');
+            // one sum per disk and subject; a program's name is the same program however it is spelled, like in the list of reports and the exceptions
+            var sums = new Dictionary<string, AlertSum>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in _files.Values)
             {
                 if (f.System || f.Disk < 0 || f.Path == SmallPath) continue;
                 long hour = HourOf(f), day = f.Days.TryGetValue(today, out long dv) ? dv : 0;
+                if (f.Program.Length > 0 && f.ToldMin > 0)
+                {
+                    // reported with its folder before its program was known: only what it wrote since counts for the program
+                    if (f.ToldDay == today) day = Math.Max(0, day - f.ToldBytes);
+                    if (nowMin - f.ToldMin < 60) hour = Math.Min(hour, Math.Max(0, f.Days.Where(kv => kv.Key >= f.ToldDay).Sum(kv => kv.Value) - f.ToldBytes));
+                }
                 if (hour <= 0 && day <= 0) continue;
-                string folderKey = "F|" + GroupOf(f.Path).TrimEnd('\\');
-                if (f.Program.Length > 0 && (ReportedToday(folderKey) || ReportedThisHour(folderKey))) continue;
-                string key = f.Program.Length > 0 ? "P|" + f.Program : folderKey;
-                if (!sums.TryGetValue((key, f.Disk), out var s)) sums[(key, f.Disk)] = s = new AlertSum();
+                string subject = f.Program.Length > 0 ? "P|" + f.Program : FolderKey(f);
+                string key = f.Disk + "|" + subject;
+                if (!sums.TryGetValue(key, out var s)) sums[key] = s = new AlertSum { Subject = subject, Disk = f.Disk };
                 s.Hour += hour; s.Day += day;
                 if (IsFolderSum(f.Path)) continue;
                 if (hour > s.TopHourBytes) { s.TopHourBytes = hour; s.TopHour = f.Path; }
                 if (day > s.TopDayBytes) { s.TopDayBytes = day; s.TopDay = f.Path; }
             }
-            (string Subject, int Disk) best = ("", -1); double bestOver = 0; bool bestDay = false;
-            foreach (var kv in sums)
+            AlertSum? best = null; double bestOver = 0; bool bestDay = false;
+            foreach (var s in sums.Values)
             {
-                if (ReportedToday(kv.Key.Subject)) continue;
+                if (ReportedToday(s.Subject)) continue;
                 // reported less than an hour ago, on the day before: its last hour is still that news; only today's own figure can be new
-                bool lastHourTold = ReportedThisHour(kv.Key.Subject);
-                double overHour = hourLimit > 0 && !lastHourTold ? kv.Value.Hour / (double)hourLimit : 0, overDay = dayLimit > 0 ? kv.Value.Day / (double)dayLimit : 0;
+                bool lastHourTold = ReportedThisHour(s.Subject);
+                double overHour = hourLimit > 0 && !lastHourTold ? s.Hour / (double)hourLimit : 0, overDay = dayLimit > 0 ? s.Day / (double)dayLimit : 0;
                 double over = Math.Max(overHour, overDay);
                 if (over < 1 || over <= bestOver) continue;
-                if (AlertSkipped(cfg.Skip, kv.Key.Subject[2..], kv.Key.Subject[0] == 'F')) continue;
-                best = kv.Key; bestOver = over; bestDay = overHour < 1;   // the hour's limit is the more urgent news when both are passed
+                if (AlertSkipped(cfg.Skip, s.Subject[2..], s.Subject[0] == 'F')) continue;
+                best = s; bestOver = over; bestDay = overHour < 1;   // the hour's limit is the more urgent news when both are passed
             }
-            if (best.Subject.Length > 0)
+            if (best != null)
             {
-                var s = sums[best];
                 _alerted[best.Subject] = nowMin;
+                if (best.Subject[0] == 'F')
+                    // the files this report was made of: what each has written by now is told
+                    foreach (var f in _files.Values)
+                        if (f.Disk == best.Disk && f.Program.Length == 0 && !f.System && f.Path != SmallPath && FolderKey(f).Equals(best.Subject, StringComparison.OrdinalIgnoreCase))
+                        { f.ToldMin = nowMin; f.ToldDay = today; f.ToldBytes = f.Days.TryGetValue(today, out long told) ? told : 0; }
                 string letters = _disks.FirstOrDefault(d => d.Number == best.Disk)?.Letters ?? "";
-                hit = new WriteAlert(best.Subject[2..], best.Subject[0] == 'F', bestDay, bestDay ? s.Day : s.Hour, best.Disk, letters, bestDay ? s.TopDay : s.TopHour);
+                hit = new WriteAlert(best.Subject[2..], best.Subject[0] == 'F', bestDay, bestDay ? best.Day : best.Hour, best.Disk, letters, bestDay ? best.TopDay : best.TopHour);
             }
         }
         if (hit == null) return;
@@ -1742,57 +1763,65 @@ internal static unsafe class DiskWrites
     /// <summary>Bytes per calendar day for one disk, oldest first, today last (thirty days are kept by day).</summary>
     /// <remarks>
     /// <paramref name="back"/> moves the window into the past: the days end that many days before
-    /// today. The last thirty days come from the current list; a day that is not there (older, or
-    /// cleared from the list) is taken from the archive.
+    /// today. The days after the archive's marker come from the current list (the last thirty
+    /// always do), the days up to it from the archive.
     /// </remarks>
     public static long[] Daily(int disk, int days, int back = 0)
     {
         var last = DateTime.Today.AddDays(-Math.Max(0, back));
+        var first = last.AddDays(-(days - 1));
         var res = new long[days];
         string id = "";
+        int through;
         lock (_lock)
+        {
+            through = Through();
             foreach (var d in _disks)
             {
                 if (d.Number != disk) continue;
                 id = d.Id;
                 for (int i = 0; i < days; i++)
-                    if (d.Days.TryGetValue(DayKey(last.AddDays(i - (days - 1))), out long v)) res[i] = v;
+                {
+                    int key = DayKey(first.AddDays(i));
+                    if (key > through && d.Days.TryGetValue(key, out long v)) res[i] = v;
+                }
             }
-        if (back > 0 && res.Any(v => v == 0))
-        {
-            var first = last.AddDays(-(days - 1));
+        }
+        if (DayKey(first) <= through)
             lock (_archLock)
                 try
                 {
-                    foreach (var (day, num, data) in ArchivedDays(disk, id, DayKey(first), DayKey(last.AddDays(1))))
+                    foreach (var (day, num, data) in ArchivedDays(disk, id, DayKey(first), Math.Min(through, DayKey(last)), out _))
                     {
                         int i = (new DateTime(day / 10000, day / 100 % 100, day % 100) - first).Days;
-                        if (i >= 0 && i < days && res[i] == 0 && data.Disks.TryGetValue(num, out long v)) res[i] = v;
+                        if (i >= 0 && i < days && data.Disks.TryGetValue(num, out long v)) res[i] = v;
                     }
                 }
                 catch { }
-        }
         return res;
     }
 
     /// <summary>The first day anything was counted, in the current list or the archive (yyyymmdd; 0 = nothing yet).</summary>
     public static int FirstDay(int disk = -1)
     {
-        int first = 0;
+        int first = 0, through;
         string id = "";
         lock (_lock)
+        {
+            through = Through();
             foreach (var d in _disks)
             {
                 if (disk >= 0 && d.Number != disk) continue;
                 if (disk >= 0) id = d.Id;
                 foreach (var kv in d.Days)
-                    if (kv.Value > 0 && (first == 0 || kv.Key < first)) first = kv.Key;
+                    if (kv.Value > 0 && kv.Key > through && (first == 0 || kv.Key < first)) first = kv.Key;
             }
+        }
         // the archive, oldest day first; a month that cannot be read is passed over, the next one is asked
         lock (_archLock)
             try
             {
-                foreach (var (day, data) in ArchiveDaysIn(0, int.MaxValue, out _))
+                foreach (var (day, data) in ArchiveDaysIn(0, through, out _))
                 {
                     if (first != 0 && day >= first) break;
                     if (disk >= 0 && !(NumberOn(data, disk, id) is { } num && data.Disks.TryGetValue(num, out long v) && v > 0)) continue;
@@ -1830,11 +1859,12 @@ internal static unsafe class DiskWrites
         return (res, last, now);
     }
 
-    // ---------------- the archive: closed days, kept without a time limit ----------------
+    // ---------------- the archive: older days, kept without a time limit ----------------
     // The current file is written whole every ten minutes, so it holds thirty days and no more.
-    // A day that is over is written once into its month's file ("disk-writes-archive\2026-11.json"):
-    // each disk's total and, per disk, its largest folders with the programs behind them. No
-    // single files. A year and "everything" in the view read these files.
+    // A day that leaves the thirty is written once into its month's file
+    // ("disk-writes-archive\2026-11.json"): each disk's total and, per disk, its largest folders
+    // with the programs behind them. No single files. A year and "everything" in the view read
+    // these files for the days up to the marker and the current list for the days after it.
 
     private sealed class ArchFolder
     {
@@ -1861,52 +1891,54 @@ internal static unsafe class DiskWrites
 
     private const int ArchiveFolders = 60;   // folders kept per disk and day; the rest of the day is one sum
     private const int ArchiveOwedDays = 60;  // how long the current list keeps a day the archive could not take
-    private static int _archivedThrough;     // every day up to this one (yyyymmdd) is in the archive; 0 = none yet
-    // Days already in the archive that have changed since (caller holds _lock): bytes that waited
-    // for their file's name are booked on the day they were written, which may be a day the archive
-    // took at midnight; a month that could not be read or written leaves its days here too. The
-    // worker writes these days again from the current list, which holds every day of the last thirty.
-    private static readonly HashSet<int> _archDirty = new();
+    // A day is in one place. The current list has every day after this marker (yyyymmdd; 0 = the
+    // archive has nothing yet), the archive every day up to it. A day moves when it is older than
+    // the thirty days kept in detail: it is written into its month's file, and only when that
+    // worked does the marker pass it and the list let it go. Nothing is written to a day after it
+    // has moved, so there are never two copies of a day to keep alike.
+    private static int _archivedThrough;
     // One writer or deleter of archive files at a time, and a count of the deletions: the archiver
     // takes its picture of the days under _lock, then writes under this lock, and writes nothing if
-    // a "Delete" ran in between (its picture could bring a deleted month back). Taken alone, never inside _lock.
+    // a "Delete" ran in between (the picture is of a list that was emptied since). _lock may be
+    // taken inside this lock (the marker moves with the write), never this lock inside _lock.
     private static readonly object _archIoLock = new();
     private static int _archRev;
     private static readonly HashSet<string> _archNoted = new(StringComparer.OrdinalIgnoreCase);   // months whose file could not be read: noted once in the test log
     // _archLock is taken after _lock or alone, never the other way round
     private static readonly object _archLock = new();
     private static readonly Dictionary<string, (DateTime Stamp, ArchFile Data)> _archFiles = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<(int Disk, int From, int Before, int Through), ArchSum> _archSums = new();
+    private static readonly Dictionary<(int Disk, int From, int Through), ArchSum> _archSums = new();
 
-    // Caller holds _lock. Which closed days the archive cannot be asked about right now: the days
-    // after the marker (not written yet) and the days to be written again. A year and "everything"
-    // take exactly these days from the current list and every other closed day from the archive,
-    // so a day is counted once, also in the minutes between a late byte and the next archive pass.
-    private static (int Through, HashSet<int> Dirty) ArchiveState() => (_archivedThrough, new HashSet<int>(_archDirty));
-    private static bool Owed(int day, int today, (int Through, HashSet<int> Dirty) st) => day < today && (day > st.Through || st.Dirty.Contains(day));
+    // Caller holds _lock. The last day the archive speaks for: every reader takes the days after it
+    // from the current list and the days up to it from the archive, so a day is counted once. Never
+    // a day of the last thirty by today's clock: those are the list's, whatever a history file
+    // written by an earlier build or under another date says.
+    private static int Through() => Math.Min(_archivedThrough, DayKey(DateTime.Today.AddDays(-30)));
     private static string ArchiveDir => _file.Length == 0 ? "" : Path.Combine(Path.GetDirectoryName(_file) ?? "", "disk-writes-archive");
 
-    // Writes every closed day the archive does not have yet. On the worker: at the start and when the day changes.
-    private static void ArchiveClosedDays()
+    private static int DayBefore(int day) => DayKey(new DateTime(day / 10000, day / 100 % 100, day % 100).AddDays(-1));
+
+    // Moves the days that have left the thirty kept in detail into the archive. On the worker: at
+    // the start, when the day changes, and with every save (a month that could not be written is
+    // tried again then). Returns true when the marker moved: the caller saves the list at once, so
+    // the file on the disk and the archive say the same.
+    private static bool ArchiveOldDays()
     {
         string dir = ArchiveDir;
-        if (dir.Length == 0) return;
-        int today = DayKey(DateTime.Today), yesterday = DayKey(DateTime.Today.AddDays(-1));
+        if (dir.Length == 0) return false;
+        int first = MonthFrom(), target = DayKey(DateTime.Today.AddDays(-30)), giveUp = DayKey(DateTime.Today.AddDays(-ArchiveOwedDays - 1));
         var days = new SortedDictionary<int, ArchDay>();
-        int rev;
+        int rev, since;
         lock (_archIoLock) rev = _archRev;
         lock (_lock)
         {
-            if (_archivedThrough >= yesterday && _archDirty.Count == 0) return;
-            // The picture is taken here and the marker moves here, under one lock: a byte booked on
-            // one of these days after this point finds the day "archived" and marks it to be written again.
-            int since = _archivedThrough;
-            var again = new HashSet<int>(_archDirty.Where(k => k < today));
-            _archDirty.ExceptWith(again);
-            if (yesterday > _archivedThrough) _archivedThrough = yesterday;
+            since = Through();
+            if (since >= target) return false;
+            // The picture of the days to move. The marker stays where it is until the files are
+            // written: every reader goes on taking these days from the list, and takes them from the
+            // archive from the moment the marker passes them, never from both and never from neither.
             ArchDay Day(int k) => days.TryGetValue(k, out var a) ? a : days[k] = new ArchDay();
-            bool Due(int k) => k < today && (k > since || again.Contains(k));
-            foreach (int k in again) Day(k);   // a day to write again is in the picture even if nothing is left of it here (the file then keeps what it has)
+            bool Due(int k) => k > since && k < first;
             var ids = new Dictionary<int, string>();
             foreach (var d in _disks)
             {
@@ -1947,67 +1979,111 @@ internal static unsafe class DiskWrites
                 if (rest > 0) a.Folders.Add(new ArchFolder { D = g.Key.Disk, F = "*", B = rest });
             }
         }
-        // Month by month. A month whose file is there but cannot be read (in use, damaged, written
-        // by a newer version) is left exactly as it is: its days stay owed and are tried again with
-        // the next save. Only a month that is not there yet starts from an empty file.
-        var owed = new List<int>();
-        int written = 0;
+        // Month by month, oldest first. A month whose file is there but cannot be read (in use,
+        // damaged, written by a newer version) is left exactly as it is, and the pass ends there:
+        // its days and the days after them stay in the list and are tried again with the next save.
+        // Only a month that is not there yet starts from an empty file.
+        int reached = target, written = 0;
+        bool moved = false;
         lock (_archIoLock)
         {
             if (_archRev != rev)
             {
-                // stored data was deleted between the picture and now: writing the picture could bring a deleted month back
-                owed.AddRange(days.Keys);
+                // Stored data was deleted between the picture and now. Nothing is written: what the
+                // list still has of these days is moved by the next pass, what was deleted is in no picture then.
                 Note("archive: put off, stored data was deleted meanwhile");
+                return false;
             }
-            else
-                foreach (var month in days.GroupBy(d => d.Key / 100))
+            foreach (var month in days.GroupBy(d => d.Key / 100))
+            {
+                string path = Path.Combine(dir, $"{month.Key / 100:0000}-{month.Key % 100:00}.json");
+                bool ok = false;
+                try
                 {
-                    string path = Path.Combine(dir, $"{month.Key / 100:0000}-{month.Key % 100:00}.json");
-                    try
+                    Directory.CreateDirectory(dir);
+                    var (state, file) = ReadArchive(path);
+                    if (state == ArchRead.Failed)
                     {
-                        Directory.CreateDirectory(dir);
-                        var (state, file) = ReadArchive(path);
-                        if (state == ArchRead.Failed)
-                        {
-                            owed.AddRange(month.Select(d => d.Key));
-                            if (_archNoted.Add(path)) Note("archive: " + Path.GetFileName(path) + " is there but cannot be read; it is left as it is and its days are tried again");
-                            continue;
-                        }
+                        if (_archNoted.Add(path)) Note("archive: " + Path.GetFileName(path) + " is there but cannot be read; it is left as it is and its days stay in the list");
+                    }
+                    else
+                    {
                         file ??= new ArchFile();
                         foreach (var d in month)
                         {
-                            // A day that is in the file already is replaced drive by drive: what the
-                            // picture has of a drive takes the place of what stood there for that drive
-                            // (by its number, or by its identity under another number); a drive the
-                            // picture has nothing of (one unplugged since) keeps what was stored.
-                            if (file.Days.TryGetValue(d.Key.ToString(), out var old))
-                            {
-                                var nums = new HashSet<string>(d.Value.Disks.Keys.Concat(d.Value.Folders.Select(f => f.D.ToString())));
-                                var newIds = new HashSet<string>(d.Value.Ids.Values);
-                                bool Kept(string num) => !nums.Contains(num) && !(old.Ids.TryGetValue(num, out var oid) && newIds.Contains(oid));
-                                foreach (var kv in old.Disks) if (Kept(kv.Key)) d.Value.Disks[kv.Key] = kv.Value;
-                                foreach (var kv in old.Ids) if (Kept(kv.Key)) d.Value.Ids[kv.Key] = kv.Value;
-                                d.Value.Folders.AddRange(old.Folders.Where(f => Kept(f.D.ToString())));
-                            }
+                            if (file.Days.TryGetValue(d.Key.ToString(), out var old)) KeepOthers(old, d.Value);
                             if (d.Value.Disks.Count > 0 || d.Value.Folders.Count > 0) file.Days[d.Key.ToString()] = d.Value;
                         }
-                        string tmp = path + ".tmp";
-                        File.WriteAllText(tmp, JsonSerializer.Serialize(file), new UTF8Encoding(false));
-                        File.Move(tmp, path, true);
+                        WriteWhole(path, JsonSerializer.Serialize(file));
                         _archNoted.Remove(path);
                         written += month.Count();
-                    }
-                    catch (Exception ex)
-                    {
-                        owed.AddRange(month.Select(d => d.Key));
-                        Note("archive: " + Path.GetFileName(path) + " not written: " + ex.Message);
+                        ok = true;
                     }
                 }
+                catch (Exception ex) { Note("archive: " + Path.GetFileName(path) + " not written: " + ex.GetType().Name); }
+                if (ok) continue;
+                reached = Math.Max(since, DayBefore(month.Min(d => d.Key)));
+                break;
+            }
+            if (reached < giveUp)
+            {
+                // sixty days of trying: the list must not grow without end, the days are let go
+                Note($"archive: the days up to {giveUp} could not be written for {ArchiveOwedDays} days and are given up");
+                reached = giveUp;
+            }
+            // The marker moves with the write, under the lock a "Delete" needs: from here on these
+            // days are the archive's, and the list lets them go in the same step.
+            lock (_lock)
+                if (reached > _archivedThrough) { _archivedThrough = reached; moved = true; Prune(); }
         }
-        if (owed.Count > 0) lock (_lock) foreach (int k in owed) _archDirty.Add(k);
         lock (_archLock) { _archFiles.Clear(); _archSums.Clear(); }
-        if (written > 0) Note($"archive: {written} day(s) written, through {yesterday}" + (owed.Count > 0 ? $", {owed.Count} still owed" : ""));
+        if (written > 0 || moved) Note($"archive: {written} day(s) written, the archive has every day through {reached}" + (reached < target ? ", later days wait in the list" : ""));
+        return moved;
+    }
+
+    // A day that is in its month's file already (the write was not followed by a save of the list,
+    // or the file is of an earlier build that copied a day the next morning) is replaced drive by
+    // drive. What the picture has of a drive takes the place of what stood there for that drive:
+    // under the same number, or, for a drive with a serial number, under whatever number it had.
+    // A drive the picture has nothing of keeps what was stored, and when its number is another
+    // drive's in the picture it keeps it under a number of its own.
+    private static void KeepOthers(ArchDay old, ArchDay now)
+    {
+        var nums = new HashSet<string>(now.Disks.Keys.Concat(now.Folders.Select(f => f.D.ToString())));
+        var strong = new HashSet<string>(now.Ids.Values.Where(StrongId));
+        var oldNums = old.Disks.Keys.Concat(old.Folders.Select(f => f.D.ToString())).Concat(old.Ids.Keys).Distinct().ToList();
+        int spare = DetachedFrom;
+        foreach (string num in oldNums)
+        {
+            string oid = old.Ids.TryGetValue(num, out var o) ? o ?? "" : "", nid = now.Ids.TryGetValue(num, out var n) ? n ?? "" : "";
+            bool same = nums.Contains(num) && (oid.Length == 0 || nid.Length == 0 || oid == nid);
+            if (same || (StrongId(oid) && strong.Contains(oid))) continue;   // the picture speaks for this drive
+            string to = num;
+            if (nums.Contains(num) || !int.TryParse(num, out _))
+            {
+                while (nums.Contains(spare.ToString()) || oldNums.Contains(spare.ToString())) spare++;
+                to = spare.ToString();
+                nums.Add(to);
+            }
+            if (old.Disks.TryGetValue(num, out long bytes)) now.Disks[to] = bytes;
+            if (oid.Length > 0) now.Ids[to] = oid;
+            int toNumber = int.Parse(to);
+            foreach (var f in old.Folders.Where(f => f.D.ToString() == num)) { f.D = toNumber; now.Folders.Add(f); }
+        }
+    }
+
+    // A whole file, written beside its place and moved into it, with the bytes on the disk before
+    // the move: after a power cut the file is the old one or the new one, never half of one.
+    private static void WriteWhole(string path, string text)
+    {
+        string tmp = path + ".tmp";
+        byte[] bytes = new UTF8Encoding(false).GetBytes(text);
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            fs.Write(bytes, 0, bytes.Length);
+            fs.Flush(true);
+        }
+        File.Move(tmp, path, true);
     }
 
     private enum ArchRead { Missing, Ok, Failed }
@@ -2025,16 +2101,12 @@ internal static unsafe class DiskWrites
         catch { return (ArchRead.Failed, null); }
     }
 
-    // Caller holds _archLock. The archived days from `from` up to (not including) `before`, each with
-    // the number the asked-for drive had that day: found by its identity where the day recorded
-    // one, else by its number (a number that day belonged to another drive gives nothing).
-    private static List<(int Day, string Num, ArchDay Data)> ArchivedDays(int disk, string id, int from, int before) =>
-        ArchivedDays(disk, id, from, before, out _);
-
-    // Caller holds _archLock. Every archived day from `from` up to (not including) `before`.
-    // `complete` = every month's file in the range was read; a file that is there but could not be
-    // read (in use, damaged) makes the answer partial, and the caller must not keep it as the truth.
-    private static List<(int Day, ArchDay Data)> ArchiveDaysIn(int from, int before, out bool complete)
+    // Caller holds _archLock. The archived days from `from` through `through` (the archive's
+    // marker: a month's file may hold later days, written by an earlier build or by a pass whose
+    // save did not follow; the list speaks for those). `complete` = every month's file in the range
+    // was read; a file that is there but could not be read (in use, damaged) makes the answer
+    // partial, and the caller must not keep it as the truth.
+    private static List<(int Day, ArchDay Data)> ArchiveDaysIn(int from, int through, out bool complete)
     {
         complete = true;
         var res = new List<(int, ArchDay)>();
@@ -2042,7 +2114,7 @@ internal static unsafe class DiskWrites
         if (dir.Length == 0 || !Directory.Exists(dir)) return res;
         foreach (string path in Directory.GetFiles(dir, "????-??.json"))
         {
-            if (!int.TryParse(Path.GetFileNameWithoutExtension(path).Replace("-", ""), out int month) || month < from / 100 || month > before / 100) continue;
+            if (!int.TryParse(Path.GetFileNameWithoutExtension(path).Replace("-", ""), out int month) || month < from / 100 || month > through / 100) continue;
             DateTime stamp = File.GetLastWriteTimeUtc(path);
             if (!_archFiles.TryGetValue(path, out var cached) || cached.Stamp != stamp)
             {
@@ -2051,31 +2123,46 @@ internal static unsafe class DiskWrites
                 _archFiles[path] = cached = (stamp, read);
             }
             foreach (var kv in cached.Data.Days)
-                if (int.TryParse(kv.Key, out int day) && day >= from && day < before) res.Add((day, kv.Value));
+                if (int.TryParse(kv.Key, out int day) && day >= from && day <= through) res.Add((day, kv.Value));
         }
         res.Sort((a, b) => a.Item1.CompareTo(b.Item1));
         return res;
     }
 
     // The number a drive had on an archived day, null = the day has nothing that is surely this
-    // drive's. By its identity where the day recorded one for it. By its own number only when
-    // nothing says otherwise: the drive tells nothing about itself, or the day was written before
-    // identities were kept, or the drive has no serial number and the day names no other drive
-    // under that number. A drive with a serial number never takes a day's figures on its number alone.
+    // drive's. A number of the day is given to one drive at most:
+    // - a drive with a serial number is found by its identity, under whatever number it had; on
+    //   its number alone only in a day written before identities were kept;
+    // - a drive without a serial number says only "this model, this size", and two such drives
+    //   say the same: it is found under its own number, and only when the day does not name
+    //   another drive there. Under another number it is not looked for;
+    // - a drive that tells nothing about itself takes its own number when the day names no drive there.
     private static string? NumberOn(ArchDay day, int disk, string id)
     {
         string own = disk.ToString();
-        if (id.Length > 0)
-            foreach (var i in day.Ids) if (i.Value == id) return i.Key;
-        if (id.Length == 0) return own;
-        if (day.Ids.ContainsKey(own)) return null;                 // that number was another drive that day
-        return !StrongId(id) || day.Ids.Count == 0 ? own : null;
+        bool named = day.Ids.TryGetValue(own, out var there) && !string.IsNullOrEmpty(there);
+        if (id.Length == 0) return named ? null : own;
+        if (!StrongId(id)) return !named || there == id ? own : null;
+        foreach (var i in day.Ids) if (i.Value == id) return i.Key;
+        return !named && day.Ids.Count == 0 ? own : null;
     }
 
-    private static List<(int Day, string Num, ArchDay Data)> ArchivedDays(int disk, string id, int from, int before, out bool complete)
+    // Caller holds _archLock. Which number of an archived day each known drive had: every number
+    // goes to one drive at most, so two drives never count the same figures.
+    private static Dictionary<int, string> Claims(ArchDay day, IReadOnlyList<(int Number, string Id)> known)
+    {
+        var res = new Dictionary<int, string>();
+        var taken = new HashSet<string>();
+        foreach (var (number, id) in known)
+            if (NumberOn(day, number, id) is { } num && taken.Add(num)) res[number] = num;
+        return res;
+    }
+
+    // Caller holds _archLock. One drive's archived days, each with the number the drive had that day.
+    private static List<(int Day, string Num, ArchDay Data)> ArchivedDays(int disk, string id, int from, int through, out bool complete)
     {
         var res = new List<(int, string, ArchDay)>();
-        foreach (var (day, data) in ArchiveDaysIn(from, before, out complete))
+        foreach (var (day, data) in ArchiveDaysIn(from, through, out complete))
             if (NumberOn(data, disk, id) is { } num) res.Add((day, num, data));
         return res;
     }
@@ -2094,59 +2181,63 @@ internal static unsafe class DiskWrites
         }
     }
 
-    // One disk's archived days summed; kept until the archive or the drives' numbers change (the
-    // day is part of the key). A sum made while a month's file could not be read is given, but not
-    // kept: the next question reads again.
-    private static ArchSum ArchiveSum(int disk, int from, int before, (int Through, HashSet<int> Dirty) st)
+    // One disk's archived days summed, from `from` through the archive's marker; kept until the
+    // archive or the drives' numbers change (the marker is part of the key). A sum made while a
+    // month's file could not be read is given, but not kept: the next question reads again.
+    private static ArchSum ArchiveSum(int disk, int from, int through)
     {
         string id;
         lock (_lock) id = _disks.FirstOrDefault(d => d.Number == disk)?.Id ?? "";
         lock (_archLock)
         {
-            bool plain = st.Dirty.Count == 0;   // days to skip one by one make the sum a one-off
-            if (plain && _archSums.TryGetValue((disk, from, before, st.Through), out var hit)) return hit;
+            if (_archSums.TryGetValue((disk, from, through), out var hit)) return hit;
             var sum = new ArchSum();
             bool complete = false;
             try
             {
-                foreach (var (day, num, data) in ArchivedDays(disk, id, from, before, out complete))
-                    if (day <= st.Through && !st.Dirty.Contains(day)) AddDay(sum, data, num);
+                foreach (var (_, num, data) in ArchivedDays(disk, id, from, through, out complete)) AddDay(sum, data, num);
             }
             catch { complete = false; }
-            if (complete && plain) _archSums[(disk, from, before, st.Through)] = sum;
+            if (complete) _archSums[(disk, from, through)] = sum;
             return sum;
         }
     }
 
     /// <summary>
-    /// What the archive holds of drives that are not known now (unplugged long enough for their
-    /// last days to leave the current list): per drive, what tells it apart (its identity, or
-    /// "disk N" where the day kept none) and its sum. The programs and the export count them, so
-    /// "everything" is everything that was counted, not only what is plugged in today.
+    /// The archive in one look, for all drives: Known = each known drive's sum (by its number
+    /// now), Others = what the archive holds of drives that are not known now (unplugged long
+    /// enough for their last days to leave the current list), per drive: what tells it apart (its
+    /// identity, or "disk N" where the day kept none) and its sum. The programs count both, so
+    /// "everything" is everything that was counted, not only what is plugged in today, and every
+    /// archived figure is counted once.
     /// </summary>
-    private static List<(string Label, ArchSum Sum)> ArchiveUnclaimed(int from, int before)
+    private static (Dictionary<int, ArchSum> Known, List<(string Label, ArchSum Sum)> Others) ArchiveSums(IReadOnlyList<(int Number, string Id)> known, int from, int through)
     {
-        List<(int Number, string Id)> known;
-        lock (_lock) known = _disks.Select(d => (d.Number, d.Id)).ToList();
-        var res = new Dictionary<string, ArchSum>(StringComparer.Ordinal);
+        var mine = new Dictionary<int, ArchSum>();
+        var others = new Dictionary<string, ArchSum>(StringComparer.Ordinal);
         lock (_archLock)
             try
             {
-                foreach (var (_, data) in ArchiveDaysIn(from, before, out _))
+                foreach (var (_, data) in ArchiveDaysIn(from, through, out _))
                 {
-                    var claimed = new HashSet<string>();
-                    foreach (var (number, id) in known) if (NumberOn(data, number, id) is { } num) claimed.Add(num);
+                    var claims = Claims(data, known);
+                    var claimed = new HashSet<string>(claims.Values);
+                    foreach (var c in claims)
+                    {
+                        if (!mine.TryGetValue(c.Key, out var own)) mine[c.Key] = own = new ArchSum();
+                        AddDay(own, data, c.Value);
+                    }
                     foreach (string num in data.Disks.Keys.Concat(data.Folders.Select(f => f.D.ToString())).Distinct().ToList())
                     {
                         if (claimed.Contains(num)) continue;
-                        string label = data.Ids.TryGetValue(num, out var did) && did.Length > 0 ? did : "disk " + num;
-                        if (!res.TryGetValue(label, out var sum)) res[label] = sum = new ArchSum();
+                        string label = data.Ids.TryGetValue(num, out var did) && !string.IsNullOrEmpty(did) ? did : "disk " + num;
+                        if (!others.TryGetValue(label, out var sum)) others[label] = sum = new ArchSum();
                         AddDay(sum, data, num);
                     }
                 }
             }
             catch { }
-        return res.Select(kv => (kv.Key, kv.Value)).ToList();
+        return (mine, others.Select(kv => (kv.Key, kv.Value)).ToList());
     }
 
     // ---------------- export and clearing ----------------
@@ -2172,22 +2263,22 @@ internal static unsafe class DiskWrites
         sb.Append(string.Join(sep, "period", "day", "disk", "folder", "file", "program", "bytes")).Append("\r\n");
         int today = DayKey(DateTime.Today);
         bool deep = range >= RangeYear;
-        // A year and everything: the last thirty days come from the current list with their files,
-        // older days from the archive below (folders only). The two meet at the first of the thirty days.
-        int detailFrom = MonthFrom();
-        int from = deep ? detailFrom : RangeFrom(range);
+        // A year and everything: the days after the archive's marker come from the current list
+        // with their files, the days up to it from the archive below (folders only). Every day and
+        // drive is written from one of the two, the same one the view and the programs count it from.
+        int from = RangeFrom(range), through;
         var names = new Dictionary<int, (string Name, string Id)>();
-        var have = new Dictionary<int, HashSet<int>>();   // drive -> the days the current list has of it
         // a drive that is not connected has no letter: it goes by its model, and says so
         static string Unplugged(string model) => (model.Length > 0 ? model : "disk") + " (not connected)";
         lock (_lock)
         {
+            through = Through();
+            bool Listed(int day) => day >= from && (!deep || day > through);
             foreach (var d in _disks)
             {
                 names[d.Number] = (d.Number >= DetachedFrom ? Unplugged(d.Model) : d.Letters.Length > 0 ? d.Letters : "disk " + d.Number, d.Id);
-                have[d.Number] = new HashSet<int>(d.Days.Keys);
                 if (range == RangeHour) { if (d.Minutes.Sum() > 0) Row("hour", Date(today), names[d.Number].Name, "(disk total)", "", "", d.Minutes.Sum()); }
-                else foreach (var kv in d.Days.Where(kv => kv.Key >= from).OrderBy(kv => kv.Key)) Row("day", Date(kv.Key), names[d.Number].Name, "(disk total)", "", "", kv.Value);
+                else foreach (var kv in d.Days.Where(kv => Listed(kv.Key)).OrderBy(kv => kv.Key)) Row("day", Date(kv.Key), names[d.Number].Name, "(disk total)", "", "", kv.Value);
             }
             foreach (var f in _files.Values.OrderBy(f => f.Disk).ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
             {
@@ -2196,7 +2287,7 @@ internal static unsafe class DiskWrites
                 string file = f.Path.Length == 1 || IsFolderSum(f.Path) ? "" : f.Path;
                 string program = f.Program == "System" ? "Windows" : f.Program;
                 if (range == RangeHour) { long h = HourOf(f); if (h > 0) Row("hour", Date(today), disk.Name, folder, file, program, h); }
-                else foreach (var kv in f.Days.Where(kv => kv.Key >= from).OrderBy(kv => kv.Key)) Row("day", Date(kv.Key), disk.Name, folder, file, program, kv.Value);
+                else foreach (var kv in f.Days.Where(kv => Listed(kv.Key)).OrderBy(kv => kv.Key)) Row("day", Date(kv.Key), disk.Name, folder, file, program, kv.Value);
             }
         }
         if (deep)
@@ -2208,18 +2299,17 @@ internal static unsafe class DiskWrites
                     if (f.D.ToString() == num)
                         Row("day", Date(day), name, Folder(f.F), "", f.P == null ? "" : string.Join(", ", f.P.OrderByDescending(p => p.Value).Select(p => p.Key == "System" ? "Windows" : p.Key)), f.B);
             }
+            var known = names.Select(n => (n.Key, n.Value.Id)).ToList();
             lock (_archLock)
-                foreach (var (day, data) in ArchiveDaysIn(RangeFrom(range), today, out _))
+                foreach (var (day, data) in ArchiveDaysIn(from, through, out _))
                 {
-                    var claimed = new HashSet<string>();
-                    foreach (var n in names)
-                        if (NumberOn(data, n.Key, n.Value.Id) is { } num && claimed.Add(num)
-                            // inside the thirty days the list's rows stand for the day; the archive speaks only for a day the list has nothing of (a drive that was away)
-                            && (day < detailFrom || !have[n.Key].Contains(day))) ArchRows(day, n.Value.Name, data, num);
+                    var claims = Claims(data, known);
+                    foreach (var c in claims) ArchRows(day, names[c.Key].Name, data, c.Value);
                     // drives the archive knows and the current list does not (unplugged long ago): they are part of "everything" too
+                    var claimed = new HashSet<string>(claims.Values);
                     foreach (string num in data.Disks.Keys.Concat(data.Folders.Select(f => f.D.ToString())).Distinct().ToList())
                         if (!claimed.Contains(num))
-                            ArchRows(day, Unplugged(data.Ids.TryGetValue(num, out var did) ? did.Split('|')[0] : ""), data, num);
+                            ArchRows(day, Unplugged(data.Ids.TryGetValue(num, out var did) && !string.IsNullOrEmpty(did) ? did.Split('|')[0] : ""), data, num);
                 }
         }
         File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
@@ -2233,7 +2323,11 @@ internal static unsafe class DiskWrites
     public static IReadOnlyList<(string Key, long Bytes)> Stored()
     {
         var res = new List<(string, long)>();
-        try { res.Add(("current", _file.Length > 0 && File.Exists(_file) ? new FileInfo(_file).Length : 0)); } catch { res.Add(("current", 0)); }
+        // the current file with its daily spare copy (and a damaged file set aside, if there is one): "Delete" takes all of them
+        long current = 0;
+        foreach (string path in new[] { _file, BackupFile, DamagedFile })
+            try { if (path.Length > 0 && File.Exists(path)) current += new FileInfo(path).Length; } catch { }
+        res.Add(("current", current));
         try
         {
             string dir = ArchiveDir;
@@ -2257,8 +2351,13 @@ internal static unsafe class DiskWrites
         var failed = new List<string>();
         if (key is "current" or "all")
         {
+            // Under the archive's writing lock, and counted: an archive pass either finished before
+            // this (the days it moved were the archive's by then) or finds the count changed and
+            // writes nothing of the picture it took of the list that is emptied here.
+            lock (_archIoLock)
             lock (_lock)
             {
+                _archRev++;
                 foreach (var f in _files.Values) f.Gone = true;   // a file still open starts again with its next write (Live)
                 _files.Clear(); _reg.Clear();
                 _pending.Clear(); _pendingBytes = 0; _keyPid.Clear();
@@ -2270,14 +2369,18 @@ internal static unsafe class DiskWrites
                 }
                 _disks.RemoveAll(d => d.Number >= DetachedFrom);   // a drive that is not connected had nothing but its history
                 _regWait.Clear();      // registry writes that waited for their key's name belonged to the history that is gone
-                _archDirty.Clear();    // the list no longer has the days the archive was to get again
             }
-            try { Save(); } catch (Exception ex) { failed.Add(Path.GetFileName(_file) + ": " + ex.Message); }
+            // the emptied list is written, and the spare copy and a damaged file set aside go with it: deleted history is in no file after this
+            try { lock (_saveLock) { SaveNow(); failed.AddRange(DropSpares()); } }
+            catch (Exception ex) { failed.Add(Path.GetFileName(_file) + ": " + ex.Message); }
         }
         if (key != "current")
         {
-            // under the archive's writing lock, and counted: an archive pass that took its picture
-            // before this point writes nothing (it would bring the deleted month back)
+            // Under the archive's writing lock, and counted: an archive pass that took its picture
+            // before this point writes nothing. What a month's file held is gone for good: a day is
+            // in one place, so nothing in the list can write it again. (Days of that month that are
+            // still inside the last thirty were never in the file; they are part of "current" and
+            // move to the month's file when their time comes.)
             lock (_archIoLock)
             {
                 _archRev++;
@@ -2294,9 +2397,6 @@ internal static unsafe class DiskWrites
                 }
                 catch (Exception ex) { failed.Add(ex.Message); }
             }
-            // a month that is gone must not come back from days still marked "to write again"
-            lock (_lock)
-                _archDirty.RemoveWhere(d => key == "all" || $"{d / 10000:0000}-{d / 100 % 100:00}".Equals(key, StringComparison.OrdinalIgnoreCase));
         }
         lock (_archLock) { _archFiles.Clear(); _archSums.Clear(); }
         Note("history cleared: " + key + (failed.Count > 0 ? ", not deleted: " + string.Join("; ", failed) : ""));
@@ -2403,7 +2503,7 @@ internal static unsafe class DiskWrites
         // disk number -> what tells that drive from another (model, serial number, size): Windows
         // numbers drives anew at every start, the history follows the drive
         public Dictionary<string, string> Ids { get; set; } = new();
-        // disk number -> day (yyyymmdd) -> bytes, thirty days; and the last day the archive has
+        // disk number -> day (yyyymmdd) -> bytes, every day after the archive's marker; and the marker: the last day the archive speaks for
         public Dictionary<string, Dictionary<string, long>> DiskDays { get; set; } = new();
         public int ArchThrough { get; set; }
         // disk number -> [when GhostDeck first read the drive's "written since new" (ticks), how many bytes it was then]
@@ -2412,8 +2512,10 @@ internal static unsafe class DiskWrites
         public Dictionary<string, int> Alerted { get; set; } = new();       // read only (the first builds with the alert kept the day); written as AlertedAt
         // "P|program" / "F|folder" -> the minute it was reported (local ticks / minute)
         public Dictionary<string, long> AlertedAt { get; set; } = new();
-        // closed days the archive has to take again (yyyymmdd), so a restart does not forget them
-        public List<int> ArchDirty { get; set; } = new();
+        // 2 = the marker means "a day up to it is in the archive and nowhere else". A file without it
+        // is of the test builds that copied a day to the archive the morning after and kept it in
+        // the list as well: see Fill.
+        public int ArchV { get; set; }
         public long MinAt { get; set; }
         public long SlotAt { get; set; }
     }
@@ -2430,6 +2532,9 @@ internal static unsafe class DiskWrites
         // the last hour in five-minute cells (the last one is SaveFile.SlotAt); left out when nothing was written in it
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public long[]? S { get; set; }
+        // the alert: [minute, day, bytes] of the report this file was part of with its folder (FileRec.ToldMin); left out when there was none today
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public long[]? A { get; set; }
     }
 
     private sealed class SavedSum
@@ -2453,9 +2558,8 @@ internal static unsafe class DiskWrites
             Prune();
             long minute = Interlocked.Read(ref _minute), slot = Interlocked.Read(ref _slot5);
             sf.MinAt = minute; sf.SlotAt = slot;
-            sf.ArchThrough = _archivedThrough;
+            sf.ArchThrough = _archivedThrough; sf.ArchV = 2;
             foreach (var a in _alerted) sf.AlertedAt[a.Key] = a.Value;
-            sf.ArchDirty.AddRange(_archDirty);
             foreach (var d in _disks)
             {
                 sf.Disks[d.Number.ToString()] = d.Hours.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
@@ -2483,7 +2587,8 @@ internal static unsafe class DiskWrites
                 {
                     kept++;
                     sf.Files.Add(new SavedFile { P = f.Path, G = f.Program, D = f.Disk, Days = f.Days.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
-                        S = f.Slots.Any(v => v != 0) ? (long[])f.Slots.Clone() : null });
+                        S = f.Slots.Any(v => v != 0) ? (long[])f.Slots.Clone() : null,
+                        A = f.ToldMin > 0 && (f.ToldDay == _dayKey || minute - f.ToldMin < 60) ? new[] { f.ToldMin, f.ToldDay, f.ToldBytes } : null });
                     continue;
                 }
                 Sum(isSum ? f.Path : f.System ? "?" : FolderSum(f.Path), f.Disk, f);
@@ -2505,24 +2610,106 @@ internal static unsafe class DiskWrites
                     // three keys per pair: the view shows the one written to most, and a value's name is often unique and long
                     Keys = r.Value.Keys.OrderByDescending(k => k.Value).Take(3).ToDictionary(k => k.Key, k => k.Value) });
         }
-        string tmp = _file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(sf), new UTF8Encoding(false));
-        File.Move(tmp, _file, true);
+        WriteWhole(_file, JsonSerializer.Serialize(sf));
+        try { SpareCopyIfDue(); } catch { }
     }
 
+    // The current file is the only place the last thirty days are in, so it has a spare copy,
+    // made once a day, and a file that cannot be read at the start is set aside, not written over.
+    // "disk-writes.backup.json" and "disk-writes.damaged.json", beside "disk-writes.json"
+    private static string BackupFile => _file.Length == 0 ? "" : Path.ChangeExtension(_file, null) + ".backup.json";
+    private static string DamagedFile => _file.Length == 0 ? "" : Path.ChangeExtension(_file, null) + ".damaged.json";
+    private static int _spareDay;   // the day the spare copy was last made or found to be of today (caller holds _saveLock)
+
+    // Caller holds _saveLock. Once a day the file just written is read back from the disk, and when
+    // it reads as a history file it becomes the spare copy. A history file that cannot be read at
+    // a start (a power cut, a failing sector) then costs a day at most, not the thirty days.
+    private static void SpareCopyIfDue()
+    {
+        string spare = BackupFile;
+        int today = DayKey(DateTime.Today);
+        if (spare.Length == 0 || _spareDay == today) return;
+        if (File.Exists(spare) && DayKey(File.GetLastWriteTime(spare)) == today) { _spareDay = today; return; }
+        string text = File.ReadAllText(_file);
+        if (JsonSerializer.Deserialize<SaveFile>(text) is not { V: 1 })
+        {
+            Note("spare copy: the history file did not read back; the copy of before is kept");
+            return;
+        }
+        WriteWhole(spare, text);
+        _spareDay = today;
+        Note("spare copy of the history file written");
+    }
+
+    // Caller holds _saveLock. Deletes the spare copy and a damaged file set aside ("Delete" in the
+    // view: deleted history must not stay in a file). Returns what could not be deleted.
+    private static List<string> DropSpares()
+    {
+        var failed = new List<string>();
+        foreach (string path in new[] { BackupFile, DamagedFile })
+            try { if (path.Length > 0 && File.Exists(path)) File.Delete(path); }
+            catch (Exception ex) { failed.Add(Path.GetFileName(path) + ": " + ex.Message); }
+        _spareDay = 0;   // the next save makes a copy of the list as it is after the deletion
+        return failed;
+    }
+
+    private enum Loaded { Missing, Ok, Other, Damaged }
+
+    // The history file at the start. One that cannot be read is set aside under its own name (one
+    // such file is kept) and the spare copy is read in its place; so is the spare copy when the
+    // file is not there at all.
     private static void Load()
     {
-        if (!File.Exists(_file)) return;
-        var sf = JsonSerializer.Deserialize<SaveFile>(File.ReadAllText(_file));
-        if (sf == null || sf.V != 1) return;
+        var state = LoadFrom(_file);
+        if (state is Loaded.Ok or Loaded.Other) return;
+        if (state == Loaded.Damaged)
+        {
+            try { File.Move(_file, DamagedFile, true); } catch { }
+            Note("the history file could not be read; it was set aside as " + Path.GetFileName(DamagedFile));
+        }
+        string spare = BackupFile;
+        if (spare.Length == 0 || !File.Exists(spare)) return;
+        string made = "";
+        try { made = File.GetLastWriteTime(spare).ToString("yyyy-MM-dd HH:mm"); } catch { }
+        Note(LoadFrom(spare) == Loaded.Ok ? "history read from the spare copy of " + made : "the spare copy could not be read either; the history starts empty");
+    }
+
+    private static Loaded LoadFrom(string path)
+    {
+        if (path.Length == 0 || !File.Exists(path)) return Loaded.Missing;
+        SaveFile? sf;
+        // a file that is in use for a moment (a virus scanner, a backup tool) is not a damaged file: three tries
+        for (int attempt = 0; ; attempt++)
+        {
+            try { sf = JsonSerializer.Deserialize<SaveFile>(File.ReadAllText(path)); break; }
+            catch (IOException) when (attempt < 2) { Thread.Sleep(300); }
+            catch { return Loaded.Damaged; }
+        }
+        if (sf == null) return Loaded.Damaged;
+        if (sf.V != 1) return Loaded.Other;   // written by a version that keeps it another way: not read, and not called damaged
+        try { Fill(sf); return Loaded.Ok; }
+        catch
+        {
+            // half read: nothing of it stays
+            lock (_lock) { _disks.Clear(); _files.Clear(); _reg.Clear(); _alerted.Clear(); _archivedThrough = 0; }
+            return Loaded.Damaged;
+        }
+    }
+
+    private static void Fill(SaveFile sf)
+    {
         lock (_lock)
         {
             _archivedThrough = sf.ArchThrough;
+            // A file of the test builds that copied a day to the archive the morning after: the list
+            // has every day of the last thirty too, and it is the list that is right (a name that
+            // arrived late went there). The marker steps back to the last day before the thirty, so
+            // each of those days is written from the list when its time comes, over the early copy.
+            if (sf.ArchV < 2) _archivedThrough = Math.Min(_archivedThrough, DayKey(DateTime.Today.AddDays(-30)));
             if (sf.AlertedAt != null) foreach (var a in sf.AlertedAt) _alerted[a.Key] = a.Value;
             // a file of the first builds with the alert: a report of today stays a report of today
             long loadMinute = DateTime.Now.Ticks / TimeSpan.TicksPerMinute;
             if (sf.Alerted != null) foreach (var a in sf.Alerted) if (a.Value == DayKey(DateTime.Today) && !_alerted.ContainsKey(a.Key)) _alerted[a.Key] = loadMinute;
-            if (sf.ArchDirty != null) foreach (int day in sf.ArchDirty) _archDirty.Add(day);
             foreach (var kv in sf.Disks)
             {
                 if (!int.TryParse(kv.Key, out int n)) continue;
@@ -2552,6 +2739,7 @@ internal static unsafe class DiskWrites
                     Array.Copy(cells, rec.Slots, cells.Length);
                     rec.SlotAt = sf.SlotAt;
                 }
+                if (f.A is { Length: 3 } told) { rec.ToldMin = told[0]; rec.ToldDay = (int)told[1]; rec.ToldBytes = told[2]; }
                 _files[KeyOf(rec.Path, rec.Disk)] = rec;
             }
             foreach (var r in sf.Reg2 ?? new())

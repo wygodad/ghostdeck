@@ -2010,7 +2010,18 @@ public sealed class TrayContext : ApplicationContext
     private const int BoostRetriesMax = 6;
     // Fan Boost was switched off but the fan mode could not be written back: the mode still owed.
     // The automatic paths try it again (the fans may stay at full speed until the mode is written).
+    // It is owed only until something else sets the fan mode: a profile, a curve switched on in
+    // the editor, the stock fans. _fanRestoreMark is how many writes to the fan mode register had
+    // gone through when the mode became owed; a higher count means a newer decision, and the old
+    // mode must not be written over it. Every path that writes the register is covered this way,
+    // also one that failed half way through after the fan mode was already set.
     private byte? _fanRestoreDue;
+    private int _fanRestoreMark;
+
+    private void DropStaleFanRestore()
+    {
+        if (_fanRestoreDue != null && _device != null && Ec.WritesTo(_device.FanMode) != _fanRestoreMark) _fanRestoreDue = null;
+    }
 
     // (roadmap #37) Fan Boost hands the fans back once the hotter of CPU and GPU has stayed below
     // the chosen temperature. Called with every hardware reading while the option is on; the
@@ -2018,6 +2029,7 @@ public sealed class TrayContext : ApplicationContext
     private void OnBoostCoolSample(HwSnapshot hw)
     {
         // a fan mode still owed from a boost that is over: tried again with every reading, up to the same number of tries
+        DropStaleFanRestore();
         if (!_coolerBoost && _fanRestoreDue != null && Writable && _ecBusy == 0)
         {
             if (_boostRetries > BoostRetriesMax)
@@ -2066,6 +2078,7 @@ public sealed class TrayContext : ApplicationContext
     private bool SetCoolerBoostState(bool next, bool auto = false, bool osd = true, string? autoText = null)
     {
         autoText ??= Lang.T("fb_auto_off");
+        DropStaleFanRestore();
         if (!Writable) { ShowState(); UpdateCoolerBoostMenu(); return false; }
         if (next && !auto) Stats.CountUse(_settings, "fanBoost");
         if (Ec.OnBackupPath)   // the Fan Boost register has no slot there
@@ -2105,6 +2118,7 @@ public sealed class TrayContext : ApplicationContext
         {
             string read = "(simulate)";
             string? modeNotBack = null;
+            bool wrote = true;   // did this call change the bit: the setter says so (it reads and writes in one step)
             if (!_simulate)
             {
                 if (next)
@@ -2113,7 +2127,7 @@ public sealed class TrayContext : ApplicationContext
                     // restore it precisely when boost is turned off.
                     try { _fanBeforeBoost = Ec.ReadByte(_device!.FanMode); } catch { _fanBeforeBoost = null; }
                     _fanRestoreDue = null;
-                    Ec.SetCoolerBoost(_device!, true);
+                    wrote = Ec.SetCoolerBoost(_device!, true);
                 }
                 else
                 {
@@ -2121,6 +2135,7 @@ public sealed class TrayContext : ApplicationContext
                     // already, it ended somewhere else between the look above and now, and the fan
                     // mode is whatever was set since: it is left alone.
                     bool cleared = Ec.SetCoolerBoost(_device!, false);
+                    wrote = cleared;
                     if (cleared)
                     {
                         // Clearing the boost bit alone does not always spin the fans back down on this EC —
@@ -2134,6 +2149,7 @@ public sealed class TrayContext : ApplicationContext
                         {
                             // half done: the mode is owed, and the call does not report success
                             _fanRestoreDue = restore;
+                            _fanRestoreMark = Ec.WritesTo(_device!.FanMode);
                             modeNotBack = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message;
                         }
                     }
@@ -2144,7 +2160,9 @@ public sealed class TrayContext : ApplicationContext
                 catch { read = Lang.T("log_read_fail"); }
             }
             _coolerBoost = next;
-            _boostSwitched = true;   // the bit was written here (the command line's answer tells "switched" from "already so")
+            // the command line's answer tells "switched" from "already so": only a bit this call changed counts,
+            // not one that something else brought to the asked state between the look above and the write
+            _boostSwitched = wrote;
             if (modeNotBack != null)
             {
                 // Fan Boost itself is off (that much is true and shown); the automatic paths keep

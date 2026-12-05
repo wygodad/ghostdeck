@@ -197,10 +197,18 @@ public static class Ec
             if (!b.Slots.TryGetValue(addr, out var slot))
                 throw new EcPathException($"Register 0x{addr:X2} is not available on the backup WMI path.");
             BackupWrite(slot, val);
+            Interlocked.Increment(ref _writesTo[addr]);
             return;
         }
         WithSession((inst, pkg) => WriteWith(inst, pkg, addr, val));
+        Interlocked.Increment(ref _writesTo[addr]);
     }
+
+    // How many writes to each register went through in this run, whoever asked for them (a
+    // profile's recipe, the curve editor, a switch). A write that is still owed to a register (the
+    // fan mode after Fan Boost) is out of date once this number has moved: something set it since.
+    private static readonly int[] _writesTo = new int[256];
+    public static int WritesTo(byte addr) => Volatile.Read(ref _writesTo[addr]);
 
     // ---------------- backup WMI path (data blocks) ----------------
     // On firmware that refuses the MSI_ACPI methods (0x8004100C on every call - TECHNICAL §81)
