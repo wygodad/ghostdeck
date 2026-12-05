@@ -136,7 +136,8 @@ public sealed partial class SettingsPage : ThemedPage
         // the sub-tab you left. FocusScenVisibility runs AFTER OnEnter, so the gear deep link
         // from the Scenarios tab still wins - do not reorder those two.
         if (D.Settings.SettingsAlwaysStart && _cur != SubHome) SelectSub(SubHome, save: false);
-        SyncTravelRow(); SyncPauseCard(); SyncExternal(); _syncPowerCard?.Invoke(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); RefreshTiles(); Layout2(); Invalidate();
+        // the list of the disk write alert's exceptions can have changed while another tab was shown (a row's menu on Status → Disks, the alert's card)
+        SyncTravelRow(); SyncPauseCard(); SyncExternal(); _syncPowerCard?.Invoke(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncDiskAlert(); RefreshTiles(); Layout2(); Invalidate();
     }
 
     // Thin themed rule between unrelated option groups inside one card (the Notifications
@@ -284,7 +285,7 @@ public sealed partial class SettingsPage : ThemedPage
             name = name?.Trim().Trim('"');
             if (string.IsNullOrEmpty(name) || D.Settings.DiskAlertSkip.Contains(name, StringComparer.OrdinalIgnoreCase)) return;
             D.Settings.DiskAlertSkip.Add(name);
-            D.SaveSettings(); D.SettingsChanged();
+            DiskAlertSaved();
             chips.SetItems(D.Settings.DiskAlertSkip);
             Layout2();
         }
@@ -309,8 +310,14 @@ public sealed partial class SettingsPage : ThemedPage
         var other = new ToolStripMenuItem(Lang.T("da_add_type"));
         other.Click += (_, _) => Ask();
         menu.Items.Add(other);
-        menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
-        ThemedMenu.ShowNear(menu, chips, chips.AddBounds, rightEdge: false);
+        ThemedMenu.ShowNear(menu, chips, chips.AddBounds, rightEdge: false);   // closes and disposes the menu too
+    }
+
+    // the alert's switch, a limit or the list changed: saved and handed to the engine, without the heavy "settings changed" pass (hotkeys, tray menu)
+    private void DiskAlertSaved()
+    {
+        D.SaveSettings();
+        if (D.DiskAlertChanged is { } changed) changed(); else D.SettingsChanged();
     }
     private static readonly int[] DaHourGb = { 0, 1, 2, 5, 10, 20, 50, 100 };
     private static readonly int[] DaDayGb = { 0, 10, 20, 50, 100, 200, 500 };
@@ -323,24 +330,24 @@ public sealed partial class SettingsPage : ThemedPage
         // programs are known only while files are tracked: say so where the alert is switched on
         _daNeedTrack = new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 9f), Tag = "warn", Text = "⚠  " + string.Format(Lang.T("da_need_track"), Lang.T("menu_status"), Lang.T("st_sub_disks"), Lang.T("dw_track")), Visible = !D.Settings.DiskTrackFiles };
         da.AddRow(null, _daNeedTrack);
-        da.AddRow(Lang.T("da_enable"), Toggle(D.Settings.DiskAlertEnabled, v => { D.Settings.DiskAlertEnabled = v; D.SaveSettings(); D.SettingsChanged(); RefreshTiles(); }));
+        da.AddRow(Lang.T("da_enable"), Toggle(D.Settings.DiskAlertEnabled, v => { D.Settings.DiskAlertEnabled = v; DiskAlertSaved(); RefreshTiles(); }));
         string Gb(int v) => v == 0 ? Lang.T("gen_off") : v + " GB";
         int Nearest(int[] vals, int v) => Array.IndexOf(vals, vals.OrderBy(x => Math.Abs(x - v)).First());
         var hour = Combo(DaHourGb.Select(Gb).ToArray(), Nearest(DaHourGb, D.Settings.DiskAlertHourGb));
-        hour.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertHourGb = DaHourGb[Math.Max(0, hour.SelectedIndex)]; D.SaveSettings(); D.SettingsChanged(); };
+        hour.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertHourGb = DaHourGb[Math.Max(0, hour.SelectedIndex)]; DiskAlertSaved(); };
         da.AddRow(Lang.T("da_hour"), hour);
         var day = Combo(DaDayGb.Select(Gb).ToArray(), Nearest(DaDayGb, D.Settings.DiskAlertDayGb));
-        day.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertDayGb = DaDayGb[Math.Max(0, day.SelectedIndex)]; D.SaveSettings(); D.SettingsChanged(); };
+        day.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertDayGb = DaDayGb[Math.Max(0, day.SelectedIndex)]; DiskAlertSaved(); };
         da.AddRow(Lang.T("da_day"), day);
         da.AddRow(Lang.T("alert_osd"), Toggle(D.Settings.DiskAlertOsd, v => { D.Settings.DiskAlertOsd = v; D.SaveSettings(); }));
         da.AddRow(Lang.T("alert_card"), Toggle(D.Settings.DiskAlertCard, v => { D.Settings.DiskAlertCard = v; D.SaveSettings(); }));
         da.AddRow(null, new SepLine());
         da.AddRow(null, new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 10.5f), Text = Lang.T("da_skip") });
-        var chips = new ChipList("+ " + Lang.T("da_add"), D.Settings.DiskAlertSkip) { Name = "wp-wide" };
+        var chips = new ChipList("+ " + Lang.T("da_add"), D.Settings.DiskAlertSkip) { Name = "wp-wide", AccessibleName = Lang.T("da_skip") };
         chips.RemoveClicked += entry =>
         {
             D.Settings.DiskAlertSkip.RemoveAll(s => s.Equals(entry, StringComparison.OrdinalIgnoreCase));
-            D.SaveSettings(); D.SettingsChanged();
+            DiskAlertSaved();
             chips.SetItems(D.Settings.DiskAlertSkip);
             Layout2();
         };

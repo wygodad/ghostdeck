@@ -784,12 +784,18 @@ A new menu anywhere in the app gets the same look with the one `Apply` call.
 
 **Where a menu opens.** A menu opened from a spot inside the window (the "···" of a row, a chip)
 goes through `ThemedMenu.ShowNear(menu, owner, anchor)`: it themes the menu, measures it and
-shows it under the spot, wholly inside the working area of the screen the window is on. Showing
-it with `menu.Show(control, point)` at a spot near the window's right edge lets the menu stick
-out of that screen, and Windows Forms then moves the whole menu to the screen most of it lies
-on: with a second monitor to the right of a maximized window, the menu opened on the other
-monitor. `ShowNear` puts the menu's right edge on the spot's right edge (or the left edges
-together, for a spot at the left), and opens it above the spot when there is no room under it.
+shows it under the spot, wholly inside the working area of the screen the spot is on (a window
+lying across two screens has spots on both; the menu belongs where the click was). Showing it
+with `menu.Show(control, point)` at a spot near the window's right edge lets the menu stick out
+of that screen, and Windows Forms then moves the whole menu to the screen most of it lies on:
+with a second monitor to the right of a maximized window, the menu opened on the other monitor.
+`ShowNear` puts the menu's right edge on the spot's right edge (or the left edges together, for
+a spot at the left), opens it above the spot when there is no room under it, and keeps both
+edges inside the working area. The size measured before the menu has a window is an estimate, so
+the place is worked out once more from the real size after the menu is shown, and the menu moved
+if that changes it. `ShowNear` also owns the menu's end: it closes the menu when the control it
+was opened from loses its window, and disposes it from the menu's own queue, so a page that goes
+away first leaves nothing behind. Not tried on two monitors of different scales.
 
 **Checking.** The preview tool draws the menus without showing a window: `menu dark` and
 `menu light` build a strip shaped like the tray menu (every kind of line, one hovered), two of
@@ -810,11 +816,15 @@ puts both in the theme through switches Windows itself offers; the app draws nei
   (number 20; 19 on Windows 10 before 2004) and, on Windows 11, the caption colour to
   `Theme.Surface`, the colour of the strip right under the bar, with the text in `Theme.Text` and
   the border in `Theme.Border`. In the light theme the three colours go back to the system's own.
-  On Windows 10 the bar is dark in the system's dark grey; exact colours came with Windows 11.
+  Exact colours came with Windows 11 (build 22000); the calls for them are made only there. On
+  Windows 10 the dark attribute is asked for under both numbers and the result depends on the
+  release: where Windows takes it, the bar is the system's dark grey; where it does not (before
+  1809), the bar stays as Windows draws it. Seen on Windows 11 only.
   Called by the framed windows: the main window, the report window, the EC view and the test
   dialog. Cards, the overlay and the pop-ups have no frame and are not touched.
 - **Scroll bars.** A control that scrolls gets the visual style `DarkMode_Explorer` in the dark
-  theme and `Explorer` in the light one (`SetWindowTheme`). Only controls that can show a scroll
+  theme; in the light one the style is taken off again (`SetWindowTheme` with no names), so the
+  control is drawn the way Windows draws it by default. Only controls that can show a scroll
   bar of their own are touched (a page or panel with `AutoScroll`, a list, a multi-line text
   box): the same style on a button or a label would change how those are drawn.
   `WindowChrome.Watch(root)` covers a control and everything under it, also what is added later

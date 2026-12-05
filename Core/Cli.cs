@@ -643,12 +643,22 @@ public static class Cli
                     if (cmd.Arg2.Length > 0)
                         return StartAppAndForward(args);   // a one-shot exits at once, so nothing would fire the auto-off
                     bool on = cmd.Arg == "on";
-                    Ec.SetCoolerBoost(dev, on);
+                    // The setter says whether it changed the bit. Found in the asked-for state
+                    // already, nothing else is written: Fan Boost that was off stays off, and the
+                    // fan mode is whatever is set (a custom curve, Silent), not this command's to touch.
+                    bool changed = Ec.SetCoolerBoost(dev, on);
+                    if (!changed)
+                    {
+                        Console.WriteLine($"fan boost: already {cmd.Arg}");
+                        return 0;
+                    }
                     if (!on)
                     {
-                        // firmware keeps fans at max until the fan mode is re-asserted (same as the app)
-                        byte b = Ec.GetCurrent(dev) == ProfileId.Silent ? dev.FanSilentValue : (byte)0x0D;
-                        try { Ec.SetFanMode(dev, b); }
+                        // The firmware keeps the fans at max until the fan mode is written again. This
+                        // command does not know what was set before the boost (the app, which does, is
+                        // not running), so it writes back the fan mode the controller holds now: a
+                        // custom curve stays a custom curve, Silent stays Silent.
+                        try { Ec.SetFanMode(dev, Ec.ReadByte(dev.FanMode)); }
                         catch (Exception ex)
                         {
                             // the bit is cleared but the fans may stay at max: a partial result, not "done"

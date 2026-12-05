@@ -62,12 +62,38 @@ public static class ThemedMenu
     public static void ShowNear(ContextMenuStrip menu, Control owner, Rectangle anchor, bool rightEdge = true)
     {
         Apply(menu);
-        var size = menu.GetPreferredSize(Size.Empty);
         var spot = owner.RectangleToScreen(anchor);
-        var work = Screen.FromControl(owner.FindForm() ?? owner).WorkingArea;
-        int x = Math.Clamp(rightEdge ? spot.Right - size.Width : spot.Left, work.Left, Math.Max(work.Left, work.Right - size.Width));
-        int y = spot.Bottom + size.Height <= work.Bottom ? spot.Bottom : Math.Max(work.Top, spot.Top - size.Height);
-        menu.Show(new Point(x, y));
+        // The screen is the one the spot is on: a window lying across two screens has spots on
+        // both, and the menu belongs where the click was.
+        var work = Screen.FromPoint(new Point(spot.Left + spot.Width / 2, spot.Top + spot.Height / 2)).WorkingArea;
+        Point Place(Size size)
+        {
+            int x = Math.Clamp(rightEdge ? spot.Right - size.Width : spot.Left, work.Left, Math.Max(work.Left, work.Right - size.Width));
+            int under = spot.Bottom, over = spot.Top - size.Height;
+            int y = under + size.Height <= work.Bottom ? under : over >= work.Top ? over : work.Bottom - size.Height;
+            return new Point(x, Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - size.Height)));
+        }
+        // The menu is closed and disposed here, whatever happens to the page it was opened from:
+        // a page that goes away first closes it, and the disposal waits on the menu's own queue,
+        // not on a page that may have no window any more.
+        void OwnerGone(object? s, EventArgs e) { try { menu.Close(); } catch { } }
+        owner.HandleDestroyed += OwnerGone;
+        menu.Closed += (_, _) =>
+        {
+            owner.HandleDestroyed -= OwnerGone;
+            try
+            {
+                if (menu.IsHandleCreated && !menu.IsDisposed) menu.BeginInvoke(menu.Dispose);
+                else menu.Dispose();
+            }
+            catch { }
+        };
+        menu.Show(owner, owner.PointToClient(Place(menu.GetPreferredSize(Size.Empty))));
+        // The size before the menu has a window is an estimate. With the real size known the place
+        // is worked out once more, and the menu moved if that changes it (it can, at a display
+        // scale other than the main screen's).
+        var real = Place(menu.Size);
+        if (menu.Visible && menu.Location != real) menu.Location = real;
     }
 
     /// <summary>The on/off marker of a switch line: a filled accent dot, or a dim ring.</summary>

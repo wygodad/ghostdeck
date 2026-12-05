@@ -59,6 +59,7 @@ public sealed class MainDeps
     public required Action<bool> SetMic { get; init; }
     public required Action OpenScenSettings { get; init; }         // gear on Scenarios -> Settings visibility card (flashed)
     public Action? OpenDiskAlertSettings { get; init; }            // a row menu on Status → Disks -> Settings → Automation, the disk write alert's card (flashed)
+    public Action? DiskAlertChanged { get; init; }                 // the disk write alert's switch, limits or list of exceptions changed: hand them to the engine (nothing else follows from them)
     public required Action<SceneDef> RunScene { get; init; }       // (#21) apply a scene now
     public required Func<bool> HasFanCurve { get; init; }          // model exposes editable fan-curve tables
     public required Action PanicReset { get; init; }               // one press back to a safe stock state

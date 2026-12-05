@@ -5011,6 +5011,19 @@ target, which is the intended use while a game is running. Nothing is checked du
 EC operation (`_ecBusy`), like the timer. No Fan Boost register exists on the backup WMI path,
 so the rule has nothing to act on there.
 
+**Switching off and the fan mode.** `Ec.SetCoolerBoost` says whether it changed the bit. Clearing
+the bit does not always bring the fans down: the firmware keeps them at full speed until the fan
+mode is written again, so a switch-off that did clear the bit writes the fan mode back (the app:
+the mode it read before the boost; the one-shot command line, which has no such memory: the mode
+the controller holds at that moment, so a custom curve stays a custom curve). A switch-off that
+finds Fan Boost off already writes nothing. When the mode could not be written, it stays owed
+(`_fanRestoreDue`) and is tried again by the timer and by the samples above, up to six times,
+then given up with a line in the change history. A fan mode set on purpose in between (a profile,
+a curve, the stock fans) settles the debt: the owed mode is out of date and is dropped. The
+command line's answer says what happened: "fan boost: on", "already on", or the reason it failed;
+"(auto-off in N s)" only when a timer was set for it. The paths after a failed write and the
+one-shot switch-off were read from the code and not tried on a laptop.
+
 The row's label carries a help dot (`CardSection.AddRow(label, control, help)`, the "?" right
 after the label, so the list keeps its column). Its bubble says what "cooled" means: both the
 processor and the graphics card are watched, the 30 s minimum, and the timer as the upper limit.
@@ -5214,7 +5227,7 @@ size alone do not tell two drives apart.
 | --- | --- |
 | Hour | rings: 60 one-minute cells per drive, 12 five-minute cells per file |
 | Today, 7 days, 30 days | day buckets in the current file |
-| Year, All time | closed days from the archive, today from the current file |
+| Year, All time | closed days from the archive; from the current file today and the closed days the archive cannot answer for yet |
 
 "Seven days" is today and the six days before it, for the drives' totals and the files' alike;
 "thirty days" is today and the 29 before it.
@@ -5231,6 +5244,33 @@ that is over is written once into its month's file: each drive's total with the 
 and per drive its 60 largest folders with up to three programs each; the rest of the day is one
 sum. No single files. A day leaves the current file only once the archive has it
 (`ArchThrough`). Days that ended while the app was not running are archived at the next start.
+
+**A day can change after it was archived.** Bytes whose file had no name yet are booked on the
+day they were written (§91.2); when the name arrives after midnight, that day is already in the
+archive. Such a day is marked (`_archDirty`, kept in the current file as `ArchDirty`) and written
+again with the next save, at most ten minutes later, and at exit. It is written drive by drive:
+what the picture has of a drive replaces what the file had of that drive, by its number or by its
+identity under another number; a drive the picture has nothing of (unplugged since) keeps what
+was stored. Until then a year and "everything" take that day from the current list and leave it
+out of the archive's sum (`ArchiveState`, `Owed`), so it is counted once.
+
+**A month that cannot be read is never replaced.** `ReadArchive` tells three cases apart: the
+file is not there (a new one may be started), it was read, or it is there and cannot be read (in
+use, damaged, written by a newer version). In the last case the file is left as it is, its days
+stay owed and are tried again with every save; the current list keeps an owed day for up to sixty
+days (`ArchiveOwedDays`). A sum made while a month could not be read is given but not kept, so the
+next question reads again. Writing and deleting archive files share one lock (`_archIoLock`) and a
+count of deletions: an archive pass that took its picture before a "Delete" writes nothing.
+
+**Every drive of a day carries its identity** in the archive, also when the drive's own counter
+showed nothing that day and only file bytes were counted. A drive with a serial number never
+takes a day's figures on its number alone (`NumberOn`): a day that names another drive under that
+number, or no drive at all while naming others, is not its history.
+
+**Drives that are gone.** What the archive holds of a drive the engine does not know now (its
+last days left the current list a week after it was unplugged) still counts in the programs of
+Year and All time and has its rows in the CSV, named by its model and "(not connected)"
+(`ArchiveUnclaimed`). The per-drive list shows connected drives only.
 
 ### 91.4 The view
 
@@ -5252,8 +5292,12 @@ archive (`DiskWrites.Daily` with `back`); the left arrow stops at the first day 
 
 With more than one drive, a switch under the cards says whose week an arrow moves
 (`AppSettings.DiskWeeksTogether`, on by default): every drive's, so the same week is compared, or
-only the drive whose arrow was clicked. Each drive keeps its own position (`_diskWeekBack`, drive
-number → weeks back); with the switch on, a click sets them all to the clicked drive's new week.
+only the drive whose arrow was clicked. Together, the drives share one position
+(`_diskWeekShared`), so a drive plugged in later shows the same week at once, and the left arrow
+stops at the first day any drive has. Apart, each drive has its own (`_diskWeekBack`, drive number
+→ weeks back) and its own first day (`DiskWrites.FirstDay(disk)`); a position belongs to a drive,
+so another drive that takes the number starts on the current week. Flipping the switch keeps the
+picture: together starts from the week the first drive shows, apart from the week they shared.
 
 A change of week slides (`MoveDiskWeek`, 280 ms, ease-out): the bars of the week left behind move
 out and the new ones move in, towards the right when going back in time. The page's buffer is
@@ -5281,11 +5325,14 @@ stops.
 *Programs, all disks together* (`DiskWrites.Programs`): the ten programs that wrote most, each
 with the two folders it wrote to most, then one row for what was written to files whose program
 is not known. A program's bar is its share of everything the drives' own counters say was written
-in the range. The file system's own files are in neither figure: they are what every write drags
-along, whoever writes. A program is known only for a file that has written enough to be looked
-at in a full window (§91.1), so the "not identified" row can be the largest one; it is shown so
-the ten figures are not read as the whole. For Year and All time the closed days come from the
-archive, which keeps the three largest programs of a folder.
+in the range, and stops at full (file events can run a little ahead of the counter). The file
+system's own files are in neither figure: they are what every write drags along, whoever writes.
+A program is known only for a file that has written enough to be looked at in a full window
+(§91.1), and a file counts wholly for the first program seen writing to it; the line under the
+heading says so (`dw_progs_note`). The "not identified" row can be the largest one, and it stands
+alone when no program is known yet: it is shown so the ten figures are not read as the whole. For
+Year and All time the closed days come from the archive, which keeps the three largest programs
+of a folder, and drives that are gone count too (§91.3).
 
 ![The programs that wrote most today, with where each writes](images/disks_programs.png)
 
@@ -5297,14 +5344,21 @@ time the folders come from the archive and the files under them from the last th
 The menu behind "···" on a program's row and on a folder's row has a part about the alert, under
 the caption "Disk write alert": "Leave this program out" or "Leave this folder out" (once it is
 on the list of exceptions: "Watch it again"), and the way to the alert's settings, which says so
-when the alert is off (`AddDiskAlertLines`; §91.5). The alert is one switch for all programs; a
-row's menu only makes an exception. The menus open through `ThemedMenu.ShowNear`, so they stay
-on the window's own screen (RENDERING §14).
+when the alert is off (`AddDiskAlertLines`; §91.5). "Watch it again" takes off the row's own
+entry. A folder covered by an entry for a folder above it gets another line, "Watch again: remove
+the exception for <that folder>": that entry covers other folders too, so the line names what is
+removed. The alert is one switch for all programs; a row's menu only makes an exception. The
+menus open through `ThemedMenu.ShowNear`, so they stay on the screen the click was on
+(RENDERING §14).
 
 **Stored data** is the card under the list: what the current file and each month of the archive
 take on the disk, with Delete on each behind a question card, and a button that writes the picked
 range as CSV (`period`, `day`, `disk`, `folder`, `file`, `program`, `bytes`; the system's list
-separator; a `(disk total)` row per day and drive).
+separator; a `(disk total)` row per day and drive). `DiskWrites.Clear` returns what it could not
+delete (a file open in another program), and the view shows a card naming it instead of a
+deletion that did not happen. In the CSV of Year and All time the last thirty days come from the
+current list with their files, older days from the archive (folders only); a drive that is not
+connected has its rows under its model and "(not connected)".
 
 ### 91.5 The alert
 
@@ -5312,20 +5366,35 @@ Off by default (`AppSettings.DiskAlertEnabled`), set in Settings → Automation,
 while files are tracked: without tracking no program is known. The card there says so in an amber
 line when tracking is off.
 
-**What is compared.** Once a minute the worker adds up, for every program, what it wrote in the
-last hour and today (`CheckAlert`). A file whose program is not known counts for its folder
-(`GroupOf`), so a folder is the subject when the program is not. The file system's own files and
-the small files kept under no folder are left out. Each sum is compared with two limits, one for
-the last hour and one for today (`DiskAlertHourGb` 5, `DiskAlertDayGb` 20; 0 turns a limit off).
-"Today" is the calendar day, the same day the list shows, not the last 24 hours.
+**What is compared.** Once a minute the worker adds up, for every program and every disk, what
+the program wrote to that disk in the last hour and today (`CheckAlert`). A file whose program is
+not known counts for its folder (`GroupOf`), so a folder is the subject when the program is not.
+The file system's own files and the small files kept under no folder are left out. Each sum is
+compared with two limits, one for the last hour and one for today (`DiskAlertHourGb` 5,
+`DiskAlertDayGb` 20; 0 turns a limit off). A limit is about one program on one disk, like the
+levels of the view, so the report can name a disk and every figure in it is of that disk and of
+one window. "Today" is the calendar day, the same day the list shows, not the last 24 hours; the
+setting is labelled "Daily limit (from midnight)". The settings reach the engine as one object
+swapped whole (`AlertConfig`), so a check never sees a new limit with the old list.
 
 **What is reported.** The subject furthest above its limit, once; the next one follows a minute
-later. A subject is not reported again the same day (`_alerted`, kept in the history file under
-`Alerted`, so a restart does not repeat it). When both limits are passed, the report speaks of the
-last hour. `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it
-to the window thread and turns it into what the user chose: the on-screen message, the card, and
-always a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing leaves
-the computer.
+later. A subject is not reported again the same day, on any disk (`_alerted`, kept in the history
+file under `Alerted`, so a restart does not repeat it). The files of a folder that was reported
+today are left out of the programs' sums: a program recognised for them afterwards is not a second
+piece of news. When both limits are passed, the report speaks of the last hour.
+`DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
+window thread and turns it into what the user chose: the on-screen message, the card, and always
+a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing is sent.
+
+**What stays on the computer and what a report takes.** The alert's line in the change history
+holds the program's name and the file's path, and the list of exceptions holds folder paths; both
+can carry the Windows account's name. They are in `changelog.json`, the yearly history file and
+`settings.json`, and so in the settings' backups and in a settings file the user exports. The
+diagnostic package (Settings → Diagnostics, `--diag`), which is made to be attached to a report,
+takes cleaned copies instead of the two files (`Diagnostics.CleanSettings`, `CleanChangeLog`):
+the list of exceptions is replaced by its count, an alert's entry keeps its time and loses its
+text. A file that cannot be cleaned is left out of the package, with a note, never sent as it is.
+The weekly statistics and the model report hold none of this.
 
 ![The alert's card for a program: the sentence, the file written to most, two buttons](images/disks_alert_card.png)
 
@@ -5337,7 +5406,11 @@ the list of exceptions. The corner cross only closes it.
 without ".exe", in any case; a folder by its path, and a folder on the list covers the folders
 under it. A name never matches a folder and a path never matches a program. The list is edited in
 three places that write the same setting: the chips in Settings → Automation (`ChipList`, one
-drawn control), the card's button, and the row menus on Status → Disks. "+ Add" on the chips
+drawn control; an entry longer than the card breaks into lines at the path's separators; Tab, the
+arrows, Delete and Enter work it from the keyboard), the card's button, and the row menus on
+Status → Disks. A change of the switch, a limit or the list goes to the engine through
+`MainDeps.DiskAlertChanged` (`TrayContext.ApplyDiskAlert`), not through the general "settings
+changed" pass. "+ Add" on the chips
 offers the programs seen writing in the last thirty days by name, largest first, so nobody has to
 guess a name; its last line asks for a name or a folder path by hand (`AddDiskAlertSkip`). The
 row menus' "settings" line opens Settings → Automation, brings the alert's card into view and
@@ -5360,18 +5433,29 @@ every three), and a click on any of them opens Status → Disks.
 ![The three widgets: today's figure, the programs, the hours in two sizes](images/disks_dash_widgets.png)
 
 **The disk setting** is `sys` (the disk Windows is on, the default), `all`, or a drive letter;
-a letter that is not there now (an unplugged drive) shows the "nothing to show" note. The number
-of `core.diskToday` takes the colour of the day's level for one disk (§91.4) and the plain text
-colour for all disks together, where a per-disk level says nothing.
+a letter that is not there now (an unplugged drive) shows the "nothing to show" note, and stays
+in the setting's row as "Disk E (not connected)". The number of `core.diskToday` takes the colour
+of the day's level for one disk (§91.4) and the plain text colour for "all disks", also when one
+disk is all there is.
 
-**The hours** come from the per-disk counter (`DiskWrites.Hourly`, seven days of clock hours), so
-the first two widgets work with file tracking off. A tile one row high has no room for the
+**The hours** come from the per-disk counter (`DiskWrites.HourlyOf`, seven days of clock hours),
+so the first two widgets work with file tracking off. The bars and the figure of the last sixty
+minutes are of one look at the same drives: the connected ones the setting stands for. The look
+is repeated at most every three seconds and at once when the clock hour changes; the hour it was
+taken in labels the bars. What decides a repaint is what is drawn: every bar's height in
+thousandths of the tallest, the two figures as written, the hour. A tile one row high has no room for the
 figure's own line and the scale's figure: the figure moves beside the title when it fits before
 the corner of the tile's menu button, else to the middle of the line under the bars. The cursor
 over a bar frames it and names its hour and figure (`FollowsPointer`, `PaintPointer`).
 
 **The programs** need file tracking; with it off the tile says which switch it needs
-(`dash_disk_need_track`). The bar is a row's part of the largest row.
+(`dash_disk_need_track`). The bar is a row's part of the largest row. Working the list out reads
+every file the engine holds, so it is not done by the window thread: every copy of the widget
+shares one answer per range (`DiskWidgetData.Top`), refreshed on a pool thread at most every three
+seconds; a widget takes the last answer at once and repaints when a newer one has arrived (the
+very first answer of a range is worked out on the spot, once). With the switch on and the session
+refused (`TrackingError`), the rows are what was counted before, under an amber line that says
+tracking is not running.
 
 The type ids go into the weekly statistics like every widget's; their names for the statistics
 panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WIDGET_NAMES`
@@ -5391,6 +5475,17 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
   probe with fabricated drives.
 - The alert was checked in the isolated probe (limits, order, once a day, exceptions) and its
   card and settings in the preview tool; it has not yet fired on a real machine.
+- One GhostDeck at a time tracks files. The app's single-instance guard is per Windows session
+  (per signed-in user), and the kernel session has one name for all of them, so the copy that
+  tracks holds a mutex every session sees (`Global\GhostDeck_DiskIo_Owner`, `TakeOwnership`).
+  Another user's copy does not start tracking and does not stop a session by name; its view says
+  why and it tries again once a minute. The per-disk counters work in every copy. This was read
+  from the code and not tried with two signed-in users.
+- A change of the system clock backwards can reopen a day the archive has closed: bytes booked on
+  it mark it to be written again while it is inside the thirty days; the rings of the last hour
+  are not rewound.
+- Entries in the list of exceptions are compared as text: another spelling of the same folder (a
+  short DOS name, a device path) is another entry.
 - Two drives of one model that give no serial number cannot be told apart; each keeps the history
   of its number.
 - A future version of the three event providers is not decoded until its layout has been read

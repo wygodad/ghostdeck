@@ -532,11 +532,22 @@ public sealed class TrayContext : ApplicationContext
                     Cycle(ChangeSource.Cli);
                     return CliDone("profile set: " + _current);
                 case CliKind.FanBoost:
+                {
+                    // The answer says what happened, not what was asked: switched, found already in
+                    // that state, or failed with the reason. The time of an auto-off is named only
+                    // when a timer was really set for it.
+                    _boostSwitched = false;
                     bool boostDone = SetCoolerBoostState(cmd.Arg == "on");
-                    // optional per-call auto-off (#51): replaces the timer the setter just armed, and only when Fan Boost really is on
-                    if (boostDone && _coolerBoost && cmd.Arg == "on" && cmd.Arg2.Length > 0 && int.TryParse(cmd.Arg2, out int fbSecs))
+                    if (!boostDone) return "1|fan boost: " + (_opError ?? Lang.T("log_read_fail"));
+                    string boostText = "fan boost: " + (_boostSwitched ? cmd.Arg : "already " + cmd.Arg);
+                    // optional per-call auto-off (#51): replaces the timer the setter armed; asked for Fan Boost that is already on, it sets the time from now
+                    if (_coolerBoost && cmd.Arg == "on" && cmd.Arg2.Length > 0 && int.TryParse(cmd.Arg2, out int fbSecs))
+                    {
                         ArmBoostTimer(true, fbSecs);
-                    return CliDone("fan boost: " + cmd.Arg + (cmd.Arg2.Length > 0 ? $" (auto-off in {cmd.Arg2} s)" : ""));
+                        boostText += $" (auto-off in {fbSecs} s)";
+                    }
+                    return CliDone(boostText);
+                }
                 case CliKind.Curve:
                     if (_device?.FanCurve is not { } fc) return "1|no fan-curve support on this model";
                     if (cmd.Arg.Equals("auto", StringComparison.OrdinalIgnoreCase)) { ApplyPresetFromTray(null); return CliDone("fan curve: stock"); }
@@ -1466,6 +1477,7 @@ public sealed class TrayContext : ApplicationContext
     {
         var recipe = EffectiveRecipe(id);
         Ec.Apply(recipe);
+        _fanRestoreDue = null;   // the profile set the fan mode on purpose: a mode still owed from a boost that ended is out of date
         string read;
         try
         {
@@ -1497,7 +1509,7 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             Ec.WriteFanCurve(_device!, p.CpuTemp, p.CpuSpeed, p.GpuTemp, p.GpuSpeed);
-            Ec.SetFanMode(_device!, fc.AdvancedModeValue);
+            Ec.SetFanMode(_device!, fc.AdvancedModeValue); _fanRestoreDue = null;   // a curve set on purpose: a fan mode still owed from a boost that ended is out of date
             Ec.VerifyBackupCurveLater(_device!);   // backup path only: was the table kept? (#352)
             _settings.RecordActiveCurve(name, p.CpuTemp, p.CpuSpeed, p.GpuTemp, p.GpuSpeed);   // (#49)
             ChangeLog.Add(ChangeSource.FanCurve,
@@ -1530,6 +1542,7 @@ public sealed class TrayContext : ApplicationContext
             {
                 byte b = _current == ProfileId.Silent ? _device!.FanSilentValue : (byte)0x0D;
                 if (!_simulate) Ec.SetFanMode(_device!, b);
+                _fanRestoreDue = null;   // the stock fans set on purpose: a fan mode still owed from a boost that ended is out of date
                 _settings.ClearActiveCurve();   // (#49) back to profile fans = nothing to restore
                 ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_curve_off"), $"{_device!.FanMode:X2}={b:X2}");
                 if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("fc_title"), Lang.T("fc_preset_auto"), _settings.ColorFor(_current));
@@ -1546,7 +1559,7 @@ public sealed class TrayContext : ApplicationContext
             if (!_simulate)
             {
                 Ec.WriteFanCurve(_device!, p.CpuTemp, p.CpuSpeed, p.GpuTemp, p.GpuSpeed);
-                Ec.SetFanMode(_device!, fc.AdvancedModeValue);
+                Ec.SetFanMode(_device!, fc.AdvancedModeValue); _fanRestoreDue = null;   // a curve set on purpose: a fan mode still owed from a boost that ended is out of date
                 Ec.VerifyBackupCurveLater(_device!);
             }
             _settings.RecordActiveCurve(p.Name, p.CpuTemp, p.CpuSpeed, p.GpuTemp, p.GpuSpeed);   // (#49)
@@ -1993,6 +2006,7 @@ public sealed class TrayContext : ApplicationContext
     }
 
     private int _boostRetries;
+    private bool _boostSwitched;   // set by SetCoolerBoostState when it wrote the bit; cleared by the caller that wants to know
     private const int BoostRetriesMax = 6;
     // Fan Boost was switched off but the fan mode could not be written back: the mode still owed.
     // The automatic paths try it again (the fans may stay at full speed until the mode is written).
@@ -2006,7 +2020,13 @@ public sealed class TrayContext : ApplicationContext
         // a fan mode still owed from a boost that is over: tried again with every reading, up to the same number of tries
         if (!_coolerBoost && _fanRestoreDue != null && Writable && _ecBusy == 0)
         {
-            if (_boostRetries > BoostRetriesMax) { _fanRestoreDue = null; return; }
+            if (_boostRetries > BoostRetriesMax)
+            {
+                // given up: the history says so once, with the last reason, so fans left at full speed are not a mystery
+                _fanRestoreDue = null;
+                ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("log_read_fail"), _opError ?? "");
+                return;
+            }
             if (!SetCoolerBoostState(false, auto: true, osd: false)) _boostRetries++;
             return;
         }
@@ -2124,6 +2144,7 @@ public sealed class TrayContext : ApplicationContext
                 catch { read = Lang.T("log_read_fail"); }
             }
             _coolerBoost = next;
+            _boostSwitched = true;   // the bit was written here (the command line's answer tells "switched" from "already so")
             if (modeNotBack != null)
             {
                 // Fan Boost itself is off (that much is true and shown); the automatic paths keep
@@ -2456,7 +2477,7 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             Ec.WriteFanCurve(_device!, s.CurveCpuTemp, s.CurveCpuSpeed, s.CurveGpuTemp, s.CurveGpuSpeed);
-            Ec.SetFanMode(_device!, fc.AdvancedModeValue);
+            Ec.SetFanMode(_device!, fc.AdvancedModeValue); _fanRestoreDue = null;   // a curve set on purpose: a fan mode still owed from a boost that ended is out of date
             Ec.VerifyBackupCurveLater(_device!);
             ChangeLog.Add(ChangeSource.Restore,
                 string.Format(Lang.T("log_curve_restore"), s.CurveName.Length > 0 ? s.CurveName : Lang.T("fc_custom")),
@@ -2861,6 +2882,7 @@ public sealed class TrayContext : ApplicationContext
         SetTouchpad = on => SetTouchpadState(on, ChangeSource.Panel),
         OpenScenSettings = () => { OpenMain(MainTab.Settings); _main!.FocusScenVisibility(); },
         OpenDiskAlertSettings = () => { OpenMain(MainTab.Settings); _main!.FocusDiskAlert(); },
+        DiskAlertChanged = ApplyDiskAlert,
         RunScene = s => ApplyScene(s, ChangeSource.Panel),          // (#21)
         HasFanCurve = () => _device?.FanCurve != null,
         PanicReset = PanicReset,

@@ -74,7 +74,18 @@ public sealed partial class StatusPage
         };
         _canvas.Controls.Add(_diskTrack);
         _diskWeekLink.Checked = D.Settings.DiskWeeksTogether;
-        _diskWeekLink.Toggled += on => { D.Settings.DiskWeeksTogether = on; D.SaveSettings(); };
+        _diskWeekLink.Toggled += on =>
+        {
+            // The picture does not jump at the flip: together starts from the week the first disk
+            // shows, apart starts with every disk on the week they shared.
+            var shown = _diskBarRects.Keys.OrderBy(n => n).ToList();
+            if (on) _diskWeekShared = shown.Count > 0 && _diskWeekBack.TryGetValue(shown[0], out int w) ? w : 0;
+            else foreach (int n in shown) { if (_diskWeekShared == 0) _diskWeekBack.Remove(n); else _diskWeekBack[n] = _diskWeekShared; }
+            D.Settings.DiskWeeksTogether = on;
+            D.SaveSettings();
+            _diskAnim.Clear();
+            _canvas.Rebuild();
+        };
         _canvas.Controls.Add(_diskWeekLink);
         _diskRange.SelectedChanged += i => { _diskRangeSel = i; _diskExport.Text = DiskExportText(); Relayout(); _canvas.Rebuild(); };
         _canvas.Controls.Add(_diskRange);
@@ -91,7 +102,25 @@ public sealed partial class StatusPage
         if (!on) _diskWeekLink.Visible = false;
     }
 
-    private int WeekBackOf(int disk) => _diskWeekBack.TryGetValue(disk, out int w) ? w : 0;
+    // Together: one position for every disk, so a disk plugged in later shows the same week at once.
+    // Apart: each disk its own, kept under its number for as long as that number is the same drive.
+    private int WeekBackOf(int disk) => D.Settings.DiskWeeksTogether ? _diskWeekShared : _diskWeekBack.TryGetValue(disk, out int w) ? w : 0;
+    private int _diskWeekShared;
+    private readonly Dictionary<int, string> _diskWeekDrive = new();                       // disk number -> the drive its position (and slide) belongs to
+    private readonly Dictionary<int, (long At, int Day)> _diskFirstDays = new();           // disk -> its own first day counted, asked at most every ten seconds
+
+    // the first day there is anything to show for this disk's arrows: its own when the disks move apart, the earliest of all when they move together
+    private int DiskFirstDay(int disk)
+    {
+        long now = Environment.TickCount64;
+        if (D.Settings.DiskWeeksTogether)
+        {
+            if (now - _diskFirstDayAt > 10_000) { _diskFirstDay = DiskWrites.FirstDay(); _diskFirstDayAt = now; }
+            return _diskFirstDay;
+        }
+        if (!_diskFirstDays.TryGetValue(disk, out var hit) || now - hit.At > 10_000) _diskFirstDays[disk] = hit = (now, DiskWrites.FirstDay(disk));
+        return hit.Day;
+    }
 
     private void DisksLabels()
     {
@@ -162,9 +191,15 @@ public sealed partial class StatusPage
                    Lang.T(key == "all" ? "dw_del_all" : "dw_del"), Lang.T("gen_cancel"), () => go = true))
             ask.ShowOver(FindForm());
         if (!go) return;
-        DiskWrites.Clear(key);
+        var failed = DiskWrites.Clear(key);
         _diskViews.Clear();
         _diskProgs = (-1, 0, _diskProgs.List);
+        // a file that could not be deleted (open in another program) is still there: say so instead of showing a deletion that did not happen
+        if (failed.Count > 0)
+        {
+            using var note = new DiskCard(Lang.T("dw_del_failed"), string.Join("\n", failed));
+            note.ShowOver(FindForm());
+        }
         DiskStored(fresh: true);
         Relayout();
         _canvas.Rebuild();
@@ -243,6 +278,13 @@ public sealed partial class StatusPage
                 TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
             }
             cy += kvH + S(12);
+            // a position and a slide belong to a drive: another drive under the same number starts on the current week
+            string drive = d.Model + "|" + d.SizeGb.ToString("F0");
+            if (!_diskWeekDrive.TryGetValue(d.Number, out var was) || was != drive)
+            {
+                if (was != null) { _diskWeekBack.Remove(d.Number); _diskAnim.Remove(d.Number); _diskFirstDays.Remove(d.Number); }
+                _diskWeekDrive[d.Number] = drive;
+            }
             int back = WeekBackOf(d.Number) * 7;
             DrawDiskWeekNav(g, cx, cy, cw, d.Number);
             cy += DkSubF.Height + S(4);
@@ -332,17 +374,21 @@ public sealed partial class StatusPage
             // folders it wrote to most, then what was written by programs that are not known. A program's
             // bar is its share of everything the disks' own counters say was written in the range.
             var (progs, progUnknown, progTotal) = DiskProgramsOf(range);
-            if (progs.Count > 0)
+            // The part is there as soon as anything was written by a program, known or not: with no
+            // program known yet the one row says how much is still unassigned. The line under the
+            // heading says what the figures are made of. A bar is the row's part of what the disks'
+            // own counters say, and stops at full: file events can run a little ahead of the counter.
+            if (progs.Count > 0 || progUnknown > 0)
             {
-                rowsData.Add(new DkRow(5, Lang.T("dw_progs"), "", 0, 0, false, "", "", false, 0));
+                rowsData.Add(new DkRow(5, Lang.T("dw_progs"), Lang.T("dw_progs_note"), 0, 0, false, "", "", false, 0));
                 rowsData.Add(new DkRow(4, Lang.T("dw_col_prog"), "", 0, 0, false, "", "", false, 0));
-                long pmax = Math.Max(1, Math.Max(progTotal, progs[0].Value));
+                double whole = Math.Max(1, progTotal);
                 foreach (var p in progs)
                 {
                     string where = string.Join("  ·  ", p.Where.Select(w => w.Folder == "#reg" ? Lang.T("dw_reg_group") : w.Folder));
-                    rowsData.Add(new DkRow(1, p.Program == "System" ? "Windows" : p.Program, where, p.Value, p.Hour, false, "@" + p.Program, "", false, p.Value / (double)pmax));
+                    rowsData.Add(new DkRow(1, p.Program == "System" ? "Windows" : p.Program, where, p.Value, p.Hour, false, "@" + p.Program, "", false, Math.Min(1.0, p.Value / whole)));
                 }
-                if (progUnknown > 0) rowsData.Add(new DkRow(3, Lang.T("dw_prog_rest"), "", progUnknown, 0, true, "", "", false, progUnknown / (double)pmax));
+                if (progUnknown > 0) rowsData.Add(new DkRow(3, Lang.T("dw_prog_rest"), "", progUnknown, 0, true, "", "", false, Math.Min(1.0, progUnknown / whole)));
             }
             int progRows = rowsData.Count;
             foreach (var d in disks)
@@ -406,7 +452,9 @@ public sealed partial class StatusPage
         // the sums under a disk's folders are as tall as a folder, though they have one line: rows of one height read as one list
         int headRowH = DkSubF.Height + S(10);                      // a line of column names
         int partH = DkRowF.Height + S(14);                         // the heading of the programs' part
-        int RowHeight(DkRow r) => r.Kind == 0 ? diskH : r.Kind == 2 ? lineH : r.Kind == 4 ? headRowH + (r.Dim ? S(20) : 0) : r.Kind == 5 ? partH : rowH;
+        // a part's heading may carry a line of small print under it (Sub), wrapped to the list's width
+        int RowHeight(DkRow r) => r.Kind == 0 ? diskH : r.Kind == 2 ? lineH : r.Kind == 4 ? headRowH + (r.Dim ? S(20) : 0)
+            : r.Kind == 5 ? partH + (r.Sub.Length > 0 ? DkH(r.Sub, DkSubF, lw) + S(4) : 0) : rowH;
         int tableTop = ly + S(6);
         if (g != null) { _diskRowHits.Clear(); _diskFoldHits.Clear(); }
         if (rowsData.Count > 0) ly = tableTop + rowsData.Sum(RowHeight);
@@ -434,8 +482,9 @@ public sealed partial class StatusPage
                     int h = RowHeight(r);
                     if (r.Kind == 5)
                     {
-                        // the heading of a part of the list
-                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(lx, ry + (h - DkRowF.Height) / 2, lw, DkRowF.Height), Theme.Text, DkLeft);
+                        // the heading of a part of the list, with its small print under it
+                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(lx, ry + (partH - DkRowF.Height) / 2, lw, DkRowF.Height), Theme.Text, DkLeft);
+                        if (r.Sub.Length > 0) TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(lx, ry + partH, lw, h - partH), Theme.Muted, DkWrap);
                         ry += h;
                         continue;
                     }
@@ -628,9 +677,8 @@ public sealed partial class StatusPage
         int back = WeekBackOf(disk) * 7;
         var last = DateTime.Today.AddDays(-back);
         var first = last.AddDays(-6);
-        long now = Environment.TickCount64;
-        if (now - _diskFirstDayAt > 10_000) { _diskFirstDay = DiskWrites.FirstDay(); _diskFirstDayAt = now; }
-        bool canBack = _diskFirstDay > 0 && _diskFirstDay < first.Year * 10000 + first.Month * 100 + first.Day;
+        int firstDay = DiskFirstDay(disk);
+        bool canBack = firstDay > 0 && firstDay < first.Year * 10000 + first.Month * 100 + first.Day;
         bool canForward = back > 0;
 
         int box = DkSubF.Height + S(10);   // a click target taller than the text line
@@ -742,8 +790,9 @@ public sealed partial class StatusPage
     // new week. The buffer is rendered with the new week at once; the slide is painted over it.
     private void MoveDiskWeek(int disk, int step)
     {
+        bool together = D.Settings.DiskWeeksTogether;
         int to = step == 0 ? 0 : Math.Max(0, WeekBackOf(disk) + step);
-        var targets = D.Settings.DiskWeeksTogether ? _diskBarRects.Keys.Append(disk).Distinct().ToList() : new List<int> { disk };
+        var targets = together ? _diskBarRects.Keys.Append(disk).Distinct().ToList() : new List<int> { disk };
         bool slide = SystemInformation.UIEffectsEnabled && Visible;
         long now = Environment.TickCount64;
         foreach (int n in targets)
@@ -756,8 +805,10 @@ public sealed partial class StatusPage
                     Start = now, Dir = to > from ? 1 : -1, FromBack = from * 7, ToBack = to * 7,
                     From = DiskWrites.Daily(n, 7, from * 7), To = DiskWrites.Daily(n, 7, to * 7),
                 };
+            if (together) continue;
             if (to == 0) _diskWeekBack.Remove(n); else _diskWeekBack[n] = to;
         }
+        if (together) _diskWeekShared = to;
         _canvas.Rebuild();   // the same height: only the bars and their caption change
         if (_diskAnim.Count == 0) return;
         _diskAnimTimer ??= NewDiskAnimTimer();
@@ -1023,8 +1074,7 @@ public sealed partial class StatusPage
         {
             if (!dots.Contains(p)) continue;
             if (path.StartsWith('#')) { ShowDiskDetails(path); return; }
-            var menu = new ContextMenuStrip();
-            menu.Closed += (_, _) => BeginInvoke(() => menu.Dispose());
+            var menu = new ContextMenuStrip();   // ThemedMenu.ShowNear closes and disposes it, also when this page goes away first
             if (path.StartsWith('@'))
             {
                 // a program's row: what the disk write alert does about this program
@@ -1066,14 +1116,24 @@ public sealed partial class StatusPage
         var caption = new ToolStripLabel(Lang.T("da_enable")) { Font = Dpi.Font("Segoe UI", 9) };
         ThemedMenu.Tone(caption, MenuTone.Muted);
         menu.Items.Add(caption);
-        bool skipped = DiskWrites.AlertSkipped(D.Settings.DiskAlertSkip, subject, folder);
-        var skip = new ToolStripMenuItem(Lang.T(skipped ? (folder ? "da_menu_watch_folder" : "da_menu_watch_prog") : (folder ? "da_menu_skip_folder" : "da_menu_skip_prog")));
+        // Which entry of the list covers this row: its own, or (a folder) one for a folder above it.
+        // "Watch again" takes off exactly the row's own entry. An entry for a folder above covers
+        // other folders too, so the line names that folder: taking it off is a decision about all of them.
+        static string Clean(string s) => s.Trim().Trim('"').TrimEnd('\\');
+        string? own = D.Settings.DiskAlertSkip.FirstOrDefault(s => folder
+            ? Clean(s).Equals(subject, StringComparison.OrdinalIgnoreCase)
+            : DiskWrites.AlertSkipped(new[] { s }, subject, false));
+        string? above = own == null && folder ? D.Settings.DiskAlertSkip.FirstOrDefault(s => DiskWrites.AlertSkipped(new[] { s }, subject, true)) : null;
+        string text = own != null ? Lang.T(folder ? "da_menu_watch_folder" : "da_menu_watch_prog")
+            : above != null ? string.Format(Lang.T("da_menu_parent"), Clean(above))
+            : Lang.T(folder ? "da_menu_skip_folder" : "da_menu_skip_prog");
+        var skip = new ToolStripMenuItem(text.Replace("&", "&&"));   // a path may hold "&": the menu would read it as a shortcut mark
         skip.Click += (_, _) =>
         {
-            if (skipped) D.Settings.DiskAlertSkip.RemoveAll(s => DiskWrites.AlertSkipped(new[] { s }, subject, folder));
+            string? gone = own ?? above;
+            if (gone != null) D.Settings.DiskAlertSkip.RemoveAll(s => s == gone);
             else D.Settings.DiskAlertSkip.Add(subject);
-            D.SaveSettings();
-            D.SettingsChanged();
+            DiskAlertListChanged();
         };
         menu.Items.Add(skip);
         if (D.OpenDiskAlertSettings is { } openSettings)
@@ -1082,6 +1142,13 @@ public sealed partial class StatusPage
             settings.Click += (_, _) => openSettings();
             menu.Items.Add(settings);
         }
+    }
+
+    // the list of exceptions changed here: saved, and handed to the engine (the tray keeps the two in step; the heavy "settings changed" pass is not needed for it)
+    private void DiskAlertListChanged()
+    {
+        D.SaveSettings();
+        if (D.DiskAlertChanged is { } changed) changed(); else D.SettingsChanged();
     }
 
     private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p)) || _diskNavHits.Any(h => h.Hit.Contains(p));

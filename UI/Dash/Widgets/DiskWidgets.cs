@@ -32,14 +32,61 @@ internal static class DiskWidgetData
         return (all.Where(d => Has(d, letter)).Take(1).ToList(), string.Format(Lang.T("dw_disk"), letter));
     }
 
-    /// <summary>The "Disk" setting's row: the system disk, all disks, then the letters there are now.</summary>
-    public static DashOptionDef DiskDef()
+    /// <summary>
+    /// The "Disk" setting's row: the system disk, all disks, then the letters there are now. A
+    /// letter the widget is set to and that is not there now (an unplugged drive) stays in the row,
+    /// named as not connected: without it the row would show the default as if that were the choice.
+    /// </summary>
+    public static DashOptionDef DiskDef(string current)
     {
         var items = new List<(string, string)> { ("sys", Lang.T("dash_disk_sys")), ("all", Lang.T("dash_disk_all")) };
         foreach (var d in DiskWrites.Disks().OrderBy(d => d.Letters))
             foreach (string l in d.Letters.Split(new[] { ' ', ':', ',' }, StringSplitOptions.RemoveEmptyEntries))
                 if (l.Length == 1 && Array.IndexOf(DiskChoices, l) >= 0 && !items.Any(i => i.Item1 == l)) items.Add((l, string.Format(Lang.T("dw_disk"), l)));   // Windows gives drive letters in capitals, as the choices are
+        if (current.Length == 1 && !items.Any(i => i.Item1 == current))
+            items.Add((current, string.Format(Lang.T("dash_disk_absent"), string.Format(Lang.T("dw_disk"), current))));
         return new DashOptionDef(KDisk, DashOptKind.Choice, Lang.T("dash_opt_disk")) { Default = "sys", Items = items };
+    }
+
+    // The programs of a range, one answer for every widget that shows that range. Working it out
+    // reads every file the engine holds, so it is done on a pool thread, at most every three
+    // seconds per range (the engine samples every three), and never by the window thread: a widget
+    // asks, gets the last answer at once (an empty one the very first time) and repaints when a
+    // newer one has arrived. Eight copies of the widget cost what one costs.
+    private sealed class TopAnswer { public long At = -10_000; public IReadOnlyList<DiskWrites.ProgramStat> Rows = Array.Empty<DiskWrites.ProgramStat>(); public int Version; }
+    private static readonly TopAnswer[] _top = { new(), new(), new(), new(), new(), new() };   // by range, DiskWrites.RangeHour .. RangeAll
+    private static readonly int[] _topBusy = new int[6];
+    public const int TopRows = 8;
+
+    /// <summary>The programs that wrote most in a range (the last answer worked out) and that answer's number, which changes with every new answer.</summary>
+    public static (IReadOnlyList<DiskWrites.ProgramStat> Rows, int Version) Top(int range)
+    {
+        range = Math.Clamp(range, 0, _top.Length - 1);
+        var cur = Volatile.Read(ref _top[range]);
+        if (cur.Version == 0 && Interlocked.CompareExchange(ref _topBusy[range], 1, 0) == 0)
+        {
+            // the very first answer for a range is worked out on the spot, once, so a widget does not open on "collecting data"
+            try
+            {
+                cur = new TopAnswer { At = Environment.TickCount64, Rows = DiskWrites.Programs(range, TopRows).Programs, Version = 1 };
+                Volatile.Write(ref _top[range], cur);
+            }
+            catch { }
+            finally { Volatile.Write(ref _topBusy[range], 0); }
+            return (cur.Rows, cur.Version);
+        }
+        if (Environment.TickCount64 - cur.At >= 3000 && Interlocked.CompareExchange(ref _topBusy[range], 1, 0) == 0)
+            Task.Run(() =>
+            {
+                try
+                {
+                    var rows = DiskWrites.Programs(range, TopRows).Programs;
+                    Volatile.Write(ref _top[range], new TopAnswer { At = Environment.TickCount64, Rows = rows, Version = cur.Version + 1 });
+                }
+                catch { }
+                finally { Volatile.Write(ref _topBusy[range], 0); }
+            });
+        return (cur.Rows, cur.Version);
     }
 
     /// <summary>A size as a number and its unit apart ("118", "GB"), so a widget can set them in two sizes.</summary>
@@ -87,7 +134,8 @@ internal sealed class DiskTodayWidget : DashWidget
         if (disks.Count == 0) return ("", "", caption, Theme.Text);
         long today = disks.Sum(d => d.Today);
         var (num, unit) = DiskWidgetData.Split(today);
-        return (num, unit, Lang.T("dw_today") + " · " + caption, disks.Count == 1 ? DiskWidgetData.LevelColor(today) : Theme.Text);
+        // the level's colour is a figure for one disk; "all disks" keeps the plain colour also when one disk is all there is
+        return (num, unit, Lang.T("dw_today") + " · " + caption, _disk != "all" ? DiskWidgetData.LevelColor(today) : Theme.Text);
     }
 
     private (Rectangle title, Rectangle value, Rectangle sub, Font valueF, Font unitF) Layout(Rectangle r, DashContext c)
@@ -140,7 +188,7 @@ internal sealed class DiskTodayWidget : DashWidget
 
     public override IReadOnlyList<DashOptionDef> OptionDefs(DashContext c) => new[]
     {
-        DiskWidgetData.DiskDef(),
+        DiskWidgetData.DiskDef(_disk),
         new DashOptionDef(KColor, DashOptKind.Color, Lang.T("dash_opt_value_color")) { Default = "auto", Auto = _ => Theme.Green },
         LabelDef(Theme.Muted),
     };
@@ -178,21 +226,30 @@ internal sealed class DiskHoursWidget : DashWidget
         _hours = int.Parse(opt.Choice(KRange, "12", Ranges), System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    // the bars and the last hour's figure, read from the engine at most every three seconds (it samples every three)
+    // The bars and the last hour's figure, read from the engine at most every three seconds (it
+    // samples every three) and at once when the clock hour changes. Both come from one look at the
+    // same drives: the ones the setting stands for and that are connected now. The hour the look
+    // was taken in is kept with the bars, so the labels under them are of the same hour.
     private void Read()
     {
         long now = Environment.TickCount64;
-        if (now - _dataAt < 3000 && _data.Length == _hours) return;
+        if (now - _dataAt < 3000 && _data.Length == _hours && _dataEnd.Hour == DateTime.Now.Hour) return;
         _dataAt = now;
         var (disks, _) = DiskWidgetData.Pick(_disk);
         _there = disks.Count > 0;
-        _hour = disks.Sum(d => d.Hour);
-        if (!_there) { _data = new long[_hours]; return; }
-        if (_disk == "all") { _data = DiskWrites.Hourly(_hours); return; }
-        _data = DiskWrites.Hourly(_hours, disks[0].Number);
+        if (!_there) { _data = new long[_hours]; _hour = 0; _dataEnd = DateTime.Now; return; }
+        (_data, _hour, _dataEnd) = DiskWrites.HourlyOf(_hours, disks.Select(d => d.Number).ToList());
     }
+    private DateTime _dataEnd = DateTime.MinValue;
 
-    private string Signature() => string.Join(",", _data.Select(v => v / 10_000_000)) + "|" + _hour / 10_000_000 + "|" + DateTime.Now.Hour + "|" + _there;
+    // What the picture is made of: every bar's height in thousandths of the tallest, the two figures
+    // as they are written, and the hour the bars end at. A bar that grows from nothing to something
+    // changes it, however few megabytes that is.
+    private string Signature()
+    {
+        long max = Math.Max(1, _data.Length > 0 ? _data.Max() : 1);
+        return string.Join(",", _data.Select(v => v <= 0 ? 0 : 1 + v * 1000 / max)) + "|" + StatusPage.DiskSize(max) + "|" + StatusPage.DiskSize(_hour) + "|" + _dataEnd.Hour + "|" + _there;
+    }
 
     private const TextFormatFlags Plain = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
@@ -264,8 +321,8 @@ internal sealed class DiskHoursWidget : DashWidget
                 g.FillRectangle(fill, plot.Left + i * slot + (slot - bw) / 2, plot.Bottom - h, bw, h);
             }
         g.SmoothingMode = old;
-        // under the bars: the first hour in view on the left, "now" on the right
-        var end = DateTime.Now;
+        // under the bars: the first hour in view on the left, "now" on the right (the hour the bars were read in)
+        var end = _dataEnd;
         string first = end.AddHours(-(n - 1)).ToString("HH") + ":00", last = Lang.T("st_hist_now");
         TextRenderer.DrawText(g, first, axisF, new Rectangle(plot.Left, plot.Bottom + c.S(2), plot.Width / 2, axisF.Height), Theme.Faint, TextFormatFlags.Left | TextFormatFlags.Top | Plain);
         TextRenderer.DrawText(g, last, axisF, new Rectangle(plot.Left + plot.Width / 2, plot.Bottom + c.S(2), plot.Width - plot.Width / 2, axisF.Height), Theme.Faint, TextFormatFlags.Right | TextFormatFlags.Top | Plain);
@@ -300,7 +357,7 @@ internal sealed class DiskHoursWidget : DashWidget
 
     public override IReadOnlyList<DashOptionDef> OptionDefs(DashContext c) => new[]
     {
-        DiskWidgetData.DiskDef(),
+        DiskWidgetData.DiskDef(_disk),
         new DashOptionDef(KRange, DashOptKind.Choice, Lang.T("dash_opt_range")) { Default = "12", Items = Ranges.Select(h => (h, h + " h")).ToArray() },
         new DashOptionDef(KColor, DashOptKind.Color, Lang.T("dash_opt_bar_color")) { Default = "auto", Auto = _ => Theme.Accent },
         LabelDef(Theme.Text),
@@ -323,7 +380,6 @@ internal sealed class DiskTopWidget : DashWidget
     private readonly int _range;
     private readonly string _rangeKey;
     private string _painted = "";
-    private long _dataAt = -10_000;
     private IReadOnlyList<DiskWrites.ProgramStat> _rows = Array.Empty<DiskWrites.ProgramStat>();
     private bool _tracking;
 
@@ -334,18 +390,22 @@ internal sealed class DiskTopWidget : DashWidget
         _rangeKey = pick == "hour" ? "dw_hour" : pick == "week" ? "dw_week" : "dw_today";
     }
 
-    private const int MaxRows = 8;
-
+    // The rows come from the answer all copies of the widget share (DiskWidgetData.Top), worked
+    // out away from the window thread. With the switch on and the session refused (TrackingError),
+    // the rows are what was counted before: they are shown, under a line that says tracking is not
+    // running, so old figures are not read as today's news.
     private void Read(DashContext c)
     {
-        long now = Environment.TickCount64;
-        if (now - _dataAt < 3000) return;
-        _dataAt = now;
         _tracking = c.D.Settings.DiskTrackFiles;
-        _rows = _tracking ? DiskWrites.Programs(_range, MaxRows).Programs : Array.Empty<DiskWrites.ProgramStat>();
+        _stopped = _tracking && DiskWrites.TrackingError.Length > 0;
+        if (!_tracking) { _rows = Array.Empty<DiskWrites.ProgramStat>(); _version = -1; return; }
+        (_rows, _version) = DiskWidgetData.Top(_range);
     }
+    private bool _stopped;
+    private int _version = -1;
 
-    private string Signature() => _tracking + "|" + string.Join(",", _rows.Select(p => p.Program + "=" + StatusPage.DiskSize(p.Value)));
+    // the answer's number says whether there is anything new to draw: the bars' lengths come from the raw figures, which a formatted text would round away
+    private string Signature() => _tracking + "|" + _stopped + "|" + _version;
 
     private const TextFormatFlags Plain = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
 
@@ -377,6 +437,18 @@ internal sealed class DiskTopWidget : DashWidget
         {
             DashPaint.Note(g, area, c, string.Format(Lang.T("dash_disk_need_track"), Lang.T("menu_status"), Lang.T("st_sub_disks"), Lang.T("dw_track")));
             return;
+        }
+        if (_stopped)
+        {
+            // tracking was refused: one amber line says so; what follows under it was counted before
+            var sf = c.Font(9f);
+            string why = Lang.T("dash_disk_stopped");
+            int h = TextRenderer.MeasureText(why, sf, new Size(area.Width, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding).Height;
+            h = Math.Min(h, Math.Max(sf.Height, area.Height / 2));
+            TextRenderer.DrawText(g, why, sf, new Rectangle(area.Left, top, area.Width, h), Theme.Amber, TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+            top += h + c.S(4);
+            area = Rectangle.FromLTRB(inner.Left, top, inner.Right, inner.Bottom);
+            if (_rows.Count == 0 || area.Height < c.S(20)) return;
         }
         if (_rows.Count == 0) { DashPaint.Note(g, area, c, Lang.T("st_hist_empty")); return; }
         var nameF = c.Font(10f, FontStyle.Bold);

@@ -29,6 +29,8 @@ public static class Diagnostics
         sb.AppendLine("Contents: ec-dump.txt (read-only EC snapshot, or the exact error it produced),");
         sb.AppendLine("wmi-interface.txt (schema registration and its source file), settings.json,");
         sb.AppendLine("changelog.json, errors.log (only when it exists).");
+        sb.AppendLine("settings.json and changelog.json are cleaned copies: the disk write alert's list of");
+        sb.AppendLine("exceptions and the text of its entries (program names, folders, file paths) are left out.");
         AddText(zip, "report.txt", sb.ToString());
 
         string dump;
@@ -52,11 +54,49 @@ public static class Diagnostics
         AddText(zip, "msi-wmi-blocks.txt", MsiTelemetry.Dump());   // (#48) telemetry-mode triage
         AddText(zip, "wmi-interface.txt", WmiInterfaceInfo());     // (#56) schema/plumbing triage
 
-        foreach (var name in new[] { "settings.json", "changelog.json", "errors.log", "backup-path-test.txt" })
+        // settings.json and changelog.json go in as cleaned copies, never as the files themselves: the
+        // package is made to be attached to a report, and the disk write alert leaves folder paths
+        // (with the Windows account's name in them), program names and file paths in both. A file
+        // that cannot be cleaned is left out, and the package says so, rather than sent as it is.
+        foreach (var (name, clean) in new (string, Func<string, string>)[] { ("settings.json", CleanSettings), ("changelog.json", CleanChangeLog) })
+        {
+            var p = Path.Combine(AppSettings.Dir, name);
+            if (!File.Exists(p)) continue;
+            try { AddText(zip, name, clean(File.ReadAllText(p))); }
+            catch (Exception ex) { AddText(zip, name + ".left-out.txt", name + " was left out of this package: it could not be read and cleaned (" + ex.Message + ")."); }
+        }
+        foreach (var name in new[] { "errors.log", "backup-path-test.txt" })
         {
             var p = Path.Combine(AppSettings.Dir, name);
             if (File.Exists(p)) zip.CreateEntryFromFile(p, name);
         }
+    }
+
+    /// <summary>
+    /// The settings file as it goes into the package: the list of programs and folders the disk
+    /// write alert leaves alone is replaced by how many entries it has. Throws when the text is
+    /// not the settings' JSON (the caller then leaves the file out).
+    /// </summary>
+    internal static string CleanSettings(string json)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new InvalidDataException("not a JSON object");
+        if (root["DiskAlertSkip"] is System.Text.Json.Nodes.JsonArray skip)
+            root["DiskAlertSkip"] = new System.Text.Json.Nodes.JsonArray($"({skip.Count} entries, left out of the diagnostic package)");
+        return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>
+    /// The change history as it goes into the package: an entry of the disk write alert keeps its
+    /// time and its kind, and loses its text (a program's name, a folder, a file's path). Throws
+    /// when the text is not the history's JSON.
+    /// </summary>
+    internal static string CleanChangeLog(string json)
+    {
+        var entries = System.Text.Json.JsonSerializer.Deserialize<List<LogEntry>>(json) ?? throw new InvalidDataException("not a list of entries");
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i].Source == ChangeSource.Disk)
+                entries[i] = entries[i] with { Detail = "(disk write alert: details left out of the diagnostic package)", Result = "" };
+        return System.Text.Json.JsonSerializer.Serialize(entries);
     }
 
     /// <summary>

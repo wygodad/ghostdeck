@@ -84,6 +84,7 @@ internal static class WindowChrome
     private static void ScrollBars(Control c)
     {
         if (!c.IsHandleCreated || c.IsDisposed || !Scrolls(c)) return;
-        try { SetWindowTheme(c.Handle, Theme.Dark ? "DarkMode_Explorer" : "Explorer", null); } catch { }
+        // dark: the dark variant of the Explorer style; light: nothing of ours, the control goes back to the style Windows gives it by default
+        try { SetWindowTheme(c.Handle, Theme.Dark ? "DarkMode_Explorer" : null, null); } catch { }
     }
 }
