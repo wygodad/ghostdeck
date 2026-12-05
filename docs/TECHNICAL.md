@@ -5625,7 +5625,9 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
   (kept as a detached drive); two internal drives changing places was checked only in an isolated
   probe with fabricated drives.
 - The alert was checked in the isolated probe (limits, order, once a day, exceptions) and its
-  card and settings in the preview tool; it has not yet fired on a real machine.
+  card and settings in the preview tool. On the owner's laptop it fired three times on
+  5 December 2026 (two folders and one program, each for the last hour; the `alert:` lines of
+  the test log); the day's limit has not been passed on a real machine yet.
 - One GhostDeck at a time tracks files. The app's single-instance guard is per Windows session
   (per signed-in user), and the kernel session has one name for all of them, so the copy that
   tracks holds a mutex every session sees (`Global\GhostDeck_DiskIo_Owner`, `TakeOwnership`).
