@@ -48,6 +48,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Raider 16 Max HX B2WJ / B2WI** (`2651EMS1`, model database 20270103, [#406](../../issues/406), thanks @eksprestren) -
   a second owner's capture on MSI Center 2.0.48, real Silent included, matches the recipes, with all three hardware
   checks confirmed; the B2WI name joins the entry (same B2WX series) and the owner joins the model's credit.
+- **GF63 Thin 11UC / 11SC: fan curve verified** (`16R6EMS1`, model database 20270104, [#407](../../issues/407), thanks
+  @boudywho) - the curve report on firmware .106 finds the test curve byte for byte at the shipped addresses; the owner
+  joins the model's credit.
+- **GS65 Stealth Thin 8RE / 8RF on the backup WMI path** (`16Q2EMS1`, model database 20270104,
+  [#408](../../issues/408), thanks @tinguspingus8) - the owner's block report shows the Dragon Center-era layout, so the
+  entry gains it and the laptop moves from monitoring only to a locked profile switch that the path test unlocks. All
+  four scenarios of that capture held the same values, so the recipes stay msi-ec's until the path test reports.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -

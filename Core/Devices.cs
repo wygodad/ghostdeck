@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270103;
+    public const int DataVersion = 20270104;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -608,10 +608,13 @@ public static class Devices
         //   single-byte divisor at 0xC9 (A1/A0/9F = ~2400 rpm) while 0xC8/0xCA/0xCB stay 00 in
         //   every capture, so only the CPU address ships; reporter asked to cross-check HWiNFO64.
         //   Credit shared as thanks.
+        //   Fan curve VERIFIED (issue #407, firmware .106, MSI Center 2.0.76): the curve wizard found
+        //   the test curve byte for byte at 0x72 / 0x8A. Its dump again shows 0xC9 live (E2) and
+        //   0xCB = 00, as in #118.
         new() { Name = "MSI GF63 Thin 11UC / 11SC", FirmwarePrefixes = new[] { "16R6EMS1" }, Tier = Tier.Tested,
-                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Qaron-makaron, SrBeans", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/30",
-                CreditIssues = Issues("Qaron-makaron:30; SrBeans:118") },
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Qaron-makaron, SrBeans, boudywho", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/30",
+                CreditIssues = Issues("Qaron-makaron:30; SrBeans:118; boudywho:407") },
 
         // Katana GF66 11UE / 11UG (1581EMS1) — owner per-scenario dump (issue #34) matches
         // StdRecipes 1:1 (shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB=0F only in Super Battery).
@@ -2221,8 +2224,15 @@ public static class Devices
                 CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352") },
         new() { Name = "MSI Modern 15 B7M", FirmwarePrefixes = new[] { "15HKEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+        // GS65 Stealth Thin 8RF (issue #408, tinguspingus8, EC 16Q2EMS1.T40, BIOS E16Q2IMS.112,
+        // MSI Center 2.0.48): firmware without MSI_ACPI, block report in the Dragon Center-era
+        // layout (System 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). All four
+        // columns were identical (shift 0x80, fan 0x8C, both outside the recipe set), so the
+        // capture confirms no recipe; the layout is added so the path test can run. Two fans
+        // (MSI_AP[2] and MSI_AP[4] both live).
         new() { Name = "MSI GS65 Stealth Thin 8RE / 8RF", FirmwarePrefixes = new[] { "16Q2EMS1" }, Tier = Tier.Experimental,
-                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks },   // block report in issue #408
         new() { Name = "MSI P65 Creator 8RE", FirmwarePrefixes = new[] { "16Q3EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI GF63 8RC-249", FirmwarePrefixes = new[] { "16R1EMS1" }, Tier = Tier.Experimental,
