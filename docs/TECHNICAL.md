@@ -5236,7 +5236,7 @@ size alone do not tell two drives apart.
 | Range | Read from |
 | --- | --- |
 | Hour | rings: 60 one-minute cells per drive, 12 five-minute cells per file |
-| Today, 7 days, 30 days | day buckets in the current file |
+| Today, 7 days, 30 days | day buckets in the current file (and the archive, in the one case a range this short reaches back to the archive's marker: after the clock was set back) |
 | Year, All time | the days up to the archive's marker from the archive, the days after it from the current file |
 
 "Seven days" is today and the six days before it, for the drives' totals and the files' alike;
@@ -5258,21 +5258,44 @@ day the archive speaks for), the archive every day up to it. A day moves when it
 thirty kept in detail (`ArchiveOldDays`, on the worker: at the start, when the day changes, and
 with every save): it is written into its month's file, and only when that worked does the marker
 pass it and the list let it go, in one step under the lock a "Delete" needs. Every reader (the
-view, the totals, the programs, the bars moved back by weeks, the first day, the CSV) takes the
-days after the marker from the list and the days up to it from the archive, through one function
-(`Through`), so a day is counted once and all of them agree. `Through` is the marker as it stands,
-whatever today's date is, so a day that has moved stays the archive's when the clock is set back.
+view, the totals, the programs, the bars moved back by weeks, the first day, the CSV) takes what
+the list has of its range and adds the archive's days up to the marker (`Through`) whenever the
+range starts on or before it (`Deep`): always for Year and All time, and for a shorter range only
+after the clock was set back, when the first of its days is in the archive alone. `Through` is
+the marker as it stands, whatever today's date is, so a day that has moved stays the archive's
+and stays in every range that covers it. The two never hold the same figures: the list lets a
+moved day go in the step that moves the marker, and a file that is read drops such days at once
+(`Fill` ends with `Prune`). What the list can still hold of a day the archive has is only what
+was written on it afterwards, under a clock set back, and that is added, not a copy.
 The list lets a day go only when the marker has passed it and it is not one of the thirty days by
-today's clock (`Moved`): what is written under a clock set far back is kept. The current file says
+today's clock (`Moved`): what is written under a clock set far back is kept, and so is the record
+of a drive that is not connected while it has such a day. The current file says
 how its marker is meant (`ArchV` 2); a file without it is of a test build that copied a day to
 the archive the morning after: when it is read, its marker steps back to the last day before the
 thirty, and before the first day that build still owed the archive (`ArchDirty`).
 
-A day moves only as the picture of it was. The pass takes its picture of the days under the
-engine's lock, writes the months' files without it, and before the marker moves it looks at the
-list again (`DaySums`): a day the list holds more or less of than the picture did (something was
-booked on it meanwhile) does not move; the marker stops before it and the next pass writes that
-day again as it is then.
+**The order of a pass.** All of it is one step under `_archIoLock`, the lock a "Delete" needs:
+1. the list is saved as it is, and the picture of the days to move is taken in the same look at
+   the list (`SaveNow` with `Picture`); the spare copy is made anew from that file. A list that
+   cannot be saved moves nothing;
+2. the months' files are written from the picture;
+3. the marker passes the days and the list lets them go;
+4. the list is saved again, now without those days (`_passSaved` tells the worker not to save it
+   once more).
+
+Because of step 1 the list's file never says less of a day than the month's file written from
+that picture. An app that ends between steps 2 and 4 starts from a list that still has the days
+and the old marker, does the pass again and writes the same day, never an older one over a newer
+one. Steps 2 to 4 are in one lock, so no "Delete" runs between the writing of a month and the
+save that says the list has let its days go. If the save of step 4 fails, the list's file is
+behind the marker (`_savedMarker`): the next save puts it right, and "Delete" of a month saves
+the list first (below).
+
+A day moves only as the picture of it was. Before the marker moves the pass looks at the list
+again (`DayMarks`: one number per day made of each drive's figure and identity and each file's
+bytes, path and program): a day that was booked on meanwhile, or whose file got its program
+meanwhile, does not move; the marker stops before it and the next pass writes that day again as
+it is then.
 
 What this rules out by construction: there are no two copies of a day to keep alike. A name that
 arrives after midnight (§91.2) finds its day still in the list, for thirty days. While a month is
@@ -5284,8 +5307,10 @@ writes the same day over itself, drive by drive (`KeepOthers`): what the picture
 takes the place of what stood there, a drive the picture has nothing of keeps what was stored,
 and when its number is another drive's in the picture it keeps it under a number of its own. "The
 same drive" is one that says the same of itself under the same number, or a stored entry that
-says nothing (a day written before identities were kept); a stored drive that named itself is not
-replaced by one that says nothing.
+says nothing (a day written before identities were kept). A stored drive that named itself is not
+replaced by one that says nothing, with one exception: when that one holds the very same figures
+(the drive's total and every folder, to the byte), it is the same day of the same drive written
+once more by a drive that did not describe itself this time, and the entry keeps the name it had.
 
 **A month that cannot be read is never replaced.** `ReadArchive` tells three cases apart: the
 file is not there (a new one may be started), it was read, or it is there and cannot be read (in
@@ -5295,13 +5320,24 @@ and are tried again with every save. After sixty days (`ArchiveOwedDays`) such a
 so the list does not grow without end; the test log says so. A sum made while a month could not
 be read is given but not kept, so the next question reads again.
 
-**Deleting.** Writing and deleting archive files share one lock (`_archIoLock`) and a count of
-deletions: an archive pass that took its picture before a "Delete" writes nothing. What a month's
-file held is gone for good, because nothing in the list can write it again. Days of that month
-that are still inside the last thirty were never in the file: they are part of "current" and
-move to the month's file when their time comes. Deleting "current" empties the list under the same
-lock and deletes the spare copy, a damaged file set aside (below) and what an interrupted write
-left beside them (`.tmp`); deleting a month deletes that month's `.tmp` too.
+**Deleting.** A pass of the archiver and a "Delete" share one lock (`_archIoLock`), each from its
+first step to its last; the order of the locks is `_archIoLock`, then `_saveLock`, then the
+engine's lock.
+- A month: what its file held is gone for good, because nothing in the list can write it again.
+  For that the list goes first. The days of that month the list still has from before the last
+  thirty (days the archive could not take yet) are part of the month and go with it; and when the
+  list was changed by that, or its file on the disk is behind the marker, the list is saved
+  before the month's file is deleted. If that save fails, the month is not deleted and `Clear`
+  says so. A month is its file and what an interrupted write left beside it (`.json.tmp`), also
+  when only that is there: `Stored` lists it and "Delete" removes it. Days of that month that are
+  still inside the last thirty were never in the file: they are part of "current" and move to
+  the month's file when their time comes.
+- "Current": the list is emptied and its file written in one step, then the spare copy, a damaged
+  file set aside (below) and what an interrupted write left beside them (`.tmp`) are deleted. A
+  hold on the history (below) ends only when that write worked; a write that failed leaves the
+  file held as it was. A "Delete" that runs while the file is still being read at the start wins:
+  the reading counts the deletions (`_clears`) before it opens the file and again before the
+  file's content goes into the list, and does not use what it read when one ran in between.
 
 **The spare copy.** The current file is the only place the last thirty days are in, so:
 - every file is written beside its place, flushed to the disk and moved into it (`WriteWhole`):
@@ -5311,24 +5347,28 @@ left beside them (`.tmp`); deleting a month deletes that month's `.tmp` too.
   `disk-writes.backup.json` (`SpareCopy`): when the copy is not of today, and whenever its marker
   is not the current one. A copy from before days moved to the archive still has those days in its
   list, and reading it back would write them into the archive once more, over what is there or
-  over a month deleted since; so the copy is made anew right after every move (the worker saves
-  at once when the marker has moved), and a copy that is behind and cannot be made anew is
-  deleted: none is better than one that would undo the archive.
+  over a month deleted since; so the copy is made anew before days are written to the archive
+  and right after every move (both saves are part of the pass), and a copy that is behind and
+  cannot be made anew is deleted: none is better than one that would undo the archive. When the
+  file just written does not read back, the copy of before is left alone, whatever its marker:
+  it may be the only history that reads.
 
 **Reading the file at the start** (`Load`, `LoadFrom`, `Parse`). What counts as a history file is
 checked, not assumed: an object with `V` and the list of disks; an empty object is not an empty
-history.
+history. "Not there" is what the opening of the file itself says (the same for a month's file,
+`ReadArchive`): a check beforehand answers "no" also for a file that could not be looked at.
 - Not a history file (cut off, empty): moved to `disk-writes.damaged.json` (one is kept) and the
   spare copy is read in its place; so is the spare copy when the file is not there.
 - In use by another program: asked for again for up to thirty seconds (this is the worker's first
-  step). Still in use then, or written by another version (`V` other than 1): it is a good file
+  step; an app that is being closed, by Windows or by "Exit", stops asking at its next try and
+  goes straight to its way out). Still in use then, or written by another version (`V` other than 1): it is a good file
   this run cannot read. Nothing is read in its place and **nothing is written to the history in
   this run** (`DiskWrites.HistoryHold`, "busy" or "version"): no save, no spare copy, no move to
   the archive. The counting goes on in memory, and the view says in an amber line why it will not
   be kept (`dw_hold_busy`, `dw_hold_version`). The same holds for a file that is not a history
   file and cannot be moved aside, and for a spare copy that is in use or of another version when
-  it is the one to read. Deleting the current history in the view ends the hold: that is a wish
-  to replace the file.
+  it is the one to read. Deleting the current history in the view ends the hold, once the file
+  was replaced: that is a wish to replace the file.
 
 ![The view when the history file could not be read at the start: an amber line says nothing is saved in this run](images/disks_history_hold.png)
 
@@ -5437,9 +5477,9 @@ take on the disk, with Delete on each behind a question card, and a button that 
 range as CSV (`period`, `day`, `disk`, `folder`, `file`, `program`, `bytes`; the system's list
 separator; a `(disk total)` row per day and drive). `DiskWrites.Clear` returns what it could not
 delete (a file open in another program), and the view shows a card naming it instead of a
-deletion that did not happen. In the CSV of Year and All time the days after the archive's marker
-come from the current list with their files, the days up to it from the archive (folders only),
-every day and drive from one of the two; a drive that is not connected has its rows under its
+deletion that did not happen. In the CSV the list gives what it has of the range's days, with
+their files, and the days up to the archive's marker come from the archive (folders only): the
+same days the view and the programs count; a drive that is not connected has its rows under its
 model and "(not connected)". "Current" is the current file with its spare copy (§91.3).
 
 ### 91.5 The alert
@@ -5473,12 +5513,16 @@ the queue when the app closes is not kept either.) It
 also counts for sixty minutes whatever the day: the last hour runs across midnight, and what was
 reported at 23:50 is still in it at 00:10; only the new day's own figure can be news in that hour.
 A file that was reported with its folder, before its program was known, remembers that report
-(`FileRec.ToldMin`, `ToldDay`, `ToldAt`, `ToldBytes`, kept in the history file): what the file
-had written that day by then, and how much of it the report was about, which is all of it when
-the report was of the day and only the last hour's part when it was of the last hour. Once its
-program is known, the file's figure for today loses what was reported, and its last hour counts
-only what it wrote after the report. The same bytes are not news twice; what was written earlier
-today and was not in an hour's report, and what a program writes to that folder later, still is.
+(`FileRec.ToldMin`, `ToldDay`, `ToldAt`, `ToldBytes`, `ToldHour`, kept in the history file): what
+the file had written that day by then; how much of it the report was about, which is all of it
+when the report was of the day and only the last hour's part when it was of the last hour; and
+how much of the last hour the report was about, which is the whole hour when the report was of
+the last hour and only today's part of it when the report was of the day. Once its program is
+known, the file's figure for today loses what was reported, and its last hour loses the part
+that was reported, never counting less than what was written after the report. The same bytes
+are not news twice; what was written earlier today and was not in an hour's report, what was
+written before midnight and was not in a day's report made just after it, and what a program
+writes to that folder later, still is.
 When both limits are passed, the report speaks of the last hour.
 `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
 window thread and turns it into what the user chose: the on-screen message, the card, and always
@@ -5592,10 +5636,17 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
   share one settings folder (the same Windows account signed in twice) are not kept apart in the
   history file. This was read from the code and not tried with two signed-in users.
 - The system clock set back by a day or a few (a time zone, a correction) books on days the list
-  still has; nothing is lost, and the days that have moved to the archive stay in the view. Set
-  back by more than thirty days, what is written under the wrong date lands on days the archive
-  already speaks for: it is kept in the list and shown in the ranges up to thirty days, and is not
-  counted in Year and All time; the rings of the last hour are not rewound.
+  still has; nothing is lost, and the days that have moved to the archive stay in every range
+  that covers them. Set back by more than thirty days, what is written under the wrong date
+  lands on days the archive already speaks for: it is kept in the list and counted in every
+  range, added to what the archive has of those days, but it is not written to the archive, so
+  it leaves the history once those days are older than thirty by the clock; the rings of the
+  last hour are not rewound.
+- The list's file, the months' files and the spare copy are written one file at a time. One
+  interruption at any point of a pass or a "Delete" is covered (§91.3). Not covered are cases
+  that need two things to go wrong together, such as an interruption during a pass and a list's
+  file that is damaged at the next start, with a spare copy that could not be made anew before:
+  then an older day can be written over a newer one, or a month deleted in that state can come back.
 - When the session cannot be stopped (Windows refuses the stop), the copy gives up the mutex all
   the same; a session left running then is cleaned up by the next copy that starts tracking.
 - A file's name that arrives more than thirty days after its bytes were written (a computer
