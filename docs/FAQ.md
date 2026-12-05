@@ -425,6 +425,56 @@ the laptop itself.
 
 ![History widgets](images/dashboard_history.png)
 
+## What does Status → Disks show? Does watching the writes wear the SSD itself?
+
+Two things. **How much** is written to each physical drive: the rate now, the last hour, today,
+seven days as bars (the arrows move them back a week at a time), the total since the drive was
+new, the drive's own wear figure and what is left of its rated endurance. This part is always on:
+every three seconds GhostDeck reads the counter Windows keeps for the drive, and once an hour the
+drive's health page. And **what** the bytes go to, once you turn on *Track files and programs*:
+the ten programs that wrote most and, drive by drive, the folders and files, for the last hour,
+today, 7 days, 30 days, a year or all time.
+
+The switch is off by default because it starts a listening session on Windows' own events about
+disk writes (ETW, the mechanism the FPS counter uses for frames). Nothing is injected into any
+program, and the names stay on your computer: the history file is not in the weekly statistics,
+not in the model report and not in the diagnostic package, which also leaves out the alert's
+entries and the list of exceptions.
+
+The colours of a day's figure (up to 30 GB, 30 to 100 GB, above) say how much that is, not how
+healthy the drive is. For the drive's health, read its wear figure: the sentence under it says
+how many terabytes are left until that figure reaches 100 %, the maker's rated endurance, which
+is not the day the drive stops.
+
+What it costs: the history is one file of a few hundred kilobytes, written every ten minutes and
+when the app closes; on the author's laptop with tracking on that is about 45 MB a day. Thirty
+days are kept in detail, older days move to a small file per month with folders only. The card
+*Stored data* at the bottom of the view shows what the history takes, deletes it month by month
+and exports a range as CSV.
+
+![Status → Disks](images/disks_view.png)
+
+## Why do the numbers differ from Task Manager?
+
+Task Manager's "I/O write bytes" column counts everything a program sends out, not only what goes to the disk: data passed between programs (pipes, IPC) and network traffic are in it too. A program can show gigabytes there and write almost nothing to the SSD. GhostDeck counts only what reached the disk: the totals come from the drive's own counter, and the list of files and programs comes from Windows' own events about disk writes. If you want to check the totals with a Windows tool, use Performance Monitor's counter "PhysicalDisk > Disk Write Bytes/sec": GhostDeck's totals are that same figure.
+
+## How does the disk write alert work?
+
+It is off until you turn it on in Settings → Automation, and it needs *Track files and programs*,
+because without tracking no program is known. Once a minute GhostDeck adds up what every program
+wrote to each disk in the last hour and since midnight and compares it with two limits (5 GB an
+hour and 20 GB a day unless you change them; 0 turns a limit off). The program furthest above its
+limit is reported once, and not again the same day. When the program behind a file is not known,
+the folder is named instead.
+
+The message says who wrote how much to which disk and names the file written to most. It comes
+as the on-screen message, as a card and as a line in the change history. The card has *Show
+details* (opens Status → Disks) and *Don't alert for this program*; the same exception can be
+made from the ⋯ menu of a row on Status → Disks, or in the settings, where *+ Add* offers the
+programs seen writing in the last thirty days. The alert stops nothing and sends nothing.
+
+![The alert's card](images/disks_alert_card.png)
+
 ## What does GhostDeck send, and why? (anonymous statistics)
 
 Nothing, unless you turn it on. Since 1.44.0 the app can send **one small anonymous report a

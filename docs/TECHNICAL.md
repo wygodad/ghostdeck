@@ -5178,7 +5178,7 @@ what import drops, three texts that must be refused).
 
 ---
 
-## 91. Disk writes: how much is written to each drive, and by what (Status → Disks; after 1.47, not released yet)
+## 91. Disk writes: how much is written to each drive, and by what (Status → Disks, 1.48)
 
 The sixth view of the Status page answers two questions: how much is being written to each
 physical drive, and which folders, files and programs the bytes go to. The first is always on and
