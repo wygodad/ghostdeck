@@ -55,6 +55,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   [#408](../../issues/408), thanks @tinguspingus8) - the owner's block report shows the Dragon Center-era layout, so the
   entry gains it. All four scenarios of that capture held the same values (fan mode `0x8C`), so the recipes stay
   msi-ec's and profile switching stays locked; the next step is a report with Dragon Center switching the modes.
+- **Katana 17 HX B14WGK / B14WFK is a tested model** (`17L7EMS1`, model database 20270105, [#409](../../issues/409),
+  [#410](../../issues/410), thanks @AiM-lab-owl) - a third owner on firmware .106 confirms all three hardware checks
+  (Silent quieter or lower power than Balanced, Extreme full power, stable switching); the recipes rest on the two
+  earlier captures, and the owner's curve report confirms the curve addresses a third time. The owner joins the model's
+  credit.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -
