@@ -2228,8 +2228,10 @@ public static class Devices
         // MSI Center 2.0.48): firmware without MSI_ACPI, block report in the Dragon Center-era
         // layout (System 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). All four
         // columns were identical (shift 0x80, fan 0x8C, both outside the recipe set), so the
-        // capture confirms no recipe; the layout is added so the path test can run. Two fans
-        // (MSI_AP[2] and MSI_AP[4] both live).
+        // capture confirms no recipe. Layout added from the report; switching stays locked, and the
+        // path test refuses to start while the fan slot reads a ?C value, so the owner was asked
+        // for a report with Dragon Center switching the modes (as #366). Two fans (MSI_AP[2] and
+        // MSI_AP[4] both live).
         new() { Name = "MSI GS65 Stealth Thin 8RE / 8RF", FirmwarePrefixes = new[] { "16Q2EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks },   // block report in issue #408

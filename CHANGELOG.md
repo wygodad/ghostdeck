@@ -53,8 +53,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   joins the model's credit.
 - **GS65 Stealth Thin 8RE / 8RF on the backup WMI path** (`16Q2EMS1`, model database 20270104,
   [#408](../../issues/408), thanks @tinguspingus8) - the owner's block report shows the Dragon Center-era layout, so the
-  entry gains it and the laptop moves from monitoring only to a locked profile switch that the path test unlocks. All
-  four scenarios of that capture held the same values, so the recipes stay msi-ec's until the path test reports.
+  entry gains it. All four scenarios of that capture held the same values (fan mode `0x8C`), so the recipes stay
+  msi-ec's and profile switching stays locked; the next step is a report with Dragon Center switching the modes.
 
 ### Fixed
 - **The backup path test starts after a cold boot without Dragon Center** ([#368](../../issues/368), thanks @kilimon) -
