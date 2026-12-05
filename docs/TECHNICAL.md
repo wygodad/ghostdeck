@@ -5330,6 +5330,8 @@ history.
   it is the one to read. Deleting the current history in the view ends the hold: that is a wish
   to replace the file.
 
+![The view when the history file could not be read at the start: an amber line says nothing is saved in this run](images/disks_history_hold.png)
+
 A history file that is cut off or gone therefore costs what was written since the last copy: a
 day at most while the copy can be made. The engine takes no backup of the archive's months: they
 are written when a day moves and read only after that. What is not covered: the copy that is
