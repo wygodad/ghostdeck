@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270104;
+    public const int DataVersion = 20270105;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1836,10 +1836,17 @@ public static class Devices
         // (msi.com lists WGK/WFK/WEK on one spec page; parts catalogues file B14WFK under MS-17L7).
         // His capture matches StdRecipes again, 0x34 included; Extreme read 0xD4=8D, i.e. the
         // vendor's fan setting was on Advanced in that scenario - a setting, not another recipe.
-        new() { Name = "MSI Katana 17 HX B14WGK / B14WFK",  FirmwarePrefixes = new[] { "17L7EMS1" }, Tier = Tier.Experimental,
+        // TESTED (issues #409/#410, AiM-lab-owl, firmware .106, MSI Center 2.0.48, app 1.47.0): all
+        // three hardware checks confirmed (Silent quieter or lower power than Balanced, Extreme full
+        // power, stable switching with the profile read back as selected). That scenario capture held
+        // the same values in all four columns (C4/0D, 0x34=00), so the recipes rest on #265 and #269.
+        // The curve report found the CPU table at 0x72 byte for byte; the GPU table at 0x8A read
+        // 20/30/40/49/60/70 against a test curve of 20/30/40/50/60/70. RPM stays off (0xC8/0xCA 00
+        // next to live 0xC9/0xCB again).
+        new() { Name = "MSI Katana 17 HX B14WGK / B14WFK",  FirmwarePrefixes = new[] { "17L7EMS1" }, Tier = Tier.Tested,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "kaszaslevi04, brnxt0", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/266",
-                CreditIssues = Issues("kaszaslevi04:265,266; brnxt0:269") },
+                Credit = "kaszaslevi04, brnxt0, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/266",
+                CreditIssues = Issues("kaszaslevi04:265,266; brnxt0:269; AiM-lab-owl:409,410") },
         new() { Name = "MSI Stealth GS76 11UG",             FirmwarePrefixes = new[] { "17M1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Creator 17 B11UE",              FirmwarePrefixes = new[] { "17M1EMS2" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Creator Z17 (17N1EMS1) — fan curve VERIFIED (issue #77): tracer speeds set in MSI Center

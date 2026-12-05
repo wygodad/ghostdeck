@@ -63,6 +63,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   [#408](../../issues/408), thanks @tinguspingus8) - the owner's block report shows the Dragon Center-era layout, so the
   entry gains it. All four scenarios of that capture held the same values (fan mode `0x8C`), so the recipes stay
   msi-ec's and profile switching stays locked; the next step is a report with Dragon Center switching the modes.
+- **Katana 17 HX B14WGK / B14WFK is a tested model** (`17L7EMS1`, model database 20270105, [#409](../../issues/409),
+  [#410](../../issues/410), thanks @AiM-lab-owl) - a third owner on firmware .106 confirms all three hardware checks
+  (Silent quieter or lower power than Balanced, Extreme full power, stable switching); the recipes rest on the two
+  earlier captures, and the owner's curve report confirms the curve addresses a third time. The owner joins the model's
+  credit.
 
 ### Fixed
 - **Fan Boost off hands the fans back also when the first write fails.** Switching Fan Boost off writes the fan mode back so the fans come down. When that write did not go through, the switch-off was reported as done and the fans could stay at full speed. The mode now stays owed and is tried again by the timer and by the "once cooled" rule, up to six times, and a manual switch-off says what is missing; a fan mode set on purpose in between (a profile, a curve, the stock fans) settles it. A switch-off that finds Fan Boost off already writes nothing.
