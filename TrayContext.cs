@@ -2105,10 +2105,13 @@ public sealed class TrayContext : ApplicationContext
             if (!next && _fanRestoreDue is { } due && !_simulate)
             {
                 using var _owed = EcBusy();
-                try { Ec.SetFanMode(_device!, due); }
+                // The look at "has anything set the fan mode since" and the write are one step in Ec:
+                // a profile or a curve applied from another thread cannot land between them.
+                bool written;
+                try { written = Ec.SetFanModeIfUnchanged(_device!, due, _fanRestoreMark); }
                 catch (Exception ex) { _opError = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message; return false; }
-                _fanRestoreDue = null;
-                ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("st_off"), $"{_device!.FanMode:X2}={due:X2}");
+                _fanRestoreDue = null;   // written, or out of date: either way nothing is owed any more
+                if (written) ChangeLog.Add(ChangeSource.CoolerBoost, Lang.T("cooler_boost") + ": " + Lang.T("st_off"), $"{_device!.FanMode:X2}={due:X2}");
             }
             UpdateCoolerBoostMenu();
             return true;
@@ -2144,12 +2147,14 @@ public sealed class TrayContext : ApplicationContext
                         byte fallback = 0x0D;   // auto fan, if the recipe somehow lacks the fan byte
                         foreach (var (a, v) in _device!.Recipes[_current]) if (a == _device!.FanMode) { fallback = v; break; }
                         byte restore = _fanBeforeBoost ?? fallback;
+                        // noted before the attempt: a setting made by something else while this write was failing counts as "since"
+                        int mark = Ec.WritesTo(_device!.FanMode);
                         try { Ec.SetFanMode(_device!, restore); _fanRestoreDue = null; }
                         catch (Exception ex)
                         {
                             // half done: the mode is owed, and the call does not report success
                             _fanRestoreDue = restore;
-                            _fanRestoreMark = Ec.WritesTo(_device!.FanMode);
+                            _fanRestoreMark = mark;
                             modeNotBack = "Fan Boost is off, but the fan mode could not be put back: " + ex.Message;
                         }
                     }

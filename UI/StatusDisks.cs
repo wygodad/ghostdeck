@@ -359,6 +359,10 @@ public sealed partial class StatusPage
         int descY = ly;
         ly += descH + S(4);
         string err = D.Settings.DiskTrackFiles && DiskWrites.TrackingError.Length > 0 ? string.Format(Lang.T("dw_err"), DiskWrites.TrackingError) : "";
+        // The history file was there at the start and this run could not read it (in use, or of a
+        // newer GhostDeck): it is left as it is, nothing is written, and the same amber line says so.
+        string hold = DiskWrites.HistoryHold;
+        if (hold.Length > 0) err = (err.Length > 0 ? err + "\n" : "") + Lang.T(hold == "version" ? "dw_hold_version" : "dw_hold_busy");
         int errH = DkH(err, DkSubF, lw), errY = ly;
         if (err.Length > 0) ly += errH + S(4);
 

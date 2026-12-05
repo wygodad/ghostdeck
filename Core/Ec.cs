@@ -192,23 +192,42 @@ public static class Ec
     /// <summary>Write one EC byte (own session handling).</summary>
     private static void WriteRaw(byte addr, byte val)
     {
-        if (_backup is { } b)
+        // the write and its count are one step under the lock every write takes, so a count read
+        // under that lock is the count of the writes that have gone through, no more and no less
+        lock (_wmiLock)
         {
-            if (!b.Slots.TryGetValue(addr, out var slot))
-                throw new EcPathException($"Register 0x{addr:X2} is not available on the backup WMI path.");
-            BackupWrite(slot, val);
-            Interlocked.Increment(ref _writesTo[addr]);
-            return;
+            if (_backup is { } b)
+            {
+                if (!b.Slots.TryGetValue(addr, out var slot))
+                    throw new EcPathException($"Register 0x{addr:X2} is not available on the backup WMI path.");
+                BackupWrite(slot, val);
+            }
+            else WithSession((inst, pkg) => WriteWith(inst, pkg, addr, val));
+            _writesTo[addr]++;
         }
-        WithSession((inst, pkg) => WriteWith(inst, pkg, addr, val));
-        Interlocked.Increment(ref _writesTo[addr]);
     }
 
     // How many writes to each register went through in this run, whoever asked for them (a
     // profile's recipe, the curve editor, a switch). A write that is still owed to a register (the
     // fan mode after Fan Boost) is out of date once this number has moved: something set it since.
     private static readonly int[] _writesTo = new int[256];
-    public static int WritesTo(byte addr) => Volatile.Read(ref _writesTo[addr]);
+    public static int WritesTo(byte addr) { lock (_wmiLock) return _writesTo[addr]; }
+
+    /// <summary>
+    /// Writes a fan mode that was owed, but only when nothing has written the fan mode register
+    /// since <paramref name="mark"/> (its <see cref="WritesTo"/> then). The look at the count and
+    /// the write are one step, so a newer setting cannot slip in between and be written over.
+    /// False = something set the fan mode since: nothing was written.
+    /// </summary>
+    public static bool SetFanModeIfUnchanged(DeviceProfile dev, byte value, int mark)
+    {
+        lock (_wmiLock)
+        {
+            if (_writesTo[dev.FanMode] != mark) return false;
+            SetFanMode(dev, value);
+            return true;
+        }
+    }
 
     // ---------------- backup WMI path (data blocks) ----------------
     // On firmware that refuses the MSI_ACPI methods (0x8004100C on every call - TECHNICAL §81)

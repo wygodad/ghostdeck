@@ -5021,10 +5021,13 @@ finds Fan Boost off already writes nothing. When the mode could not be written, 
 then given up with a line in the change history. A fan mode set on purpose in between (a profile,
 a curve switched on in the editor, the stock fans) settles the debt: the owed mode is out of date
 and is dropped. This is decided in one place for every path: `Ec.WritesTo(register)` counts the
-writes to a register that went through in this run, the count is noted when the mode becomes owed
-(`_fanRestoreMark`), and an owed mode whose register has been written since is not written
-(`DropStaleFanRestore`). A profile whose recipe failed half way through after it had set the fan
-mode is covered the same way. The command line's answer says what happened: "fan boost: on",
+writes to a register that went through in this run (the write and its count are one step under
+the lock every write takes), the count is noted before the attempt that fails (`_fanRestoreMark`),
+and an owed mode whose register has been written since is not written (`DropStaleFanRestore`).
+The retry itself looks at the count and writes in one step (`Ec.SetFanModeIfUnchanged`), so a
+setting made from another thread cannot land between the look and the write. A profile whose
+recipe failed half way through after it had set the fan mode is covered the same way. What the
+count cannot know: a write the controller took although the call reported a failure. The command line's answer says what happened: "fan boost: on",
 "already on", or the reason it failed; "on" only when this call changed the bit (`Ec.SetCoolerBoost`
 reads and writes in one step and says so), not when something else brought it to the asked state
 a moment before; "(auto-off in N s)" only when a timer was set for it. The paths after a failed
@@ -5257,10 +5260,19 @@ with every save): it is written into its month's file, and only when that worked
 pass it and the list let it go, in one step under the lock a "Delete" needs. Every reader (the
 view, the totals, the programs, the bars moved back by weeks, the first day, the CSV) takes the
 days after the marker from the list and the days up to it from the archive, through one function
-(`Through`), so a day is counted once and all of them agree. The marker is never a day of the last
-thirty by today's clock: those are the list's. The current file says how its marker is meant
-(`ArchV` 2); a file without it is of a test build that copied a day to the archive the morning
-after, and its marker steps back to the last day before the thirty when it is read.
+(`Through`), so a day is counted once and all of them agree. `Through` is the marker as it stands,
+whatever today's date is, so a day that has moved stays the archive's when the clock is set back.
+The list lets a day go only when the marker has passed it and it is not one of the thirty days by
+today's clock (`Moved`): what is written under a clock set far back is kept. The current file says
+how its marker is meant (`ArchV` 2); a file without it is of a test build that copied a day to
+the archive the morning after: when it is read, its marker steps back to the last day before the
+thirty, and before the first day that build still owed the archive (`ArchDirty`).
+
+A day moves only as the picture of it was. The pass takes its picture of the days under the
+engine's lock, writes the months' files without it, and before the marker moves it looks at the
+list again (`DaySums`): a day the list holds more or less of than the picture did (something was
+booked on it meanwhile) does not move; the marker stops before it and the next pass writes that
+day again as it is then.
 
 What this rules out by construction: there are no two copies of a day to keep alike. A name that
 arrives after midnight (§91.2) finds its day still in the list, for thirty days. While a month is
@@ -5270,7 +5282,10 @@ after the marker (the app ended between the write and the save of the list, or t
 test build that copied a day the next morning): the list speaks for that day, and the next pass
 writes the same day over itself, drive by drive (`KeepOthers`): what the picture has of a drive
 takes the place of what stood there, a drive the picture has nothing of keeps what was stored,
-and when its number is another drive's in the picture it keeps it under a number of its own.
+and when its number is another drive's in the picture it keeps it under a number of its own. "The
+same drive" is one that says the same of itself under the same number, or a stored entry that
+says nothing (a day written before identities were kept); a stored drive that named itself is not
+replaced by one that says nothing.
 
 **A month that cannot be read is never replaced.** `ReadArchive` tells three cases apart: the
 file is not there (a new one may be started), it was read, or it is there and cannot be read (in
@@ -5285,19 +5300,41 @@ deletions: an archive pass that took its picture before a "Delete" writes nothin
 file held is gone for good, because nothing in the list can write it again. Days of that month
 that are still inside the last thirty were never in the file: they are part of "current" and
 move to the month's file when their time comes. Deleting "current" empties the list under the same
-lock and deletes the spare copy and a damaged file set aside (below) with it.
+lock and deletes the spare copy, a damaged file set aside (below) and what an interrupted write
+left beside them (`.tmp`); deleting a month deletes that month's `.tmp` too.
 
 **The spare copy.** The current file is the only place the last thirty days are in, so:
 - every file is written beside its place, flushed to the disk and moved into it (`WriteWhole`):
-  after a power cut it is the old file or the new one, never half of one;
-- once a day, after a save, the file is read back from the disk and, when it reads as a history
-  file, copied to `disk-writes.backup.json` (`SpareCopyIfDue`);
-- a history file that cannot be read at the start is moved to `disk-writes.damaged.json` (one is
-  kept) and the spare copy is read in its place; so is the spare copy when the file is not there.
-  A file written by another version (`V` other than 1) is not called damaged and is left alone.
+  a file is not changed in place, so it is the old one or the new one. This is one file at a time;
+  the month's file, the current file and the copy are not one transaction;
+- after a save the file is read back from the disk and, when it reads as a history file, copied to
+  `disk-writes.backup.json` (`SpareCopy`): when the copy is not of today, and whenever its marker
+  is not the current one. A copy from before days moved to the archive still has those days in its
+  list, and reading it back would write them into the archive once more, over what is there or
+  over a month deleted since; so the copy is made anew right after every move (the worker saves
+  at once when the marker has moved), and a copy that is behind and cannot be made anew is
+  deleted: none is better than one that would undo the archive.
 
-A damaged history file therefore costs a day at most. The engine takes no backup of the archive's
-months: they are written once and read only.
+**Reading the file at the start** (`Load`, `LoadFrom`, `Parse`). What counts as a history file is
+checked, not assumed: an object with `V` and the list of disks; an empty object is not an empty
+history.
+- Not a history file (cut off, empty): moved to `disk-writes.damaged.json` (one is kept) and the
+  spare copy is read in its place; so is the spare copy when the file is not there.
+- In use by another program: asked for again for up to thirty seconds (this is the worker's first
+  step). Still in use then, or written by another version (`V` other than 1): it is a good file
+  this run cannot read. Nothing is read in its place and **nothing is written to the history in
+  this run** (`DiskWrites.HistoryHold`, "busy" or "version"): no save, no spare copy, no move to
+  the archive. The counting goes on in memory, and the view says in an amber line why it will not
+  be kept (`dw_hold_busy`, `dw_hold_version`). The same holds for a file that is not a history
+  file and cannot be moved aside, and for a spare copy that is in use or of another version when
+  it is the one to read. Deleting the current history in the view ends the hold: that is a wish
+  to replace the file.
+
+A history file that is cut off or gone therefore costs what was written since the last copy: a
+day at most while the copy can be made. The engine takes no backup of the archive's months: they
+are written when a day moves and read only after that. What is not covered: the copy that is
+behind could neither be made anew nor deleted, and the history file is damaged before the next
+save; a month deleted in that state can come back.
 
 **Every drive of a day carries its identity** in the archive, also when the drive's own counter
 showed nothing that day and only file bytes were counted. A number of an archived day goes to one
@@ -5426,14 +5463,21 @@ regard to case.
 **What is reported.** The subject furthest above its limit, once; the next one follows a minute
 later. A subject is not reported again the same day, on any disk. A report is remembered with
 its minute (`_alerted`, in the history file as `AlertedAt`) and written to the file at once, not
-with the next ten-minute save, so an app that ends badly does not report the same thing again. It
+with the next ten-minute save, so an app that ends badly does not report the same thing again.
+(The other side of that choice: the report is on record a moment before the card is shown, so an
+app that ends in that moment does not show that card after the restart; the line in the change
+history and the on-screen message are made in the same step as the card. A card still waiting in
+the queue when the app closes is not kept either.) It
 also counts for sixty minutes whatever the day: the last hour runs across midnight, and what was
 reported at 23:50 is still in it at 00:10; only the new day's own figure can be news in that hour.
-A file that was reported with its folder, before its program was known, remembers how much it had
-written by then (`FileRec.ToldBytes`, kept in the history file): once its program is known, the
-file counts for that program only with what it wrote after the report. The same bytes are not
-news twice, and what a program writes to that folder later still is. When both limits are passed,
-the report speaks of the last hour.
+A file that was reported with its folder, before its program was known, remembers that report
+(`FileRec.ToldMin`, `ToldDay`, `ToldAt`, `ToldBytes`, kept in the history file): what the file
+had written that day by then, and how much of it the report was about, which is all of it when
+the report was of the day and only the last hour's part when it was of the last hour. Once its
+program is known, the file's figure for today loses what was reported, and its last hour counts
+only what it wrote after the report. The same bytes are not news twice; what was written earlier
+today and was not in an hour's report, and what a program writes to that folder later, still is.
+When both limits are passed, the report speaks of the last hour.
 `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
 window thread and turns it into what the user chose: the on-screen message, the card, and always
 a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing is sent.
@@ -5546,9 +5590,12 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
   share one settings folder (the same Windows account signed in twice) are not kept apart in the
   history file. This was read from the code and not tried with two signed-in users.
 - The system clock set back by a day or a few (a time zone, a correction) books on days the list
-  still has; nothing is lost. Set back by more than thirty days, what is written under the wrong
-  date lands on days the archive already speaks for and is not counted in Year and All time; the
-  rings of the last hour are not rewound.
+  still has; nothing is lost, and the days that have moved to the archive stay in the view. Set
+  back by more than thirty days, what is written under the wrong date lands on days the archive
+  already speaks for: it is kept in the list and shown in the ranges up to thirty days, and is not
+  counted in Year and All time; the rings of the last hour are not rewound.
+- When the session cannot be stopped (Windows refuses the stop), the copy gives up the mutex all
+  the same; a session left running then is cleaned up by the next copy that starts tracking.
 - A file's name that arrives more than thirty days after its bytes were written (a computer
   asleep for a month) finds its day moved to the archive: those bytes stay out of the lists. The
   drive's own totals are not affected, they are booked when they are read.
