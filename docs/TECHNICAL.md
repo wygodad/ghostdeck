@@ -5294,8 +5294,12 @@ eight largest files), the other folders as one row that opens, the small files w
 what no file accounts for. The "Share" bar is a row's part of the drive's total. For Year and All
 time the folders come from the archive and the files under them from the last thirty days.
 
-The menu behind "···" on a program's row and on a folder's row has the line that puts it on the
-list the alert leaves alone, or takes it off again (§91.5).
+The menu behind "···" on a program's row and on a folder's row has a part about the alert, under
+the caption "Disk write alert": "Leave this program out" or "Leave this folder out" (once it is
+on the list of exceptions: "Watch it again"), and the way to the alert's settings, which says so
+when the alert is off (`AddDiskAlertLines`; §91.5). The alert is one switch for all programs; a
+row's menu only makes an exception. The menus open through `ThemedMenu.ShowNear`, so they stay
+on the window's own screen (RENDERING §14).
 
 **Stored data** is the card under the list: what the current file and each month of the archive
 take on the disk, with Delete on each behind a question card, and a button that writes the picked
@@ -5333,11 +5337,47 @@ the list of exceptions. The corner cross only closes it.
 without ".exe", in any case; a folder by its path, and a folder on the list covers the folders
 under it. A name never matches a folder and a path never matches a program. The list is edited in
 three places that write the same setting: the chips in Settings → Automation (`ChipList`, one
-drawn control), the card's button, and the row menus on Status → Disks.
+drawn control), the card's button, and the row menus on Status → Disks. "+ Add" on the chips
+offers the programs seen writing in the last thirty days by name, largest first, so nobody has to
+guess a name; its last line asks for a name or a folder path by hand (`AddDiskAlertSkip`). The
+row menus' "settings" line opens Settings → Automation, brings the alert's card into view and
+flashes it (`MainDeps.OpenDiskAlertSettings`, `SettingsPage.FocusDiskAlert`).
 
 ![Settings → Automation: the alert's card with its limits and the list of exceptions](images/disks_alert_settings.png)
 
-### 91.6 Known limits
+### 91.6 The Dashboard widgets
+
+Three widgets (`UI/Dash/Widgets/DiskWidgets.cs`), listed in the catalogue for every model. They
+read what the engine already holds in memory, at most every three seconds (the engine samples
+every three), and a click on any of them opens Status → Disks.
+
+| Type id | Name | Sizes | What it shows | Settings |
+| --- | --- | --- | --- | --- |
+| `core.diskToday` | Disk writes | 1x1, 2x1 | written to a disk since midnight, one number with its unit, "Today · Disk C" under it | disk, colour of the number, label |
+| `core.diskHours` | Disk writes, hours | 2x1, 4x1, 2x2, 4x2 | one bar per clock hour, the running hour on the right, the last sixty minutes as a figure | disk, hours in view (6, 12, 24, 48), colour of the bars, label |
+| `core.diskTop` | Writes the most | 2x1, 2x2, 4x1, 4x2 | the programs that wrote most (`DiskWrites.Programs`), a name, a figure and a bar per row, as many rows as fit | range (last hour, today, seven days), colour of the bars, label |
+
+![The three widgets: today's figure, the programs, the hours in two sizes](images/disks_dash_widgets.png)
+
+**The disk setting** is `sys` (the disk Windows is on, the default), `all`, or a drive letter;
+a letter that is not there now (an unplugged drive) shows the "nothing to show" note. The number
+of `core.diskToday` takes the colour of the day's level for one disk (§91.4) and the plain text
+colour for all disks together, where a per-disk level says nothing.
+
+**The hours** come from the per-disk counter (`DiskWrites.Hourly`, seven days of clock hours), so
+the first two widgets work with file tracking off. A tile one row high has no room for the
+figure's own line and the scale's figure: the figure moves beside the title when it fits before
+the corner of the tile's menu button, else to the middle of the line under the bars. The cursor
+over a bar frames it and names its hour and figure (`FollowsPointer`, `PaintPointer`).
+
+**The programs** need file tracking; with it off the tile says which switch it needs
+(`dash_disk_need_track`). The bar is a row's part of the largest row.
+
+The type ids go into the weekly statistics like every widget's; their names for the statistics
+panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WIDGET_NAMES`
+(20 kinds of 40 with them).
+
+### 91.7 Known limits
 
 - A file's last hour is 12 cells of five minutes, a drive's is 60 minutes.
 - The program of a file is the first one seen writing to it; bytes are not split between programs.
@@ -5356,12 +5396,13 @@ drawn control), the card's button, and the row menus on Status → Disks.
 - A future version of the three event providers is not decoded until its layout has been read
   from real events; file tracking then shows less, and the test log says how many records.
 
-### 91.7 Where it lives
+### 91.8 Where it lives
 
 | What | Where |
 | --- | --- |
 | counters, session, books, files, archive, export, clearing, the programs, the alert's check | `Core/DiskWrites.cs` |
 | the view, the week slide, the alert's card | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
+| the Dashboard widgets | `UI/Dash/Widgets/DiskWidgets.cs`, registered in `UI/Dash/DashRegistry.cs` |
 | the alert's settings | `SettingsPage.BuildDiskAlert` (Settings → Automation), the chips in `UI/Controls/ChipList.cs` |
 | the switches | `AppSettings.DiskTrackFiles` (off by default), `DiskWeeksTogether`, `DiskAlert*`; `TrayContext` starts and stops the engine, hands it the alert's limits and keeps both in step with imported settings |
 | texts | `Core/Lang.cs`, keys `dw_*` (the view) and `da_*` (the alert) |

@@ -782,6 +782,15 @@ covers the strip and every submenu.
 
 A new menu anywhere in the app gets the same look with the one `Apply` call.
 
+**Where a menu opens.** A menu opened from a spot inside the window (the "···" of a row, a chip)
+goes through `ThemedMenu.ShowNear(menu, owner, anchor)`: it themes the menu, measures it and
+shows it under the spot, wholly inside the working area of the screen the window is on. Showing
+it with `menu.Show(control, point)` at a spot near the window's right edge lets the menu stick
+out of that screen, and Windows Forms then moves the whole menu to the screen most of it lies
+on: with a second monitor to the right of a maximized window, the menu opened on the other
+monitor. `ShowNear` puts the menu's right edge on the spot's right edge (or the left edges
+together, for a spot at the left), and opens it above the spot when there is no room under it.
+
 **Checking.** The preview tool draws the menus without showing a window: `menu dark` and
 `menu light` build a strip shaped like the tray menu (every kind of line, one hovered), two of
 its submenus and the scene card's menu, and save them side by side; run it at `DPIUNAWARE=1`,
