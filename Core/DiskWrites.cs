@@ -1606,7 +1606,7 @@ internal static unsafe class DiskWrites
     // the alert's settings as one object, swapped whole: a check never sees the new limit with the old list
     private sealed record AlertConfig(bool On, long Hour, long Day, string[] Skip);
     private static volatile AlertConfig _alert = new(false, 0, 0, Array.Empty<string>());
-    private static readonly Dictionary<string, int> _alerted = new(StringComparer.OrdinalIgnoreCase);   // "P|program" / "F|folder" -> the day it was reported
+    private static readonly Dictionary<string, long> _alerted = new(StringComparer.OrdinalIgnoreCase);   // "P|program" / "F|folder" -> the minute it was reported (local ticks / minute, like _minute)
 
     /// <summary>Turns the alert on or off and sets its limits (bytes, 0 = no such limit) and the programs and folders it leaves alone.</summary>
     public static void SetAlert(bool on, long hourBytes, long dayBytes, IEnumerable<string> skip) =>
@@ -1660,7 +1660,14 @@ internal static unsafe class DiskWrites
         lock (_lock)
         {
             int today = _dayKey;
-            foreach (var k in _alerted.Where(kv => kv.Value != today).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
+            long nowMin = Interlocked.Read(ref _minute);
+            // A report is remembered with its minute. It counts for the day it was made in ("once a
+            // day"), and for sixty minutes whatever the day: the last hour runs across midnight, and
+            // what was reported at 23:50 is still in it at 00:10. Older entries are let go.
+            static int DayOfMinute(long minute) => DayKey(new DateTime(minute * TimeSpan.TicksPerMinute));
+            foreach (var k in _alerted.Where(kv => DayOfMinute(kv.Value) != today && nowMin - kv.Value >= 60).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
+            bool ReportedToday(string key) => _alerted.TryGetValue(key, out long at) && DayOfMinute(at) == today;
+            bool ReportedThisHour(string key) => _alerted.TryGetValue(key, out long at) && nowMin - at < 60;
             var sums = new Dictionary<(string Subject, int Disk), AlertSum>();
             foreach (var f in _files.Values)
             {
@@ -1668,7 +1675,7 @@ internal static unsafe class DiskWrites
                 long hour = HourOf(f), day = f.Days.TryGetValue(today, out long dv) ? dv : 0;
                 if (hour <= 0 && day <= 0) continue;
                 string folderKey = "F|" + GroupOf(f.Path).TrimEnd('\\');
-                if (f.Program.Length > 0 && _alerted.ContainsKey(folderKey)) continue;
+                if (f.Program.Length > 0 && (ReportedToday(folderKey) || ReportedThisHour(folderKey))) continue;
                 string key = f.Program.Length > 0 ? "P|" + f.Program : folderKey;
                 if (!sums.TryGetValue((key, f.Disk), out var s)) sums[(key, f.Disk)] = s = new AlertSum();
                 s.Hour += hour; s.Day += day;
@@ -1679,22 +1686,27 @@ internal static unsafe class DiskWrites
             (string Subject, int Disk) best = ("", -1); double bestOver = 0; bool bestDay = false;
             foreach (var kv in sums)
             {
-                double overHour = hourLimit > 0 ? kv.Value.Hour / (double)hourLimit : 0, overDay = dayLimit > 0 ? kv.Value.Day / (double)dayLimit : 0;
+                if (ReportedToday(kv.Key.Subject)) continue;
+                // reported less than an hour ago, on the day before: its last hour is still that news; only today's own figure can be new
+                bool lastHourTold = ReportedThisHour(kv.Key.Subject);
+                double overHour = hourLimit > 0 && !lastHourTold ? kv.Value.Hour / (double)hourLimit : 0, overDay = dayLimit > 0 ? kv.Value.Day / (double)dayLimit : 0;
                 double over = Math.Max(overHour, overDay);
-                if (over < 1 || over <= bestOver || _alerted.ContainsKey(kv.Key.Subject)) continue;
+                if (over < 1 || over <= bestOver) continue;
                 if (AlertSkipped(cfg.Skip, kv.Key.Subject[2..], kv.Key.Subject[0] == 'F')) continue;
                 best = kv.Key; bestOver = over; bestDay = overHour < 1;   // the hour's limit is the more urgent news when both are passed
             }
             if (best.Subject.Length > 0)
             {
                 var s = sums[best];
-                _alerted[best.Subject] = today;
+                _alerted[best.Subject] = nowMin;
                 string letters = _disks.FirstOrDefault(d => d.Number == best.Disk)?.Letters ?? "";
                 hit = new WriteAlert(best.Subject[2..], best.Subject[0] == 'F', bestDay, bestDay ? s.Day : s.Hour, best.Disk, letters, bestDay ? s.TopDay : s.TopHour);
             }
         }
         if (hit == null) return;
         Note($"alert: {(hit.Folder ? "folder" : "program")} {hit.Subject}, {(hit.Day ? "today" : "last hour")} {hit.Bytes / 1048576} MB, disk {hit.Disk}");
+        // "reported" goes into the history file at once, not with the next ten-minute save: an app that ends badly must not report the same thing again today
+        try { Save(); } catch { }
         try { Alert?.Invoke(hit); } catch { }
     }
 
@@ -2397,7 +2409,9 @@ internal static unsafe class DiskWrites
         // disk number -> [when GhostDeck first read the drive's "written since new" (ticks), how many bytes it was then]
         public Dictionary<string, long[]> Life { get; set; } = new();
         // the alert: "P|program" / "F|folder" -> the day (yyyymmdd) it was reported, so a restart does not report it twice a day
-        public Dictionary<string, int> Alerted { get; set; } = new();
+        public Dictionary<string, int> Alerted { get; set; } = new();       // read only (the first builds with the alert kept the day); written as AlertedAt
+        // "P|program" / "F|folder" -> the minute it was reported (local ticks / minute)
+        public Dictionary<string, long> AlertedAt { get; set; } = new();
         // closed days the archive has to take again (yyyymmdd), so a restart does not forget them
         public List<int> ArchDirty { get; set; } = new();
         public long MinAt { get; set; }
@@ -2440,7 +2454,7 @@ internal static unsafe class DiskWrites
             long minute = Interlocked.Read(ref _minute), slot = Interlocked.Read(ref _slot5);
             sf.MinAt = minute; sf.SlotAt = slot;
             sf.ArchThrough = _archivedThrough;
-            foreach (var a in _alerted) sf.Alerted[a.Key] = a.Value;
+            foreach (var a in _alerted) sf.AlertedAt[a.Key] = a.Value;
             sf.ArchDirty.AddRange(_archDirty);
             foreach (var d in _disks)
             {
@@ -2504,7 +2518,10 @@ internal static unsafe class DiskWrites
         lock (_lock)
         {
             _archivedThrough = sf.ArchThrough;
-            if (sf.Alerted != null) foreach (var a in sf.Alerted) _alerted[a.Key] = a.Value;
+            if (sf.AlertedAt != null) foreach (var a in sf.AlertedAt) _alerted[a.Key] = a.Value;
+            // a file of the first builds with the alert: a report of today stays a report of today
+            long loadMinute = DateTime.Now.Ticks / TimeSpan.TicksPerMinute;
+            if (sf.Alerted != null) foreach (var a in sf.Alerted) if (a.Value == DayKey(DateTime.Today) && !_alerted.ContainsKey(a.Key)) _alerted[a.Key] = loadMinute;
             if (sf.ArchDirty != null) foreach (int day in sf.ArchDirty) _archDirty.Add(day);
             foreach (var kv in sf.Disks)
             {

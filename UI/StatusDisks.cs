@@ -1034,9 +1034,10 @@ public sealed partial class StatusPage
     /// program), "Show details" (the list on Status → Disks) and the button that puts the program
     /// or the folder on the list the alert leaves alone. The corner cross only closes it.
     /// </summary>
-    internal static GhostCardForm DiskAlertCard(DiskWrites.WriteAlert a, Action details, Action skip)
+    /// <param name="when">The time of the alert, for a card shown later than the alert itself (it waited behind another card): the sentence speaks of "the last hour" as it was then. "" = shown at once.</param>
+    internal static GhostCardForm DiskAlertCard(DiskWrites.WriteAlert a, Action details, Action skip, string when = "")
     {
-        string text = DiskAlertText(a);
+        string text = (when.Length > 0 ? when + "  ·  " : "") + DiskAlertText(a);
         string body = a.Path.Length > 1 && !a.Folder ? text + "\n\n" + a.Path : text;
         return new DiskAlertForm(body, Lang.T(a.Folder ? "da_skip_folder" : "da_skip_prog"), details) { Quiet = true, LaterAction = skip };
     }

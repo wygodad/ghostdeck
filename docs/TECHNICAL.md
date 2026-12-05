@@ -5378,8 +5378,11 @@ setting is labelled "Daily limit (from midnight)". The settings reach the engine
 swapped whole (`AlertConfig`), so a check never sees a new limit with the old list.
 
 **What is reported.** The subject furthest above its limit, once; the next one follows a minute
-later. A subject is not reported again the same day, on any disk (`_alerted`, kept in the history
-file under `Alerted`, so a restart does not repeat it). The files of a folder that was reported
+later. A subject is not reported again the same day, on any disk. A report is remembered with
+its minute (`_alerted`, in the history file as `AlertedAt`) and written to the file at once, not
+with the next ten-minute save, so an app that ends badly does not report the same thing again. It
+also counts for sixty minutes whatever the day: the last hour runs across midnight, and what was
+reported at 23:50 is still in it at 00:10; only the new day's own figure can be news in that hour. The files of a folder that was reported
 today are left out of the programs' sums: a program recognised for them afterwards is not a second
 piece of news. When both limits are passed, the report speaks of the last hour.
 `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
@@ -5400,7 +5403,12 @@ The weekly statistics and the model report hold none of this.
 
 **The card** (`StatusPage.DiskAlertCard`, tag `//DISK-WRITE`, shown without taking the focus) has
 "Show details", which opens Status → Disks, and a button that puts the program or the folder on
-the list of exceptions. The corner cross only closes it.
+the list of exceptions. The corner cross only closes it. One card is open at a time
+(`TrayContext.ShowNextDiskAlertCard`): alerts can follow each other a minute apart, and cards
+opened at the same spot would hide each other. The next card opens when the one before it is
+closed; a card that waited two minutes or more starts with the time of its alert, because "the
+last hour" in its sentence is the hour as it was then. A subject put on the list of exceptions
+while its card waited gets no card.
 
 **Exceptions** (`DiskAlertSkip`, `DiskWrites.AlertSkipped`): a program by its name, with or
 without ".exe", in any case; a folder by its path, and a folder on the list covers the folders

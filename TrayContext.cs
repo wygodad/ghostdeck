@@ -3671,11 +3671,36 @@ public sealed class TrayContext : ApplicationContext
         if (_settings.DiskAlertOsd) _osd.ShowProfile(OsdPrefix + Lang.T("da_title"), text, Theme.Amber, minSeconds: 5);
         if (_settings.DiskAlertCard)
         {
-            // the card names the file written to most, opens the list, or puts the program on the list of exceptions
-            void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
-            StatusPage.DiskAlertCard(a, Details, () => SkipDiskAlert(a.Subject, a.Folder)).Show();
+            _diskAlertWaiting.Enqueue((a, DateTime.Now));
+            ShowNextDiskAlertCard();
         }
         ChangeLog.Add(ChangeSource.Disk, text, a.Path.Length > 1 ? a.Path : "");
+    }
+
+    // One card of the disk write alert at a time. Alerts can follow each other a minute apart (the
+    // alert switched on late in a day of heavy writing), and cards opened at the same spot would
+    // lie on top of each other, the first one hidden. A card that waited says the time of its alert.
+    private readonly Queue<(DiskWrites.WriteAlert Alert, DateTime At)> _diskAlertWaiting = new();
+    private GhostCardForm? _diskAlertCard;
+
+    private void ShowNextDiskAlertCard()
+    {
+        if (_diskAlertCard is { IsDisposed: false }) return;
+        while (_diskAlertWaiting.Count > 0)
+        {
+            var (a, at) = _diskAlertWaiting.Dequeue();
+            if (!_settings.DiskAlertEnabled || !_settings.DiskAlertCard) { _diskAlertWaiting.Clear(); return; }   // switched off while cards waited
+            if (DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) continue;                 // put on the list while it waited
+            // the card names the file written to most, opens the list, or puts the program on the list of exceptions
+            void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
+            string when = (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
+            var card = StatusPage.DiskAlertCard(a, Details, () => SkipDiskAlert(a.Subject, a.Folder), when);
+            _diskAlertCard = card;
+            // the next card comes once this one's closing is over, not from inside it
+            card.FormClosed += (_, _) => { _diskAlertCard = null; (_ui ?? SynchronizationContext.Current)?.Post(_ => ShowNextDiskAlertCard(), null); };
+            card.Show();
+            return;
+        }
     }
 
     /// <summary>Puts a program (by name) or a folder (by path) on the list the disk write alert leaves alone.</summary>
