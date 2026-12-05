@@ -54,6 +54,11 @@ internal static class DashRegistry
         new DashWidgetDef("core.histTemps",   "dash_w_hist_temps", Sz((4, 2), (2, 2)), Always, (d, o) => new HistoryWidget(d, o, HistoryWidget.Kind.Temps)) { StyleColorKey = "cpuc" },
         new DashWidgetDef("core.histFans",    "dash_w_hist_fans",  Sz((4, 2), (2, 2)), Always, (d, o) => new HistoryWidget(d, o, HistoryWidget.Kind.FanTarget)) { StyleColorKey = "cpuc" },
         new DashWidgetDef("core.histRpm",     "dash_w_hist_rpm",   Sz((4, 2), (2, 2)), Always, (d, o) => new HistoryWidget(d, o, HistoryWidget.Kind.Rpm)) { StyleColorKey = "cpuc" },
+        // disk writes (Status → Disks): today's figure for a disk, the hours as bars, the programs that wrote most.
+        // The first two read the per-disk counter, which always runs; the third needs file tracking and says so when it is off.
+        new DashWidgetDef("core.diskToday",   "dash_w_disk_today", Sz((1, 1), (2, 1)), Always, (d, o) => new DiskTodayWidget(d, o)) { StyleColorKey = "color" },
+        new DashWidgetDef("core.diskHours",   "dash_w_disk_hours", Sz((2, 1), (4, 1), (2, 2), (4, 2)), Always, (d, o) => new DiskHoursWidget(d, o)) { StyleColorKey = "color" },
+        new DashWidgetDef("core.diskTop",     "dash_w_disk_top",   Sz((2, 1), (2, 2), (4, 1), (4, 2)), Always, (d, o) => new DiskTopWidget(d, o)) { StyleColorKey = "color" },
         // (1.44) the community numbers; listed only while statistics are on (the view is the return for sharing)
         new DashWidgetDef("core.community",   "dash_w_community", Sz((4, 1), (4, 2)), Always, (d, o) => new CommunityWidget(d, o)) { Listed = d => Stats.Active(d.Settings) },
     };
