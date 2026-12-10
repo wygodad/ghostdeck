@@ -11,6 +11,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Titan 18 HX Dragon Edition, Titan 18 HX AI A2XWJG** (`1824EMS1`, model database 20270109,
+  [#417](../../issues/417), thanks @Kracin-mgdn) - the entry gains the name A2XWJG, which the laptop itself reports; the
+  owner's extended power test read every profile back as written with 0 % drift, Silent did Balanced's work on slower
+  fans and Extreme added 18 % at 90 W until the test's 99 °C guard stopped it. The owner joins the model's credit.
 - **New model: Alpha 15 A3DDK** (`16U6EMS1`, model database 20270108, [#403](../../issues/403)) - a
   board of the Dragon Center generation that is in neither the database nor msi-ec until now, added with that generation's
   block layout and standard recipes so its backup path test can run; profile switching stays locked until it passes.

@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270108;
+    public const int DataVersion = 20270109;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -588,10 +588,18 @@ public static class Devices
         // single-byte read showed 7709 / 7966 rpm, i.e. the low bytes 0x3E / 0x3C of the pairs
         // 0x013E / 0x013C = ~1500 / ~1510 rpm, in line with HWiNFO64. The earlier capture
         // (FB/F3 = ~1900-1970 RPM) sat in the zone where both formats read the same.
-        new() { Name = "MSI Titan 18 HX Dragon Edition", FirmwarePrefixes = new[] { "1824EMS1" }, Tier = Tier.Tested,
+        //   Second retail name (issues #416/#417, Kracin-mgdn, firmware .108, RTX 5090): the owner
+        //   gives the machine as a Titan 18 HX AI A2XWJG, and the app showed that name from the
+        //   laptop itself in the power-test report. Extended power test (#417, app 1.48.0,
+        //   CPU+GPU load): every phase read back as the recipes, 0 % drift; Silent 101 % of
+        //   Balanced's work on fans at 2708 vs 3680 rpm ("quieter, not slower"); Extreme 118 % at
+        //   90 vs 55 W and 5774 MHz, where the CPU reached 99 C and the test's own 99 C / 5 s
+        //   guard stopped the run. The owner's MSI Center 2.0.76 capture (#416) held C1/1D in all
+        //   four columns, so it was not switched.
+        new() { Name = "MSI Titan 18 HX Dragon Edition, Titan 18 HX AI A2XWJG", FirmwarePrefixes = new[] { "1824EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Mung-Bean-Monkey, stream-posts-spec", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/23",
-                CreditIssues = Issues("Mung-Bean-Monkey:23,24; stream-posts-spec:330") },
+                Credit = "Mung-Bean-Monkey, stream-posts-spec, Kracin-mgdn", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/23",
+                CreditIssues = Issues("Mung-Bean-Monkey:23,24; stream-posts-spec:330; Kracin-mgdn:417") },
 
         // Bravo 15 B7ED (158PIMS1) — owner per-scenario dump (issue #25) confirms shift/fan 1:1
         // (0xD2 C1/C1/C4/C2, 0xD4 1D/0D/0D/0D). Like the Crosshair (the other tested AMD board),
