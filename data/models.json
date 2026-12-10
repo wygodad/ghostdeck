@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270110,
+  "dataVersion": 20270111,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -4480,7 +4480,8 @@
         "AiM-lab-owl": [
           391,
           393,
-          395
+          395,
+          424
         ]
       },
       "added": "2026-10-01",

@@ -15,6 +15,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   [#417](../../issues/417), thanks @Kracin-mgdn) - the entry gains the name A2XWJG, which the laptop itself reports; the
   owner's extended power test read every profile back as written with 0 % drift, Silent did Balanced's work on slower
   fans and Extreme added 18 % at 90 W until the test's 99 °C guard stopped it. The owner joins the model's credit.
+- **Pulse A16 AI+ C3HWFKG** (`15PKIMS1`, model database 20270111, [#424](../../issues/424), thanks @AiM-lab-owl) - a
+  capture with all four scenarios switched matches the recipes; added to the owner's credit for this model.
 - **Katana 17 B12UCXK / B12VGK / B12VEK is tested** (`17L5EMS2`, model database 20270110, [#419](../../issues/419) /
   [#420](../../issues/420) / [#421](../../issues/421), thanks @AiM-lab-owl) - a capture with all four scenarios switched
   matches the recipes, and a clean power test shows Silent capping power (90 % of Balanced's work, 30 vs 37 W) and Extreme

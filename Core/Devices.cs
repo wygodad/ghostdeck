@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270110;
+    public const int DataVersion = 20270111;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1627,12 +1627,15 @@ public static class Devices
         //   back as written): Silent 86% of Balanced's work at 31 vs 48 W CPU (2798 vs ~3220 MHz,
         //   60 vs 65-67 C, ~2450 vs 3400-3670 rpm), Extreme 127% at 87 W (4072 MHz, 86 C) -
         //   agreeing with #228. His profile capture (#391) has four identical columns (C4/8D), no
-        //   switching.
+        //   switching. His second capture (#424, app 1.48.0) switched all four scenarios: shift
+        //   C1/C1/C4/C2, fan 1D/0D/8D/0D (8D = his own Advanced curve), 0xEB=00 throughout (no
+        //   super-battery register in the recipe) - the recipes 1:1, all three checks ticked.
+        //   0xD6 read 05/05/03/05 - observation only.
         new() { Name = "MSI Pulse A16 AI+ C3HWFKG",         FirmwarePrefixes = new[] { "15PKIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "Xakson, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
-                CreditIssues = Issues("Xakson:228,229; AiM-lab-owl:391,393,395") },
+                CreditIssues = Issues("Xakson:228,229; AiM-lab-owl:391,393,395,424") },
         new() { Name = "MSI GV62 8RD",                      FirmwarePrefixes = new[] { "16JFEMS1" }, Tier = Tier.Experimental, ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Thin GF63 12HW",                FirmwarePrefixes = new[] { "16R7IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Thin 15 B12UCX / B12VE (16R8IMS2) - fan curve VERIFIED (issue #111): the test curve sits
