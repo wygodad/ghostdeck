@@ -11,6 +11,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **GS66 Stealth 10UE / 10UH is a tested model** (`16V3EMS1`, model database 20270112, [#354](../../issues/354), thanks
+  @bankarbengt) - its backup path test had passed with the fan-curve step, and the owner has now confirmed Silent
+  noticeably quieter than Balanced under a light load and switching stable with all four profiles. Fan Boost stays
+  unavailable on this model ([BACKUP-PATH.md](docs/BACKUP-PATH.md)).
 - **Titan 18 HX Dragon Edition, Titan 18 HX AI A2XWJG** (`1824EMS1`, model database 20270109,
   [#417](../../issues/417), thanks @Kracin-mgdn) - the entry gains the name A2XWJG, which the laptop itself reports; the
   owner's extended power test read every profile back as written with 0 % drift, Silent did Balanced's work on slower

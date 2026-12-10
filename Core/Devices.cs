@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270111;
+    public const int DataVersion = 20270112;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2345,7 +2345,12 @@ public static class Devices
         //   that unit showed as unsupported; the board code 16V3 now leads it to this entry. The
         //   16V3ENV1 line is deliberately not added as a second prefix: with two prefixes on one
         //   board a machine whose EC version cannot be read would no longer be identified.
-        new() { Name = "MSI GS66 Stealth 10UE / 10UH", FirmwarePrefixes = new[] { "16V3EMS1" }, Tier = Tier.Experimental,
+        //   TESTED (10 Dec 2026, issue #354): the first owner confirmed the two checks the path
+        //   test cannot make - Silent noticeably quieter than Balanced under a light load, and
+        //   switching stable with all four profiles working. The same owner reached Cooler Boost
+        //   by writing EC 0x98 bit 7 (0x02 off / 0x82 on) through a kernel driver (PawnIO); GhostDeck
+        //   loads no driver and the data blocks expose no such slot, so Fan Boost stays off here.
+        new() { Name = "MSI GS66 Stealth 10UE / 10UH", FirmwarePrefixes = new[] { "16V3EMS1" }, Tier = Tier.Tested,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #354
                 // Fan curve VERIFIED by the same path test: with every speed slot of the CPU table
