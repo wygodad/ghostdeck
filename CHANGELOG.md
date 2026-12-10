@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+### Changed
+- **GF63 Thin 9SC: the fan curve is on** (`16R3EMS1`, model database 20270106, [#368](../../issues/368), thanks
+  @kilimon) - a second owner's backup path test on 1.48.0 passed after a cold boot with no MSI software, and its curve step
+  showed the fan following the raised table (3106 to 3701 rpm while the processor cooled), so the fan-curve editor is now
+  available on this model ([BACKUP-PATH.md](docs/BACKUP-PATH.md)). The owner joins the model's credit.
+
 ## [1.48.0] - 2026-12-05
 ### Added
 - **Status → Disks: how much is written to each drive, and by what.** A sixth view on the Status page has a card per physical drive: the rate now, the last hour as a line, the figures for the last hour, today and since the drive was new, seven days as bars you can move back week by week, the drive's own wear figure and what is left of its rated endurance. A day's figure is coloured by how much it is (up to 30 GB, 30 to 100 GB, above). These totals come from the drive's own counter, are always on and cost next to nothing. With the switch *Track files and programs* (off by default) the view also lists the ten programs that wrote most and, drive by drive, the folders and files the bytes went to, for the last hour, today, 7 days, 30 days, a year or all time. The Windows registry has a row of its own: its files are written by Windows for whoever changes the registry, so the row names the programs that change it, each with its share and the key it changes most (from short samples, and the row's card says so). Thirty days are kept in detail, older days by folder with no time limit; a card shows what the history takes on the disk, deletes it month by month and exports a range as CSV. Nothing is sent anywhere. See [TECHNICAL.md](docs/TECHNICAL.md) §91 and the [FAQ](docs/FAQ.md).

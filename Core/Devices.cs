@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270105;
+    public const int DataVersion = 20270106;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2257,11 +2257,19 @@ public static class Devices
         //   inconclusive: duty already 85 (the table's top value) at 95 C before the raise, so no
         //   FanCurve. Tested on 12 Nov 2026: the owner confirmed Silent audibly quiet and switching
         //   stable (no crashes, no stuck fans) - the two checks the test cannot make.
+        //   Second owner (issue #368, kilimon, the same EC version and BIOS, no MSI software at
+        //   all): path test PASSED on 6 Dec 2026 (app 1.48.0, cold boot, start value 0x80 accepted
+        //   and restored): every profile read back as written, Super Battery 29 % of Extreme's
+        //   work. Fan curve VERIFIED by the same run: with every speed slot of the CPU table raised
+        //   to 62 (table 0 55 64 73 76 82 88 | 35 38 42 45 50 55 62) and the fan mode at 0x8D, the
+        //   fan went 3106 -> 3701 RPM in the comfort shift mode while the CPU cooled 8 C, and 3720
+        //   in turbo. Block-slot addressing as on the GE66 Raider 10SF and the GS66 10UE / 10UH.
         new() { Name = "MSI GF63 Thin 9SC", FirmwarePrefixes = new[] { "16R3EMS1" }, Tier = Tier.Tested,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #344
-                Credit = "Heroofdarkness7788", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/344",
-                CreditIssues = Issues("Heroofdarkness7788:344") },
+                FanCurve = new FanCurveSpec(0x8D, CpuTempBase: 0x69, CpuSpeedBase: 0x72, GpuTempBase: 0x81, GpuSpeedBase: 0x8A, Points: 6, Verified: true),
+                Credit = "Heroofdarkness7788, kilimon", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/344",
+                CreditIssues = Issues("Heroofdarkness7788:344; kilimon:368") },
         new() { Name = "MSI GF63 Thin 10SCX / 10SCS", FirmwarePrefixes = new[] { "16R4EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI GF63 Thin 9SCSR", FirmwarePrefixes = new[] { "16R4EMS2" }, Tier = Tier.Experimental,
