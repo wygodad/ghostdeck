@@ -262,10 +262,12 @@ public static class EcBlocks
         return "";
     }
 
-    // MSI BIOS versions read E + <4-character board code> + <platform letter> + "MS" + "." +
-    // revision: E16W2IMS.105 (Intel), E15CKAMS.10C (AMD). The EC firmware of the same board
-    // reads <board code> + "EMS1". Only the board code is shared, so only that is extracted.
-    private static readonly Regex BiosPattern = new(@"^E([0-9A-Z]{4})[A-Z]MS\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // MSI BIOS versions read E + <4-character board code> + <three letters> + "." + revision:
+    // E16W2IMS.105 (Intel), E15CKAMS.10C (AMD), and on some units another letter pair than
+    // "MS", e.g. E16V3INV.102 on a GS66 Stealth 10UH whose EC firmware reads 16V3ENV1 (#415).
+    // The EC firmware of the same board reads <board code> + "EMS1" (or that other pair). Only
+    // the board code is shared, so only that is extracted.
+    private static readonly Regex BiosPattern = new(@"^E([0-9A-Z]{4})[A-Z]{3}\.", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Board code from a BIOS version string, or null when the string has another shape.</summary>
     public static string? BoardFromBios(string biosVersion)

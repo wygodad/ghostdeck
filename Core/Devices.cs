@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270106;
+    public const int DataVersion = 20270107;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2305,6 +2305,14 @@ public static class Devices
         //   written, Super Battery C2/0D included, the original state confirmed afterwards, Super
         //   Battery 64 % of Extreme's work (1709 vs 2208 MHz). Tested once the owner confirms the
         //   two checks the test cannot make.
+        //   Second owner (issue #415, paehler, a GS66 Stealth 10UH with BIOS E16V3INV.102 and, by
+        //   the owner, EC 16V3ENV1.100; Dragon Center 2.0.158): block report with all four
+        //   scenarios switched - System[7] C1/C1/C4/C2, System[9] 1D/0D/0D/0D, the recipes 1:1,
+        //   Super Battery included (the first capture that confirms it here); System[8] 83/83/83/80
+        //   as in #354. The "INV" BIOS shape was not recognised before (EcBlocks.BiosPattern), so
+        //   that unit showed as unsupported; the board code 16V3 now leads it to this entry. The
+        //   16V3ENV1 line is deliberately not added as a second prefix: with two prefixes on one
+        //   board a machine whose EC version cannot be read would no longer be identified.
         new() { Name = "MSI GS66 Stealth 10UE / 10UH", FirmwarePrefixes = new[] { "16V3EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #354
@@ -2313,8 +2321,8 @@ public static class Devices
                 // mode at 0x8D, the fan went 2840 -> 4736 RPM in the comfort shift mode and 6516 in
                 // turbo. Block-slot addressing as on the GE66 Raider 10SF.
                 FanCurve = new FanCurveSpec(0x8D, CpuTempBase: 0x69, CpuSpeedBase: 0x72, GpuTempBase: 0x81, GpuSpeedBase: 0x8A, Points: 6, Verified: true),
-                Credit = "bankarbengt", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/354",
-                CreditIssues = Issues("bankarbengt:354") },
+                Credit = "bankarbengt, paehler", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/354",
+                CreditIssues = Issues("bankarbengt:354; paehler:415") },
         // GL65 Leopard 10SFK (issue #362, nogitjusthub, EC 16U7EMS1.106, Dragon Center 2.0.126,
         // app 1.46.0): no MSI_ACPI methods; block report in the Dragon Center-era layout (System
         // 21 / CPU 19 / VGA 18 / AP 8 instances). Switching Dragon Center scenarios moved

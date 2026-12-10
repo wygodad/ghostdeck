@@ -4,7 +4,16 @@ All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Fixed
+- **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
+  @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
+  BIOS reads `E16V3INV.102` (EC `16V3ENV1`) showed as unsupported. Any three letters after the board code are accepted now,
+  and the board code leads such a unit to its model as before.
+
 ### Changed
+- **GS66 Stealth 10UE / 10UH** (`16V3EMS1`, model database 20270107, [#415](../../issues/415), thanks @paehler) - a second
+  owner's block report with all four scenarios switched in Dragon Center matches the recipes, Super Battery included; the
+  owner joins the model's credit.
 - **GF63 Thin 9SC: the fan curve is on** (`16R3EMS1`, model database 20270106, [#368](../../issues/368), thanks
   @kilimon) - a second owner's backup path test on 1.48.0 passed after a cold boot with no MSI software, and its curve step
   showed the fan following the raised table (3106 to 3701 rpm while the processor cooled), so the fan-curve editor is now
