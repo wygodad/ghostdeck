@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270109;
+    public const int DataVersion = 20270110;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1830,10 +1830,21 @@ public static class Devices
         //   scenario. The curve check found the test curve at 0x72/0x8A again. Its full dump read
         //   0xC8:0xC9 / 0xCA:0xCB = 00:84 / 00:95 (~3620 / ~3210 rpm, the coinciding zone), so RPM
         //   stays off.
-        new() { Name = "MSI Katana 17 B12UCXK / B12VGK / B12VEK", FirmwarePrefixes = new[] { "17L5EMS2" }, Tier = Tier.Experimental,
+        //   TESTED by measurement (AiM-lab-owl, firmware .111, MSI Center 2.0.48, app 1.48.0): his
+        //   capture (#419) switched all four scenarios and matches StdRecipes 1:1 (real Silent 1D,
+        //   0xEB=0F only in Super Battery; Extreme 0xD4=8D = his own Advanced curve), all three checks
+        //   ticked; his extended power test (#421, CPU+GPU load) is clean - every phase read back as
+        //   written, Balanced 100/101/101: Silent 90% of Balanced's work at 4194 vs ~4660 MHz, 30 vs
+        //   37 W, CPU 79 vs 94 C; Extreme 105% at 4903 MHz, 42 W. His curve check (#420) found the
+        //   test curve at 0x72/0x8A once more.
+        //   RPM ON as 16-bit wide-tach pairs: the #420 dump reads 0xC8:0xC9 = 01:0F and 0xCA:0xCB =
+        //   01:3D (~1760 / ~1510 rpm) - the live high byte the note above was waiting for, the
+        //   sibling 17L5EMS1 format. 0x34 read 00/00/01/00 in #419 - observation only.
+        new() { Name = "MSI Katana 17 B12UCXK / B12VGK / B12VEK", FirmwarePrefixes = new[] { "17L5EMS2" }, Tier = Tier.Tested,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "Dkrimz, bel5656, Kamiliukass", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/125",
-                CreditIssues = Issues("Dkrimz:124,125,126; bel5656:277,319; Kamiliukass:332,333") },
+                Credit = "Dkrimz, bel5656, Kamiliukass, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/421",
+                CreditIssues = Issues("Dkrimz:124,125,126; bel5656:277,319; Kamiliukass:332,333; AiM-lab-owl:419,420,421") },
         // Katana 17 HX B14WGK (17L7EMS1) - fan curve VERIFIED (issue #266, kaszaslevi04, firmware
         // .106, MSI Center 2.0.48): the test curve sits byte for byte at the shipped 0x72/0x8A. His
         // scenario capture (issue #265) matches StdRecipes 1:1 with a real Silent (0xD4=1D), zero

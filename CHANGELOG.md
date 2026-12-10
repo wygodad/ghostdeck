@@ -15,6 +15,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   [#417](../../issues/417), thanks @Kracin-mgdn) - the entry gains the name A2XWJG, which the laptop itself reports; the
   owner's extended power test read every profile back as written with 0 % drift, Silent did Balanced's work on slower
   fans and Extreme added 18 % at 90 W until the test's 99 °C guard stopped it. The owner joins the model's credit.
+- **Katana 17 B12UCXK / B12VGK / B12VEK is tested** (`17L5EMS2`, model database 20270110, [#419](../../issues/419) /
+  [#420](../../issues/420) / [#421](../../issues/421), thanks @AiM-lab-owl) - a capture with all four scenarios switched
+  matches the recipes, and a clean power test shows Silent capping power (90 % of Balanced's work, 30 vs 37 W) and Extreme
+  adding 5 %. The fan speed readout is on for this model, as 16-bit pairs. The owner joins the model's credit.
 - **New model: Alpha 15 A3DDK** (`16U6EMS1`, model database 20270108, [#403](../../issues/403)) - a
   board of the Dragon Center generation that is in neither the database nor msi-ec until now, added with that generation's
   block layout and standard recipes so its backup path test can run; profile switching stays locked until it passes.
