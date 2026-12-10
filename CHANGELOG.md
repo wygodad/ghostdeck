@@ -11,6 +11,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **New model: Alpha 15 A3DDK** (`16U6EMS1`, model database 20270108, [#403](../../issues/403)) - a
+  board of the Dragon Center generation that is in neither the database nor msi-ec until now, added with that generation's
+  block layout and standard recipes so its backup path test can run; profile switching stays locked until it passes.
 - **GS66 Stealth 10UE / 10UH** (`16V3EMS1`, model database 20270107, [#415](../../issues/415), thanks @paehler) - a second
   owner's block report with all four scenarios switched in Dragon Center matches the recipes, Super Battery included; the
   owner joins the model's credit.
