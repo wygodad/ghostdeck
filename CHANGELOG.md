@@ -11,6 +11,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Delta 15 A5EFK** (`15CKEMS1`, model database 20270113, [#367](../../issues/367), thanks @tanjamado) - a third
+  owner's MSI Center capture with the scenarios switched matches the recipes for Balanced, Extreme and Super Battery, and
+  the backup path test passed on that laptop; the owner joins the model's credit.
 - **GS66 Stealth 10UE / 10UH is a tested model** (`16V3EMS1`, model database 20270112, [#354](../../issues/354), thanks
   @bankarbengt) - its backup path test had passed with the fan-curve step, and the owner has now confirmed Silent
   noticeably quieter than Balanced under a light load and switching stable with all four profiles. Fan Boost stays

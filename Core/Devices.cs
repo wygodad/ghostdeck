@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270112;
+    public const int DataVersion = 20270113;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2248,9 +2248,17 @@ public static class Devices
                 //   zeros sent fan 2 to full speed (45/0 -> 3834 rpm), a table 1 of all zeros stopped
                 //   fan 1. Sweep: 30/45/60/80/100/150 % = 2628/2706/3077/3504/3934/3913 rpm (CPU)
                 //   and 2408/2618/3031/3404/3769/3809 (GPU): nothing above 100 %, reaction 1-2 s.
+                //   Third owner (issue #367, tanjamado, BIOS E15CKAMS.103, MSI Center 2.0.75): the first
+                //   MSI Center capture from this board with the scenarios switched - System[7]
+                //   C2/C1/C4/C2, System[9] 0D throughout: Balanced / Extreme / Super Battery match the
+                //   recipes, the vendor's Silent tile is the Super Battery state. Path test PASSED on
+                //   10 Dec 2026 (app 1.48.0, MSI services running): every profile read back as written,
+                //   Super Battery 73 % of Extreme's work. System[8] read 80 in Silent / Super Battery and
+                //   83 in Balanced / Extreme, and the owner confirms the keyboard light turns off in the
+                //   vendor's eco mode - an observation only; no backlight slot without the level steps.
                 FanCurve = new FanCurveSpec(0x8D, CpuTempBase: 0x69, CpuSpeedBase: 0x72, GpuTempBase: 0x81, GpuSpeedBase: 0x8A, Points: 6, Verified: true),
-                Credit = "FabioBros28, SavAlexander, stilnovina30", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/48",
-                CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352") },
+                Credit = "FabioBros28, SavAlexander, stilnovina30, tanjamado", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/48",
+                CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352; tanjamado:367") },
         new() { Name = "MSI Modern 15 B7M", FirmwarePrefixes = new[] { "15HKEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         // GS65 Stealth Thin 8RF (issue #408, tinguspingus8, EC 16Q2EMS1.T40, BIOS E16Q2IMS.112,
