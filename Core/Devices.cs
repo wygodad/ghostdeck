@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270112;
+    public const int DataVersion = 20270113;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1346,7 +1346,38 @@ public static class Devices
                 Credit = "Flo827", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/127",
                 CreditIssues = Issues("Flo827:127,128,129") },
         new() { Name = "MSI Summit E16 AI Studio A1VETG",   FirmwarePrefixes = new[] { "1596EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige A16 AI+ A3HMG",        FirmwarePrefixes = new[] { "159KIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Prestige A16 AI+ A3HMG / Summit A16 AI+ A3HMTG (159KIMS1, board MS-159K). The Summit name and
+        // these notes come from an owner's extensive analysis of a Summit A16 AI+ A3HMTG, EC 159KIMS1.110,
+        // with MSI Center S (EC dumps, fan-table write tests and rpm logs, December 2026), and from the
+        // app's power test, two-table test and fan-curve report (2026-12-11). MSI Center S offers no
+        // custom fan curve on this model, so the tracer values were written to the EC directly instead of
+        // set in MSI Center: the report's match shows the addresses read back, not where MSI software
+        // writes. The entry stays Experimental and the curve unverified.
+        //   Two-table test (both tables flat, 20 s per pair, rpm over the last 5 s, CPU at 34-35 C):
+        //     table 1 / table 2 (%)   25/25   25/45   45/25   45/45    0/45    45/0
+        //     fan 1 (rpm)              1726    2749    2774    2736    2749    2736
+        //     fan 2 (rpm)              1526    2761    2736    2724    2736    2749
+        //   Both fans run at the higher of the two tables: 0 % in one table changes nothing while the
+        //   other asks for 45 %, so a curve takes effect only when it is written into both tables.
+        //   Tachometers: 16-bit pairs 0xC8:0xC9 / 0xCA:0xCB, rpm = 480000 / raw. Fan 1 read 0x00EC =
+        //   2,034 rpm at 33 %, 0x00B1 = 2,712 at 45 %, 0x0071 = 4,248 at 70 %, 0x005C = 5,217 at 85 %.
+        //   With the tracer at 42 C (first table asking 25 %, the second 30 %) the pairs read
+        //   0x0104 / 0x010C = 1,846 / 1,791 rpm: both fans at about 30 %.
+        //   Fan tables: the family addresses hold. The stock second table starts with a 0 C threshold
+        //   (0x82 = 00, speeds 0x8A/0x8B both 33 %), so its 78 C -> 85 % step lies in the 7th slot
+        //   (0x87/0x90) that the editor leaves alone; the first table's 7th slot is 90 C -> 105 %
+        //   (0x6F/0x78). Hysteresis 0x79-0x7F = 00 05 03 03 02 02 05, 0x91-0x97 = 00 00 05 03 03 02 02.
+        //   The second table follows the CPU temperature (0x68); the first follows a slower sensor that
+        //   is usually idle, and its first speed (0x72) acts as a floor for both fans. 0x80 reads 0 even
+        //   under GPU load (no dGPU).
+        //   A curve with 25 % below 62 C and 33/45/55/70/85 % from 62/67/71/75/78 C, written into both
+        //   tables, held the fans at about 1,730 / 1,500 rpm at idle. After deep sleep the firmware
+        //   has its stock tables back, so a curve must be written again on resume.
+        //   MSI Center S scenarios as read back: Silent = shift 0xC2 + fan 0x1D, Balanced 0xC1/0x0D,
+        //   Performance 0xC4/0x0D (0xEB not recorded). Its Silent is the eco shift, like MSI Center's
+        //   ECO-Silent, so it is not evidence against the app's Silent recipe (0xC1/0x1D).
+        new() { Name = "MSI Prestige A16 AI+ A3HMG, Summit A16 AI+ A3HMTG", FirmwarePrefixes = new[] { "159KIMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 AI Studio B1VFG (15A2EMS1, board MS-15A2) - owner-verified by measurement
         // (issue #237, firmware .114, no MSI Center on the machine, a prefix absent from msi-ec;

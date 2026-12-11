@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270112,
+  "dataVersion": 20270113,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -3347,11 +3347,13 @@
       }
     },
     {
-      "name": "MSI Prestige A16 AI\u002B A3HMG",
+      "name": "MSI Prestige A16 AI\u002B A3HMG, Summit A16 AI\u002B A3HMTG",
       "prefixes": [
         "159KIMS1"
       ],
       "tier": "Experimental",
+      "cpuRpmAddr16": "0xC8",
+      "gpuRpmAddr16": "0xCA",
       "fanCurve": {
         "advancedModeValue": "0x8D",
         "cpuTempBase": "0x69",

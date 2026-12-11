@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Changed
+- **MSI Summit A16 AI+ A3HMTG is named on its entry** - it shares the board and firmware (`159KIMS1`, MS-159K) with the
+  Prestige A16 AI+ A3HMG and was already recognised under that name. Both fans' rpm now shows (16-bit tachometers
+  at 0xC8/0xCA, checked against the fan duty from 33 to 85 %), and the two-table test on it shows that both fans run
+  at the higher of the two fan-curve tables. The entry stays Experimental; an owner's extensive analysis of its fan
+  tables is recorded in the model notes. Model database 20270113.
+
 ### Fixed
 - **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
   @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
