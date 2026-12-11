@@ -11,6 +11,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Crosshair A16 HX E8WGXK is a tested model** (`265LIMS1`, model database 20270114, [#426](../../issues/426), thanks
+  @kern068) - the owner's power test read every profile back as written (4 % drift); Silent did 95 % of Balanced's work
+  at 76 W instead of 85 W on slower fans, and Extreme added 8 % at 114 W.
 - **Delta 15 A5EFK** (`15CKEMS1`, model database 20270113, [#367](../../issues/367), thanks @tanjamado) - a third
   owner's MSI Center capture with the scenarios switched matches the recipes for Balanced, Extreme and Super Battery, and
   the backup path test passed on that laptop; the owner joins the model's credit.

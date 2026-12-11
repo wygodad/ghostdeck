@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270113,
+  "dataVersion": 20270114,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -6102,7 +6102,7 @@
       "prefixes": [
         "265LIMS1"
       ],
-      "tier": "Experimental",
+      "tier": "Tested",
       "cpuRpmAddr16": "0xC8",
       "gpuRpmAddr16": "0xCA",
       "fanCurve": {
@@ -6120,10 +6120,12 @@
       "creditIssues": {
         "kern068": [
           404,
-          405
+          405,
+          426
         ]
       },
       "added": "2026-12-04",
+      "tested": "2026-12-11",
       "recipes": {
         "Silent": [
           "0xD2=0xC1",

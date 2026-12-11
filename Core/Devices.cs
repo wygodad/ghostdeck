@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270113;
+    public const int DataVersion = 20270114;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2014,10 +2014,13 @@ public static class Devices
         // byte-for-byte at 0x72 (19 23 2D 37 41 4B) and 0x8A (14 1E 28 32 3C 46), 0xD4=8D.
         // RPM: pairs 0xC8:C9 / 0xCA:CB as on 265KIMS1 (00:F3 / 00:FB in the capture, high bytes 00).
         // Observations only: 0xD3 83 -> 80 in Super Battery, 0xF5/0xF7 change with the scenario.
-        new() { Name = "MSI Crosshair A16 HX E8WGXK", FirmwarePrefixes = new[] { "265LIMS1" }, Tier = Tier.Experimental,
+        //   TESTED (11 Dec 2026): the same owner's power test (#426, app 1.48.0, CPU+GPU load, every
+        //   phase read back as the recipes, 4 % drift): Silent 95 % of Balanced's work at 76 vs 85 W
+        //   on fans at 2931 vs 3990 rpm; Extreme 108 % at 114 W, fans 4423 rpm.
+        new() { Name = "MSI Crosshair A16 HX E8WGXK", FirmwarePrefixes = new[] { "265LIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "kern068", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/404",
-                CreditIssues = Issues("kern068:404,405") },
+                CreditIssues = Issues("kern068:404,405,426") },
 
         // Vector A18 HX A9WHG (182LIMS1) — owner dump (issue #54) shows the same picture as its Raider
         // sibling: recipe matches, 0xEB stays 00 in Super Battery → dropped. All three hardware
