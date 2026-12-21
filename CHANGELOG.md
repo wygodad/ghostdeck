@@ -11,6 +11,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Thin GF63 12VE / 12UCX** (`16R8IMS1`, model database 20270116, [#432](../../issues/432), thanks @isaac-68) - the
+  entry gains the name 12UCX; the owner's extended power test read every profile back as written with 0 % drift, Silent
+  did 88 % of Balanced's work at 20 W instead of 25 W, and Extreme added 24 % at 44 W. The owner joins the model's credit.
 - **New model: Crosshair 16 HX E14WGK** (`2653EMS1`, model database 20270115, [#428](../../issues/428),
   [#430](../../issues/430), thanks @AiM-lab-owl) - the owner's capture with all four scenarios switched matches the
   standard recipes, and the curve report puts both fan curves at the usual addresses. Fan speed is read from both

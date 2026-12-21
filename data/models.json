@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270115,
+  "dataVersion": 20270116,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -358,7 +358,7 @@
       }
     },
     {
-      "name": "MSI Thin GF63 12VE",
+      "name": "MSI Thin GF63 12VE / 12UCX",
       "prefixes": [
         "16R8IMS1"
       ],
@@ -377,7 +377,7 @@
         "verified": true,
         "singleFan": true
       },
-      "credit": "fwbvng, xXSonicSoundsXx",
+      "credit": "fwbvng, xXSonicSoundsXx, isaac-68",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/21",
       "creditIssues": {
         "fwbvng": [
@@ -388,6 +388,9 @@
           320,
           321,
           322
+        ],
+        "isaac-68": [
+          432
         ]
       },
       "added": "2026-06-29",
