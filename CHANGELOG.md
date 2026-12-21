@@ -11,6 +11,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **New model: Crosshair 16 HX E14WGK** (`2653EMS1`, model database 20270115, [#428](../../issues/428),
+  [#430](../../issues/430), thanks @AiM-lab-owl) - the owner's capture with all four scenarios switched matches the
+  standard recipes, and the curve report puts both fan curves at the usual addresses. Fan speed is read from both
+  fans. The entry is experimental until a power test.
 - **Crosshair A16 HX E8WGXK is a tested model** (`265LIMS1`, model database 20270114, [#426](../../issues/426), thanks
   @kern068) - the owner's power test read every profile back as written (4 % drift); Silent did 95 % of Balanced's work
   at 76 W instead of 85 W on slower fans, and Extreme added 8 % at 114 W.

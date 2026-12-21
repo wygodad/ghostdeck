@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270114;
+    public const int DataVersion = 20270115;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2182,6 +2182,19 @@ public static class Devices
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Giperzvuk, eksprestren", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/221",
                 CreditIssues = Issues("Giperzvuk:221,225,226; eksprestren:406") },
+
+        // Crosshair 16 HX E14WGK (2653EMS1) - NEW prefix; added from one owner's reports (issues
+        // #428/#430, AiM-lab-owl, firmware .104, MSI Center 2.0.48 with the real Silent tile, app
+        // 1.48.0). The per-scenario capture matches StdRecipes 1:1: shift 0xD2 C1/C1/C4/C2, fan 0xD4
+        // 1D/0D/8D/0D (8D in Extreme = the vendor's Advanced fan setting), 0xEB 00/00/00/0F. Fan
+        // curve VERIFIED (#430): the test curve sits byte for byte at 0x72 and 0x8A. RPM: pairs
+        // 0xC8:C9 / 0xCA:CB, high byte non-zero on the second fan (01:0D, 01:2B). The hardware
+        // checks in the report predate write support for this board - Experimental until a power
+        // test or a check made with the app.
+        new() { Name = "MSI Crosshair 16 HX E14WGK", FirmwarePrefixes = new[] { "2653EMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/428",
+                CreditIssues = Issues("AiM-lab-owl:428,430") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,
