@@ -11,6 +11,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Names and credits** (model database 20270118): Thin GF63 12VE / 12UCX gains the name 12VF (`16R8IMS1`,
+  [#434](../../issues/434), thanks @enderbird), GF65 Thin 10SD / 10SDR / 10SE gains the name 10SER (`16W1EMS2`,
+  [#436](../../issues/436), thanks @drivesave01plm-gif) - both owners' captures match the recipes in all four
+  scenarios - and the second name of the Raider 16 Max HX B2WJ entry reads Raider 16 HX B2WI (`2651EMS1`,
+  [#406](../../issues/406), thanks @eksprestren).
 - **Prestige A16 AI+ A3HMG, Summit A16 AI+ A3HMTG is a tested model** (`159KIMS1`, model database 20270117,
   [#425](../../issues/425), thanks @Khamigen) - the entry gains the Summit name and the fan speed readout. The owner's
   power test read every profile back as written: Silent ran at 31 W, Balanced at 41-52 W and Extreme at 68 W.

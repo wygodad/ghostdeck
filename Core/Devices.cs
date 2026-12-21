@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270117;
+    public const int DataVersion = 20270118;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -580,11 +580,14 @@ public static class Devices
         //   intact, CPU load only). Silent caps power: 3699 MHz at 20 W and 88 % of Balanced's work
         //   (~4180 MHz, 25 W); Extreme 5207 MHz at 44 W, 124 %. Fan Boost was on (0x98 = 86), so the
         //   fan held ~5700 rpm in every phase and the run says nothing about fan speed per profile.
-        new() { Name = "MSI Thin GF63 12VE / 12UCX", FirmwarePrefixes = new[] { "16R8IMS1" }, Tier = Tier.Tested,
+        //   Fourth owner (issue #434, enderbird, a Thin GF63 12VF - hence the third name; firmware
+        //   .108, MSI Center 2.0.48 with a real Silent): shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB 0F
+        //   only in Super Battery - the recipes 1:1, all three hardware checks ticked.
+        new() { Name = "MSI Thin GF63 12VE / 12VF / 12UCX", FirmwarePrefixes = new[] { "16R8IMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified with { SingleFan = true },
                 Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "fwbvng, xXSonicSoundsXx, isaac-68", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/21",
-                CreditIssues = Issues("fwbvng:21,22; xXSonicSoundsXx:320,321,322; isaac-68:432") },
+                Credit = "fwbvng, xXSonicSoundsXx, isaac-68, enderbird", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/21",
+                CreditIssues = Issues("fwbvng:21,22; xXSonicSoundsXx:320,321,322; isaac-68:432; enderbird:434") },
 
         // Titan 18 HX Dragon Edition (1824EMS1) — owner per-scenario dump (issue #23) matches
         // StdRecipes 1:1 (shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB=0F only in Super Battery).
@@ -2189,13 +2192,13 @@ public static class Devices
         //   still exceeds any aggressive limit, so a capped Silent would have dropped in
         //   both runs. Two runs, no cap either time. The run-2 readbacks also confirm the
         //   real Silent fan byte 0x1D on this board (closing the family assumption above).
-        //   A second owner (issue #406, a Raider 16 Max HX B2WI - the same B2WX series on msi.com,
-        //   hence the second name; firmware .306, MSI Center 2.0.48 with a real Silent, all three
+        //   A second owner (issue #406, a Raider 16 HX B2WI - the non-Max line on the same board and
+        //   EC firmware line, hence the second name; firmware .306, MSI Center 2.0.48 with a real Silent, all three
         //   checks ticked): shift C1/C1/C4/C2 and fan 1D/0D/0D/0D, the recipes 1:1. Observations
         //   only, recipes unchanged: 0xEB read 00 in his Super Battery column (2.0.71/2.0.74 set
         //   0F on the first owner's board), 0x34 read 03 everywhere, 0xED C2 -> DA in Extreme and
         //   Super Battery.
-        new() { Name = "MSI Raider 16 Max HX B2WJ / B2WI",  FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
+        new() { Name = "MSI Raider 16 Max HX B2WJ, Raider 16 HX B2WI",  FirmwarePrefixes = new[] { "2651EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
@@ -2422,11 +2425,15 @@ public static class Devices
         // MSI_System[7] C1/C1/C4/C2 and [9] 1D/0D/0D/0D = the recipes, in the Dragon Center-era
         // slots. The board code 16W1 has two EC lines, so the app tells them apart by the SMBIOS
         // model name (Devices.PickByProductName).
-        new() { Name = "MSI GF65 Thin 10SCSXR / 10SD / 10SDR / 10SE", FirmwarePrefixes = new[] { "16W1EMS2" }, Tier = Tier.Experimental,
+        //   Second owner (issue #436, drivesave01plm-gif, a GF65 Thin 10SER - hence the added name;
+        //   EC .103, Dragon Center 2.0.157): System[7] C1/C1/C4/C2 and [9] 1D/0D/0D/0D again, the
+        //   recipes 1:1. System[8] read 81, and 80 in Super Battery - observation only. No path test
+        //   on this board yet.
+        new() { Name = "MSI GF65 Thin 10SCSXR / 10SD / 10SDR / 10SE / 10SER", FirmwarePrefixes = new[] { "16W1EMS2" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #339
-                Credit = "thangktv2", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/339",
-                CreditIssues = Issues("thangktv2:339") },
+                Credit = "thangktv2, drivesave01plm-gif", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/339",
+                CreditIssues = Issues("thangktv2:339; drivesave01plm-gif:436") },
         new() { Name = "MSI Bravo 15 A4DDR", FirmwarePrefixes = new[] { "16WKEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Bravo 17 A4DDR / A4DDK", FirmwarePrefixes = new[] { "17FKEMS1" }, Tier = Tier.Experimental,
