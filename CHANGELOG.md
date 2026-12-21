@@ -11,6 +11,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Prestige A16 AI+ A3HMG, Summit A16 AI+ A3HMTG is a tested model** (`159KIMS1`, model database 20270117,
+  [#425](../../issues/425), thanks @Khamigen) - the entry gains the Summit name and the fan speed readout. The owner's
+  power test read every profile back as written: Silent ran at 31 W, Balanced at 41-52 W and Extreme at 68 W.
 - **Thin GF63 12VE / 12UCX** (`16R8IMS1`, model database 20270116, [#432](../../issues/432), thanks @isaac-68) - the
   entry gains the name 12UCX; the owner's extended power test read every profile back as written with 0 % drift, Silent
   did 88 % of Balanced's work at 20 W instead of 25 W, and Extreme added 24 % at 44 W. The owner joins the model's credit.

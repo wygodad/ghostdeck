@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270116;
+    public const int DataVersion = 20270117;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1351,7 +1351,21 @@ public static class Devices
                 Credit = "Flo827", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/127",
                 CreditIssues = Issues("Flo827:127,128,129") },
         new() { Name = "MSI Summit E16 AI Studio A1VETG",   FirmwarePrefixes = new[] { "1596EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige A16 AI+ A3HMG",        FirmwarePrefixes = new[] { "159KIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Prestige A16 AI+ A3HMG / Summit A16 AI+ A3HMTG (159KIMS1) - TESTED on the Summit (issue
+        // #425, Khamigen, firmware .111, app 1.47.0). Power test of 10 Dec 2026 (extended, CPU+GPU
+        // load, Windows power mode balanced): every recipe read back intact; Silent 31 W and 82 % of
+        // Balanced's work (Balanced 41-52 W, falling 100 -> 92 -> 91 over the run), Extreme 68 W and
+        // 119 %. A second run on 13 Dec, with Windows on best power efficiency and the modes switched
+        // by hand in MSI Center S, held 41 W in Balanced and Extreme alike.
+        //   MSI Center S capture (1.1.61118, custom curve off): shift 0xD2 C2/C1/C4/C2, fan 0xD4
+        //   1D/0D/0D/1D, 0xEB 00 throughout. It has no Silent tile (the first column is its AI-Engine
+        //   mode, in the eco state). Balanced and Extreme match the recipes. Observation only: the
+        //   vendor's eco mode uses fan 1D and leaves 0xEB alone, our Super Battery writes 0D and 0F.
+        //   RPM: pairs 0xC8:C9 / 0xCA:CB (00:EC / 00:F3 = ~2030 / ~1980 rpm, 00 with the fans stopped).
+        new() { Name = "MSI Prestige A16 AI+ A3HMG, Summit A16 AI+ A3HMTG", FirmwarePrefixes = new[] { "159KIMS1" }, Tier = Tier.Tested,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Khamigen", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/425",
+                CreditIssues = Issues("Khamigen:425") },
         new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 AI Studio B1VFG (15A2EMS1, board MS-15A2) - owner-verified by measurement
         // (issue #237, firmware .114, no MSI Center on the machine, a prefix absent from msi-ec;
