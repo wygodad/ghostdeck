@@ -734,9 +734,9 @@ The one exception is a release that targets a newer .NET major version than the 
 
 Why: most users never installed .NET themselves, so a bare "install this first" prompt loses them, while shipping the runtime inside every update would make each download about 60 times larger.
 
-| The .NET card | When installing .NET did not succeed |
-|---|---|
-| ![The .NET card: Download .NET myself, Install with .NET, Cancel](images/net_update_card.png) | ![.NET was not installed: Download .NET myself, Close](images/net_update_failed_card.png) |
+| The .NET card | When installing .NET did not succeed | When the installer asks for a restart (1.49.0) |
+|---|---|---|
+| ![The .NET card: Download .NET myself, Install with .NET, Cancel](images/net_update_card.png) | ![.NET was not installed: Download .NET myself, Close](images/net_update_failed_card.png) | ![.NET 10 is installed: restart Windows to finish, then Check now and Install](images/net_update_restart_card.png) |
 
 The card is as wide as its three buttons need in the current language (`NetRuntimeCard.WidthFor`), never narrower than a plain message card, so no label wraps or is cut; checked in all 15 languages at 100-240 % in the preview tool.
 
