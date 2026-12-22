@@ -22,6 +22,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **Columns of the disk charts have rounded tops**, on Status → Disks and in the Dashboard widget *Disk writes, hours*.
+- **GF63 Thin 9SC is a single-fan model in the curve editor** (`16R3EMS1`, model database 20270125,
+  [#368](../../issues/368)) - the laptop has one fan, so the editor shows one curve and writes it to the first fan table,
+  and the switch *Write to both fan tables (experimental)* is offered under it, as on every other single-fan model.
 - **Creator Z17 A12UGST: Extreme writes the value MSI Center Pro uses** (`17N1EMS1`, model database 20270124,
   [#461](../../issues/461), thanks @ZuwaiiVR) - `0xD2 = C0` instead of `C4`; the owner's capture confirms the other three
   profiles. The model stays experimental until a Power test with the new value.

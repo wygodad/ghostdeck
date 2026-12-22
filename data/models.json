@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270124,
+  "dataVersion": 20270125,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -7190,7 +7190,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": true,
-        "singleFan": false
+        "singleFan": true
       },
       "blockPath": {
         "shiftMode": "MSI_System[7]",

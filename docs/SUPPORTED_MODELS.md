@@ -37,7 +37,7 @@ Own an experimental model and can confirm it works (or doesn't)? Use the in-app 
 | MSI GE66 Raider, GP66 Leopard | `1543EMS1` | G2 | &#9989; tested | &#9989; editable | &#10003; | &#10003; 0xC8:C9/0xCA:CB (16-bit) |
 | MSI GE76 Raider 11U / 11UH, GP76 Leopard 11UG | `17K3EMS1` | G2 | &#9989; tested | &#9989; editable | &#10003; | &#10003; 0xC8:C9/0xCA:CB (16-bit) |
 | MSI GF63 Thin 11UC / 11SC | `16R6EMS1` | G2 | &#9989; tested | &#9989; editable | &#10003; | &#10003; 0xC8:C9 (16-bit) |
-| MSI GF63 Thin 9SC | `16R3EMS1` | G1 | &#9989; tested | &#9989; editable | &mdash; | &mdash; |
+| MSI GF63 Thin 9SC | `16R3EMS1` | G1 | &#9989; tested | &#9989; editable (single fan) | &mdash; | &mdash; |
 | MSI GF65 Thin 10UE | `16W2EMS1` | G1 | &#9989; tested | &#9989; editable | &mdash; | &mdash; |
 | MSI GS66 Stealth | `16V1EMS1` | G1 | &#9989; tested | &mdash; | &mdash; | &mdash; |
 | MSI GS66 Stealth 10UE / 10UH | `16V3EMS1` | G1 | &#9989; tested | &#9989; editable | &mdash; | &mdash; |
