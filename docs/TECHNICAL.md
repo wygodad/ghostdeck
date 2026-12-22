@@ -589,9 +589,9 @@ MSI ships two different vendor apps. Gaming laptops get **MSI Center** (versions
 the business and productivity line gets **MSI Center Pro**, a separate application with its own `2.1.x`
 numbering. Its user guide describes it as the app created only for the Summit, Prestige and Modern
 series with 11th-gen Intel Core or 4th-gen Ryzen processors, and it does not install on gaming
-machines. Two reports so far came from it, both version `2.1.42.0`: a Creator Z17 A12UGST (#77,
-where the owner named the app and said regular MSI Center does not support the machine) and a
-Modern 14 B11MOU (#170). The other business-line owners who reported (Modern 14 C12M, Prestige 14 AI
+machines. Reports from five laptops have come from it so far, all version `2.1.42`: two Creator Z17
+A12UGST (#77, and #456 with #461), a Modern 14 B11MOU (#170), a Modern 15 B11M (#300-#302) and a
+Creator 17 B11UE (#346). The other business-line owners who reported (Modern 14 C12M, Prestige 14 AI
 Studio, Prestige 16 Studio, Summit E14 Flip / Prestige 14 H, Creator M14) ran regular MSI Center
 `2.0.x`.
 
@@ -599,7 +599,7 @@ What it changes for GhostDeck:
 
 - **Nothing in the transport.** GhostDeck calls neither app: it writes the EC through `MSI_ACPI`,
   and the vendor app matters only as the source of the WMI schema ([MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md))
-  and as the reference for what a board's profiles write. Both Pro machines ran GhostDeck: the Z17
+  and as the reference for what a board's profiles write. The laptops from #77 and #170 ran GhostDeck: the Z17
   ran a power test and its fan-curve tables were verified against Pro's own curve editor, and the
   B11MOU switched profiles with a clean readback through two power tests.
 - **The reference values can differ from the gaming standard, and Pro is where that happened.** On
