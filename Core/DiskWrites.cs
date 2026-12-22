@@ -1920,7 +1920,10 @@ internal static unsafe class DiskWrites
                 foreach (var kv in d.Hours) if (kv.Value > 0 && kv.Key < first) first = kv.Key;
             }
             var from = DateTime.Today.AddDays(-6);
-            if (_archivedThrough == 0 && !older)
+            // no day before this week holds anything: the history is younger than a week and the
+            // average starts at its first hour (the archive marker says nothing about that, it can
+            // stand thirty days back before anything was archived)
+            if (!older)
             {
                 if (first == long.MaxValue) return (new double[24], 0);
                 var start = new DateTime((int)(first / 1000000), (int)(first / 10000 % 100), (int)(first / 100 % 100)).AddHours(first % 100);
@@ -1951,13 +1954,17 @@ internal static unsafe class DiskWrites
                 foreach (var kv in rec.Days) days[kv.Key] = kv.Value;
             }
         }
+        bool complete = true;
         lock (_archLock)
             try
             {
-                foreach (var (day, num, data) in ArchivedDays(disk, id, 0, through, out _))
+                foreach (var (day, num, data) in ArchivedDays(disk, id, 0, through, out complete))
                     if (data.Disks.TryGetValue(num, out long v)) days[day] = (days.TryGetValue(day, out long had) ? had : 0) + v;   // added, as in Daily
             }
-            catch { }
+            catch { complete = false; }
+        // A month of the archive that could not be read (its file busy right now) may hold the
+        // real record: nothing is shown rather than a lower day, and the next refresh tries again.
+        if (!complete) return (0, 0);
         (int Day, long Bytes) best = (0, 0);
         foreach (var kv in days)
             if (kv.Value > best.Bytes || (kv.Value == best.Bytes && kv.Value > 0 && kv.Key < best.Day)) best = (kv.Key, kv.Value);
@@ -2012,7 +2019,7 @@ internal static unsafe class DiskWrites
     public static (long Programs, long Windows, long Unknown, long Total) Who(int disk)
     {
         int from = WeekFrom();
-        long programs = 0, windows = 0, total;
+        long programs = 0, windows = 0, unknownFiles = 0, total;
         lock (_lock)
         {
             if (_disks.FirstOrDefault(d => d.Number == disk) is not { } rec) return default;
@@ -2021,12 +2028,14 @@ internal static unsafe class DiskWrites
             {
                 if (f.Disk != disk) continue;
                 bool own = f.System || HiveOfFile(f.Path).Length > 0 || f.Program is "System" or "Registry";
-                if (!own && f.Program.Length == 0) continue;
                 long v = f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
-                if (own) windows += v; else programs += v;
+                if (own) windows += v;
+                else if (f.Program.Length > 0) programs += v;
+                else unknownFiles += v;
             }
         }
-        total = Math.Max(total, programs + windows);
+        // when the files run ahead of the counter, all of them count, those without a program too
+        total = Math.Max(total, programs + windows + unknownFiles);
         return (programs, windows, total - programs - windows, total);
     }
 

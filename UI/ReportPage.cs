@@ -1687,7 +1687,7 @@ public sealed class ReportPage : ThemedPage
         bool wasSilent = D.Current() == ProfileId.Silent;
         if (wasSilent) D.SetProfile(ProfileId.Balanced);
         var gate = D.EcSession();
-        bool ecRestored = false;
+        bool ecRestored = false, notStarted = false;
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_start"));
         _ttTask = Task.Run<TwoTableTest.Result?>(() =>
         {
@@ -1699,7 +1699,16 @@ public sealed class ReportPage : ThemedPage
             TwoTableTest.Result? r = null;
             try
             {
-                try { before = Ec.ReadFanCurve(dev!); modeBefore = Ec.ReadByte(dev!.FanMode); } catch { }
+                try
+                {
+                    var tables = Ec.ReadFanCurve(dev!);
+                    byte mode = Ec.ReadByte(dev!.FanMode);
+                    if (tables != null) { before = tables; modeBefore = mode; }
+                }
+                catch { }
+                // without both tables and the mode byte there is nothing to put back after the
+                // run, so it does not start: nothing has been written yet
+                if (before == null) { notStarted = ecRestored = true; return null; }
                 r = TwoTableTest.Run(dev!,
                     (i, n, msg) => { try { BeginInvoke(() => OnTtProgress(i, n, msg)); } catch { } },
                     ct);
@@ -1733,7 +1742,8 @@ public sealed class ReportPage : ThemedPage
             // the profile path re-applies whatever curve is assigned, the second-best restore.
             if (!ecRestored) { try { D.RestoreActiveCurve(); } catch { } }
             if (wasSilent) { try { D.SetProfile(ProfileId.Silent); } catch { } }
-            ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), _ttResult == null ? "" : $"{_ttResult.Steps.Count} pairs");
+            ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), notStarted ? "not started, the tables could not be read" : _ttResult == null ? "" : $"{_ttResult.Steps.Count} pairs");
+            if (notStarted) _ttMsg = Lang.T("tt_read_fail");
             if (_ttResult is { Error: { } err }) _ttMsg = string.Format(Lang.T("rep_read_fail"), err);
             if (TtHasReport)
             {

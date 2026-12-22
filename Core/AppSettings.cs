@@ -176,6 +176,10 @@ public sealed class AppSettings
     public bool UpdateCheckEnabled { get; set; } = true;               // raz dziennie sprawdz GitHub Releases (+ ogloszenia)
     public int BackupKeep { get; set; } = 50;                          // ile kopii settings.json trzymac w backups/ (50-150, krok 25)
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
+    // The .NET installer finished with "restart required" (3010 / 1641): ".NET major|start of the
+    // running Windows in minutes", DotNetRuntime.RestartMark. Until Windows restarts, the update
+    // that needed that .NET waits. Empty = nothing pending.
+    public string NetRestartPending { get; set; } = "";
     // The model database has its OWN timestamp. It is a static file on the CDN with no request
     // limit, so it can be checked far more often than the release check, which goes to the
     // rate-limited GitHub API. Sharing one field also meant a manual release check silently
@@ -1007,6 +1011,7 @@ public sealed class AppSettings
             WidgetRatings = new Dictionary<string, int>(WidgetRatings), StatsCountersWeek = StatsCountersWeek, StatsSwitches = StatsSwitches,
             StatsUsage = new Dictionary<string, long>(StatsUsage), StatsErrors = new Dictionary<string, int>(StatsErrors), StatsUsed = new List<string>(StatsUsed),
             LastUpdateCheckUtc = LastUpdateCheckUtc,
+            NetRestartPending = NetRestartPending,
             LastModelDbCheckUtc = LastModelDbCheckUtc,
             SeenNoticeIds = new List<string>(SeenNoticeIds),
             DarkMode = DarkMode,

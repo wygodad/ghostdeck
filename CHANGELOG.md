@@ -29,8 +29,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Ready for the next .NET move.** Before an update that needs a newer .NET, the app now checks the place Microsoft's
   .NET itself starts from (an install location set in `DOTNET_ROOT` counts too) and needs both parts of the runtime in a
   released version, so a preview build of .NET no longer counts as installed. When Microsoft's .NET installer finishes but
-  asks for a Windows restart, the update waits: a card asks for the restart, the current version keeps running, and after
-  the restart *Install* goes straight through.
+  asks for a Windows restart, the update waits until Windows has restarted: a card asks for the restart, the current version
+  keeps running, and after the restart *Check now* and *Install* go straight through.
 - **New FAQ entry:** what to do when, after an update, a Microsoft window asks to install .NET instead of GhostDeck
   starting ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 
@@ -39,6 +39,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   Such a check no longer counts as done either, so the next start of the app checks again.
 - **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
   .NET installer alike, instead of staying at the same percent.
+- **The switch *Write to both fan tables (experimental)* keeps the second fan table safe when the laptop does not answer
+  once.** Switching it on reads and saves the second table first; if that read fails, the switch stays off and nothing is
+  written. Switching it off forgets the saved table only once it is back in the laptop; if that write fails, the copy is
+  kept and switching on and off again tries once more. The switch also no longer stays on screen in the *In action* view.
+- **The two-table test does not start when the fan tables cannot be read first**, on the Report page and on the Fan curve
+  page, so it never leaves its flat test curves behind with nothing to put back.
+- **The fan sweep on a single-fan laptop no longer reports a missing reading for fan 2.**
 - **The switch *Write to both fan tables (experimental)* no longer covers the *Report fan curve* button** where its label
   is long (Polish at 100 % scale, for example): when the row is too narrow, the switch moves to its own row above.
 - **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.

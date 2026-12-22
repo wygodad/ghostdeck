@@ -339,6 +339,14 @@ public sealed class UpdatesPage : ThemedPage
 
     private async Task InstallCore(Updater.Result r)
     {
+        // The .NET installer asked for a Windows restart and Windows has not restarted since: the
+        // update waits for it, even when the new runtime's folders are already on the disk.
+        if (r.NeedsNet > 0)
+        {
+            string mark = D.Settings.NetRestartPending;
+            if (DotNetRuntime.RestartStillPending(mark, r.NeedsNet)) { ShowRestartNeeded(r); return; }
+            if (mark.Length > 0) { D.Settings.NetRestartPending = ""; D.SaveSettings(); }
+        }
         // The release needs a newer .NET than this computer has: the update does not go ahead on
         // its own. The .NET card asks first (TECHNICAL 19.10) - install .NET with the update,
         // download it yourself, or cancel. Only "install" goes on, and only once .NET is there.
@@ -440,6 +448,19 @@ public sealed class UpdatesPage : ThemedPage
     /// "available", a card says what happened and offers Microsoft's page, the running version
     /// is untouched.
     /// </summary>
+    /// <summary>The page back at "update available", the status line and the card asking for a Windows restart first.</summary>
+    private void ShowRestartNeeded(Updater.Result r)
+    {
+        int major = r.NeedsNet;
+        ShowAvailable(r, null);
+        _status.ForeColor = Theme.Amber;
+        _status.Text = string.Format(Lang.T("net_restart_title"), major);
+        LayoutBits();
+        using var restart = new GhostCardForm("//UPDATE", string.Format(Lang.T("net_restart_title"), major),
+            string.Format(Lang.T("net_restart_body"), major), Lang.T("gen_ok"), "", () => { });
+        restart.ShowOver(FindForm());
+    }
+
     private async Task<bool> InstallNet(Updater.Result r)
     {
         int major = r.NeedsNet;
@@ -470,15 +491,12 @@ public sealed class UpdatesPage : ThemedPage
 
         if (outcome.FailedAt == DotNetRuntime.Step.Restart)
         {
-            // .NET is installed but needs a Windows restart: the update waits for it, the running
-            // version stays, and after the restart "Install" goes through with .NET already there
-            ShowAvailable(r, null);
-            _status.ForeColor = Theme.Amber;
-            _status.Text = string.Format(Lang.T("net_restart_title"), major);
-            LayoutBits();
-            using var restart = new GhostCardForm("//UPDATE", string.Format(Lang.T("net_restart_title"), major),
-                string.Format(Lang.T("net_restart_body"), major), Lang.T("gen_ok"), "", () => { });
-            restart.ShowOver(FindForm());
+            // .NET is installed but needs a Windows restart: the update waits for it (remembered
+            // until Windows has restarted), the running version stays, and after the restart
+            // "Check now" and "Install" go through with .NET already there
+            D.Settings.NetRestartPending = DotNetRuntime.RestartMark(major);
+            D.SaveSettings();
+            ShowRestartNeeded(r);
             return false;
         }
 

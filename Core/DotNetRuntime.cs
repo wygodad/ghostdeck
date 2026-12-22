@@ -37,63 +37,121 @@ public static class DotNetRuntime
     /// Whether a GhostDeck build for .NET <paramref name="major"/> would start here: the same
     /// answer the .NET host in the exe gives at launch, as far as it can be read from outside.
     /// The host uses ONE install location (<see cref="HostRoot"/>) and needs two frameworks in
-    /// it, Microsoft.NETCore.App and Microsoft.WindowsDesktop.App, each in a released version of
-    /// that major (a preview such as 10.0.0-rc.1 is older than 10.0.0 and does not count) whose
-    /// folder holds the framework's deps.json (a folder left half-written by a failed install
-    /// does not count either).
+    /// it: Microsoft.WindowsDesktop.App of that major, and the Microsoft.NETCore.App that this
+    /// desktop runtime itself asks for in its runtimeconfig.json (the same major.minor, that patch
+    /// or a later one). Only released versions count (a preview such as 10.0.0-rc.1 is older than
+    /// 10.0.0), and only folders holding the framework's deps.json (a folder left half-written by
+    /// a failed install does not count either).
     /// </summary>
     public static bool HasDesktop(int major)
     {
         try
         {
             string? root = HostRoot();
-            return root != null
-                && HasFramework(root, "Microsoft.NETCore.App", major)
-                && HasFramework(root, "Microsoft.WindowsDesktop.App", major);
+            if (root == null || !Directory.Exists(root)) return false;
+            var cores = Released(root, "Microsoft.NETCore.App", major).Select(f => f.Version).ToList();
+            if (cores.Count == 0) return false;
+            foreach (var (ver, dir) in Released(root, "Microsoft.WindowsDesktop.App", major))
+            {
+                var need = CoreNeeded(dir) ?? ver;
+                if (cores.Any(c => c.Major == need.Major && c.Minor == need.Minor && c >= need)) return true;
+            }
+            return false;
         }
         catch { return false; }
     }
 
-    private static bool HasFramework(string root, string name, int major)
+    /// <summary>The released versions of one framework of <paramref name="major"/> in an install location, with their folders.</summary>
+    private static List<(Version Version, string Dir)> Released(string root, string name, int major)
     {
+        var list = new List<(Version, string)>();
         string dir = Path.Combine(root, "shared", name);
-        if (!Directory.Exists(dir)) return false;
+        if (!Directory.Exists(dir)) return list;
         foreach (string sub in Directory.EnumerateDirectories(dir))
         {
             string ver = Path.GetFileName(sub);
             if (ver.Contains('-')) continue;   // a preview or release candidate
             if (Version.TryParse(ver, out var v) && v.Major == major && File.Exists(Path.Combine(sub, name + ".deps.json")))
-                return true;
+                list.Add((v, sub));
         }
-        return false;
+        return list;
+    }
+
+    /// <summary>
+    /// The Microsoft.NETCore.App version a Microsoft.WindowsDesktop.App folder asks for in its own
+    /// runtimeconfig.json ("framework" or the first of "frameworks"); null when it cannot be read.
+    /// </summary>
+    private static Version? CoreNeeded(string desktopDir)
+    {
+        try
+        {
+            string file = Path.Combine(desktopDir, "Microsoft.WindowsDesktop.App.runtimeconfig.json");
+            if (!File.Exists(file)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            if (!doc.RootElement.TryGetProperty("runtimeOptions", out var ro)) return null;
+            var fws = new List<JsonElement>();
+            if (ro.TryGetProperty("framework", out var one)) fws.Add(one);
+            if (ro.TryGetProperty("frameworks", out var many) && many.ValueKind == JsonValueKind.Array) fws.AddRange(many.EnumerateArray());
+            foreach (var fw in fws)
+                if (fw.TryGetProperty("name", out var n) && n.GetString() == "Microsoft.NETCore.App"
+                    && fw.TryGetProperty("version", out var v) && Version.TryParse(v.GetString(), out var ver))
+                    return ver;
+        }
+        catch { }
+        return null;
     }
 
     /// <summary>
     /// The install location the .NET host of an x64 app uses, in the host's own order: the
-    /// DOTNET_ROOT_X64 or DOTNET_ROOT environment variable; else the location registered by
-    /// the installers (HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64, InstallLocation, read
-    /// from the 32-bit registry view as the host reads it); else Program Files\dotnet, or
-    /// Program Files\dotnet\x64 when an x64 app runs under emulation on ARM64. Null when the
-    /// chosen place does not exist.
+    /// DOTNET_ROOT_X64 or DOTNET_ROOT environment variable, when its folder exists (the host
+    /// passes over one whose folder is missing); else the location registered by the installers
+    /// (HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64, InstallLocation, read from the 32-bit
+    /// registry view as the host reads it), taken as it is even when that folder is gone, as the
+    /// host takes it; else Program Files\dotnet, or Program Files\dotnet\x64 when an x64 app runs
+    /// under emulation on ARM64. <see cref="HasDesktop"/> answers no for a place that does not exist.
     /// </summary>
     internal static string? HostRoot()
     {
         foreach (var name in new[] { "DOTNET_ROOT_X64", "DOTNET_ROOT" })
         {
             string? env = Environment.GetEnvironmentVariable(name);
-            if (!string.IsNullOrWhiteSpace(env)) return Directory.Exists(env) ? env : null;
+            if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env)) return env;
         }
         try
         {
             using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
             using var k = hklm.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64");
-            if (k?.GetValue("InstallLocation") is string reg && !string.IsNullOrWhiteSpace(reg) && Directory.Exists(reg)) return reg;
+            if (k?.GetValue("InstallLocation") is string reg && !string.IsNullOrWhiteSpace(reg)) return reg;
         }
         catch { }
         string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
         if (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
             pf = Path.Combine(pf, "x64");
-        return Directory.Exists(pf) ? pf : null;
+        return pf;
+    }
+
+    // ---- a restart the .NET installer asked for ----
+    // After exit code 3010 / 1641 the update waits for a Windows restart, whatever the folders on
+    // disk already show. Kept in the settings with the start time of the running Windows, so
+    // closing and opening GhostDeck does not forget it and a real restart ends it.
+
+    /// <summary>When the running Windows started, in whole minutes (UTC): changes with every restart, not with sleep.</summary>
+    private static long BootMinute() => (DateTime.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64)).Ticks / TimeSpan.TicksPerMinute;
+
+    /// <summary>The value to keep in the settings when the installer of .NET <paramref name="major"/> asked for a restart.</summary>
+    public static string RestartMark(int major) => $"{major}|{BootMinute()}";
+
+    /// <summary>
+    /// Whether <paramref name="mark"/> (from <see cref="RestartMark"/>) still asks for a restart
+    /// before .NET <paramref name="major"/> is used: the same .NET and the same Windows start
+    /// (two minutes of slack for the clock).
+    /// </summary>
+    public static bool RestartStillPending(string? mark, int major)
+    {
+        if (string.IsNullOrEmpty(mark)) return false;
+        var parts = mark.Split('|');
+        return parts.Length == 2 && int.TryParse(parts[0], out int m) && m == major
+            && long.TryParse(parts[1], out long boot) && Math.Abs(boot - BootMinute()) <= 2;
     }
 
     /// <summary>Which step of <see cref="InstallAsync"/> stopped it.</summary>

@@ -588,12 +588,21 @@ public sealed class FanCurvePage : ThemedPage
         using (var ask = new GhostCardForm("//FAN CURVE", Lang.T("bt_title"), body, Lang.T("bt_go"), Lang.T("gen_cancel"), () => go = true))
             ask.ShowOver(FindForm());
         if (!go) { SyncBoth(); return; }
-        try
+        // The Fan 2 tables as they are now, kept so switching off can put them back. Without
+        // that copy the switch stays off: mirroring would overwrite tables nothing could restore.
+        if (!D.Settings.Fan2TableBackup.ContainsKey(prefix))
         {
-            if (Ec.ReadFanCurve(_dev) is { } cur && !D.Settings.Fan2TableBackup.ContainsKey(prefix))
-                D.Settings.Fan2TableBackup[prefix] = PackTable(cur.gpuTemp, cur.gpuSpeed);
+            (int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed)? cur = null;
+            try { cur = Ec.ReadFanCurve(_dev); } catch { }
+            if (cur is not { } c)
+            {
+                using (var no = new GhostCardForm("//FAN CURVE", Lang.T("bt_title"), Lang.T("bt_read_fail"), Lang.T("gen_ok"), "", () => { }))
+                    no.ShowOver(FindForm());
+                SyncBoth();
+                return;
+            }
+            D.Settings.Fan2TableBackup[prefix] = PackTable(c.gpuTemp, c.gpuSpeed);
         }
-        catch { }
         if (!D.Settings.BothTablesEnabledFor(prefix)) D.Settings.BothTablesFw.Add(prefix);
         D.SaveSettings();
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_bt_on"), $"{fc.GpuSpeedBase:X2}");
@@ -610,22 +619,29 @@ public sealed class FanCurvePage : ThemedPage
         string? prefix = _dev.MatchedPrefix(D.Firmware());
         if (prefix == null) { SyncBoth(); return; }
         D.Settings.BothTablesFw.RemoveAll(x => string.Equals(x, prefix, StringComparison.OrdinalIgnoreCase));
-        bool restored = false;
+        bool restored = false, failed = false;
         if (D.Settings.Fan2TableBackup.TryGetValue(prefix, out var packed) && UnpackTable(packed) is { } bk && Editable)
         {
-            var dev = _dev;
+            // the copy is dropped only once it is back in the controller; a failed write keeps it,
+            // and switching on and off again tries once more (switching on keeps an existing copy)
             D.WithEcWrite(d =>
             {
                 var cur = Ec.ReadFanCurve(d);
                 int[] ct = cur?.cpuTemp ?? _cpuT, cs = cur?.cpuSpeed ?? _cpuS;
                 Ec.WriteFanCurve(d, ct, cs, bk.temps, bk.speeds, bothTables: true);
+                restored = true;
             });
-            restored = true;
-            D.Settings.Fan2TableBackup.Remove(prefix);
+            if (restored) D.Settings.Fan2TableBackup.Remove(prefix);
+            else failed = true;
         }
         D.SaveSettings();
-        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_bt_off"), restored ? "restored" : "");
+        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_bt_off"), restored ? "restored" : failed ? "not restored, the saved copy is kept" : "");
         SyncBoth(); Invalidate();
+        if (failed)
+        {
+            using var no = new GhostCardForm("//FAN CURVE", Lang.T("bt_title"), Lang.T("bt_restore_fail"), Lang.T("gen_ok"), "", () => { });
+            no.ShowOver(FindForm());
+        }
     }
 
     /// <summary>The Report start screen's two-table card lands here: the In action view with the diagnostics open.</summary>
@@ -807,7 +823,7 @@ public sealed class FanCurvePage : ThemedPage
         // and only where the curve switch itself is shown (not on the In action view). Where
         // the two switches and the buttons do not fit side by side (long labels, a narrow window,
         // a large scale) it gets its own row above, under the curve switch, never over a button.
-        bool showBoth = Single && _enable.Visible;
+        bool showBoth = Single && _enable.Visible && _view != ViewPlay;
         _both.Visible = _bothLabel.Visible = _bothHelp.Visible = showBoth;
         int rowTop = by;
         if (showBoth)
@@ -1800,14 +1816,23 @@ public sealed class FanCurvePage : ThemedPage
         using (var ask = new GhostCardForm("//FAN CURVE", Lang.T("tt_title"), consent, Lang.T("tt_go"), Lang.T("gen_cancel"), () => go = true))
             ask.ShowOver(FindForm());
         if (!go) return;
-        if (wasSilent) D.SetProfile(ProfileId.Balanced);
 
         // what to put back: table 1 as the page has it (the editor's curve, or the profile's), and
         // table 2 exactly as the controller holds it NOW - on a single-fan entry the page never
-        // reads or writes that table, so its own arrays would not describe it
+        // reads or writes that table, so its own arrays would not describe it. Read before the
+        // profile changes; when it cannot be read the test does not start and nothing is written.
         bool wasOn = _enable.Checked;
-        int[] ct = (int[])_cpuT.Clone(), cs = (int[])_cpuS.Clone(), gt = (int[])_gpuT.Clone(), gs = (int[])_gpuS.Clone();
-        try { if (Ec.ReadFanCurve(dev) is { } cur) { gt = cur.gpuTemp; gs = cur.gpuSpeed; } } catch { }
+        int[] ct = (int[])_cpuT.Clone(), cs = (int[])_cpuS.Clone(), gt, gs;
+        (int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed)? now = null;
+        try { now = Ec.ReadFanCurve(dev); } catch { }
+        if (now is not { } cur)
+        {
+            using (var no = new GhostCardForm("//FAN CURVE", Lang.T("tt_title"), Lang.T("tt_read_fail"), Lang.T("gen_ok"), "", () => { }))
+                no.ShowOver(FindForm());
+            return;
+        }
+        gt = cur.gpuTemp; gs = cur.gpuSpeed;
+        if (wasSilent) D.SetProfile(ProfileId.Balanced);
         byte restoreMode = wasOn ? fc.AdvancedModeValue : ProfileFanByte();
         var session = D.EcSession();
         _sweepCts = new CancellationTokenSource();
@@ -1829,9 +1854,12 @@ public sealed class FanCurvePage : ThemedPage
             }
             finally
             {
-                // restore BOTH tables and the previous mode, whatever happened
-                try { Ec.WriteFanCurve(dev, ct, cs, gt, gs, bothTables: true); Ec.SetFanMode(dev, restoreMode); } catch { }
+                // restore BOTH tables and the previous mode, whatever happened; if that write
+                // fails, the profile path re-applies the assigned curve, as on the Report page
+                bool back = false;
+                try { Ec.WriteFanCurve(dev, ct, cs, gt, gs, bothTables: true); Ec.SetFanMode(dev, restoreMode); back = true; } catch { }
                 session.Dispose();
+                if (!back) { try { D.RestoreActiveCurve(); } catch { } }
                 try
                 {
                     BeginInvoke(() =>

@@ -27,7 +27,7 @@ public static class SettingsBackups
     // preference changed, not because the update check ran or the window was moved.
     private static readonly string[] Volatile =
     {
-        "LastUpdateCheckUtc", "LastProfile", "LastFirmware", "ModelsSeen",
+        "LastUpdateCheckUtc", "NetRestartPending", "LastProfile", "LastFirmware", "ModelsSeen",
         "SettingsSubTab", "SettingsGamingSub", "WinX", "WinY", "WinW", "WinH", "WinMaximized",
     };
 

@@ -145,7 +145,13 @@ first; if your fan follows table 1 only, the switch changes nothing for you.
   the low one, otherwise the run is reported as *flat*).
 - The switch is stored per firmware prefix in the settings (`BothTablesFw`), with the saved
   table 2 next to it (`Fan2TableBackup`). It is not a model-database flag: the entry says only
-  that the board has one fan and one slider.
+  that the board has one fan and one slider. The switch goes on only once table 2 has been read
+  and saved; when that read fails, it stays off and nothing is written. Switching off drops the
+  saved copy only after it was written back; when that write fails, the copy is kept and the
+  next on and off tries again.
+- The two-table test (on the Report page and on the Fan curve page) starts only when both tables
+  (and, on the Report page, the fan-mode byte) could be read first: without them there would be
+  nothing to put back, so a failed read means no run and nothing written.
 - With the switch on, `Ec.WriteFanCurve` copies the Fan 1 temperatures and speeds into the Fan
   2 tables for every normal write. The two-table test writes its own pairs regardless of the
   switch and restores both tables afterwards.

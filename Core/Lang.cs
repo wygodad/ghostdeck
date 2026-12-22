@@ -1543,21 +1543,21 @@ public static class Lang
             "Il download o l'installazione di .NET {0} di Microsoft non è riuscito, quindi GhostDeck non è stato aggiornato. La versione attuale continua a funzionare come prima.\n\nPuoi installare .NET {0} da solo dalla pagina di Microsoft e poi premere di nuovo Installa." };
         m["net_restart_title"] = new[] { ".NET {0} is installed: restart Windows to finish", ".NET {0} jest zainstalowany: uruchom ponownie Windows, aby dokończyć", ".NET {0} ist installiert: Windows neu starten, um abzuschließen", ".NET {0} est installé : redémarrez Windows pour terminer", ".NET {0} está instalado: reinicia Windows para terminar", ".NET {0} 已安装：请重启 Windows 以完成", "O .NET {0} está instalado: reinicie o Windows para concluir", ".NET {0} установлен: перезагрузите Windows, чтобы завершить", ".NET {0} をインストールしました。完了するには Windows を再起動してください", ".NET {0}이(가) 설치되었습니다. 마치려면 Windows를 다시 시작하세요", ".NET {0} 已安裝：請重新啟動 Windows 以完成", ".NET {0} yüklendi: tamamlamak için Windows'u yeniden başlatın", ".NET {0} đã được cài đặt: khởi động lại Windows để hoàn tất", ".NET {0} sudah terpasang: mulai ulang Windows untuk menyelesaikan", ".NET {0} è installato: riavvia Windows per completare" };
         m["net_restart_body"] = new[] {
-            "Microsoft's installer put .NET {0} on this computer and asks for a Windows restart before it can be used. GhostDeck has not been updated yet, so your current version keeps working.\n\nRestart the computer, open GhostDeck, go to Updates and press Install again. .NET {0} is already there, so the update goes straight through.",
-            "Instalator Microsoftu zainstalował .NET {0} i prosi o ponowne uruchomienie Windows, zanim będzie można go używać. GhostDeck nie został jeszcze zaktualizowany, więc obecna wersja działa dalej.\n\nUruchom ponownie komputer, otwórz GhostDeck, przejdź do Aktualizacji i kliknij Zainstaluj jeszcze raz. .NET {0} jest już na miejscu, więc aktualizacja przejdzie od razu.",
-            "Der Microsoft-Installer hat .NET {0} installiert und verlangt einen Neustart von Windows, bevor es genutzt werden kann. GhostDeck wurde noch nicht aktualisiert, die installierte Version läuft weiter.\n\nComputer neu starten, GhostDeck öffnen, zu Updates gehen und erneut auf Installieren klicken. .NET {0} ist dann schon vorhanden, das Update läuft direkt durch.",
-            "L'installateur de Microsoft a installé .NET {0} et demande un redémarrage de Windows avant de pouvoir l'utiliser. GhostDeck n'a pas encore été mis à jour, votre version actuelle continue de fonctionner.\n\nRedémarrez l'ordinateur, ouvrez GhostDeck, allez dans Mises à jour et cliquez à nouveau sur Installer. .NET {0} est déjà là, la mise à jour se fera directement.",
-            "El instalador de Microsoft instaló .NET {0} y pide reiniciar Windows antes de poder usarlo. GhostDeck aún no se ha actualizado, así que tu versión actual sigue funcionando.\n\nReinicia el equipo, abre GhostDeck, ve a Actualizaciones y pulsa Instalar de nuevo. .NET {0} ya estará instalado, así que la actualización se completará directamente.",
-            "Microsoft 安装程序已安装 .NET {0}，但需要重启 Windows 后才能使用。GhostDeck 尚未更新，当前版本可继续正常使用。\n\n请重启电脑，打开 GhostDeck，进入“更新”页面并再次点击“安装”。.NET {0} 已经就绪，更新会直接完成。",
-            "O instalador da Microsoft instalou o .NET {0} e pede que o Windows seja reiniciado antes de poder usá-lo. O GhostDeck ainda não foi atualizado, então a versão atual continua funcionando.\n\nReinicie o computador, abra o GhostDeck, vá em Atualizações e clique em Instalar novamente. O .NET {0} já estará lá, então a atualização segue direto.",
-            "Установщик Microsoft установил .NET {0} и просит перезагрузить Windows, прежде чем его можно будет использовать. GhostDeck ещё не обновлён, текущая версия продолжает работать.\n\nПерезагрузите компьютер, откройте GhostDeck, перейдите в «Обновления» и снова нажмите «Установить». .NET {0} уже будет на месте, и обновление пройдёт сразу.",
-            "Microsoft のインストーラーが .NET {0} をインストールしましたが、使用するには Windows の再起動が必要です。GhostDeck はまだ更新されていないため、現在のバージョンはそのまま動作します。\n\nPC を再起動し、GhostDeck を開いて「更新」で「インストール」をもう一度押してください。.NET {0} はすでに入っているので、更新はそのまま完了します。",
-            "Microsoft 설치 프로그램이 .NET {0}을(를) 설치했지만, 사용하려면 Windows를 다시 시작해야 합니다. GhostDeck은 아직 업데이트되지 않았으므로 현재 버전은 계속 작동합니다.\n\n컴퓨터를 다시 시작하고 GhostDeck을 연 다음 업데이트에서 설치를 다시 누르세요. .NET {0}이(가) 이미 설치되어 있어 업데이트가 바로 진행됩니다.",
-            "Microsoft 安裝程式已安裝 .NET {0}，但需要重新啟動 Windows 才能使用。GhostDeck 尚未更新，目前的版本可繼續正常使用。\n\n請重新啟動電腦，開啟 GhostDeck，進入「更新」頁面並再按一次「安裝」。.NET {0} 已經就緒，更新會直接完成。",
-            "Microsoft yükleyicisi .NET {0} sürümünü yükledi ve kullanılabilmesi için Windows'un yeniden başlatılmasını istiyor. GhostDeck henüz güncellenmedi, mevcut sürümünüz çalışmaya devam ediyor.\n\nBilgisayarı yeniden başlatın, GhostDeck'i açın, Güncellemeler'e gidin ve Yükle'ye yeniden basın. .NET {0} zaten yüklü olduğu için güncelleme doğrudan tamamlanır.",
-            "Trình cài đặt của Microsoft đã cài .NET {0} và yêu cầu khởi động lại Windows trước khi có thể dùng. GhostDeck chưa được cập nhật, nên phiên bản hiện tại vẫn hoạt động bình thường.\n\nHãy khởi động lại máy, mở GhostDeck, vào Cập nhật và nhấn Cài đặt lần nữa. .NET {0} đã có sẵn nên bản cập nhật sẽ hoàn tất ngay.",
-            "Penginstal Microsoft telah memasang .NET {0} dan meminta Windows dimulai ulang sebelum dapat digunakan. GhostDeck belum diperbarui, jadi versi Anda saat ini tetap berjalan.\n\nMulai ulang komputer, buka GhostDeck, masuk ke Pembaruan, lalu tekan Pasang lagi. .NET {0} sudah ada, jadi pembaruan langsung selesai.",
-            "Il programma di installazione di Microsoft ha installato .NET {0} e chiede di riavviare Windows prima di poterlo usare. GhostDeck non è ancora stato aggiornato, quindi la versione attuale continua a funzionare.\n\nRiavvia il computer, apri GhostDeck, vai su Aggiornamenti e premi di nuovo Installa. .NET {0} sarà già presente, quindi l'aggiornamento andrà subito a buon fine."
+            "Microsoft's installer put .NET {0} on this computer and asks for a Windows restart before it can be used. GhostDeck has not been updated yet, so your current version keeps working.\n\nRestart the computer, open GhostDeck, go to Updates and press Check now, then Install. .NET {0} is already there, so the update goes straight through. Until Windows restarts, the update waits.",
+            "Instalator Microsoftu zainstalował .NET {0} i prosi o ponowne uruchomienie Windows, zanim będzie można go używać. GhostDeck nie został jeszcze zaktualizowany, więc obecna wersja działa dalej.\n\nUruchom ponownie komputer, otwórz GhostDeck, przejdź do Aktualizacji i kliknij Sprawdź teraz, a potem Zainstaluj. .NET {0} jest już na miejscu, więc aktualizacja przejdzie od razu. Do ponownego uruchomienia Windows aktualizacja czeka.",
+            "Der Microsoft-Installer hat .NET {0} installiert und verlangt einen Neustart von Windows, bevor es genutzt werden kann. GhostDeck wurde noch nicht aktualisiert, die installierte Version läuft weiter.\n\nComputer neu starten, GhostDeck öffnen, zu Updates gehen und Jetzt prüfen, danach Installieren klicken. .NET {0} ist dann schon vorhanden, das Update läuft direkt durch. Bis Windows neu gestartet ist, wartet das Update.",
+            "L'installateur de Microsoft a installé .NET {0} et demande un redémarrage de Windows avant de pouvoir l'utiliser. GhostDeck n'a pas encore été mis à jour, votre version actuelle continue de fonctionner.\n\nRedémarrez l'ordinateur, ouvrez GhostDeck, allez dans Mises à jour, cliquez sur Vérifier maintenant puis sur Installer. .NET {0} est déjà là, la mise à jour se fera directement. Tant que Windows n'a pas redémarré, la mise à jour attend.",
+            "El instalador de Microsoft instaló .NET {0} y pide reiniciar Windows antes de poder usarlo. GhostDeck aún no se ha actualizado, así que tu versión actual sigue funcionando.\n\nReinicia el equipo, abre GhostDeck, ve a Actualizaciones y pulsa Comprobar ahora y después Instalar. .NET {0} ya estará instalado, así que la actualización se completará directamente. Hasta que Windows se reinicie, la actualización espera.",
+            "Microsoft 安装程序已安装 .NET {0}，但需要重启 Windows 后才能使用。GhostDeck 尚未更新，当前版本可继续正常使用。\n\n请重启电脑，打开 GhostDeck，进入“更新”页面，先点击“立即检查”，再点击“安装”。.NET {0} 已经就绪，更新会直接完成。在 Windows 重启之前，更新会一直等待。",
+            "O instalador da Microsoft instalou o .NET {0} e pede que o Windows seja reiniciado antes de poder usá-lo. O GhostDeck ainda não foi atualizado, então a versão atual continua funcionando.\n\nReinicie o computador, abra o GhostDeck, vá em Atualizações e clique em Verificar agora e depois em Instalar. O .NET {0} já estará lá, então a atualização segue direto. Até o Windows ser reiniciado, a atualização aguarda.",
+            "Установщик Microsoft установил .NET {0} и просит перезагрузить Windows, прежде чем его можно будет использовать. GhostDeck ещё не обновлён, текущая версия продолжает работать.\n\nПерезагрузите компьютер, откройте GhostDeck, перейдите в «Обновления», нажмите «Проверить сейчас», а затем «Установить». .NET {0} уже будет на месте, и обновление пройдёт сразу. До перезагрузки Windows обновление ждёт.",
+            "Microsoft のインストーラーが .NET {0} をインストールしましたが、使用するには Windows の再起動が必要です。GhostDeck はまだ更新されていないため、現在のバージョンはそのまま動作します。\n\nPC を再起動し、GhostDeck を開いて「更新」で「今すぐ確認」を押し、続けて「インストール」を押してください。.NET {0} はすでに入っているので、更新はそのまま完了します。Windows を再起動するまで、更新は待機します。",
+            "Microsoft 설치 프로그램이 .NET {0}을(를) 설치했지만, 사용하려면 Windows를 다시 시작해야 합니다. GhostDeck은 아직 업데이트되지 않았으므로 현재 버전은 계속 작동합니다.\n\n컴퓨터를 다시 시작하고 GhostDeck을 연 다음 업데이트에서 지금 확인을 누르고 설치를 누르세요. .NET {0}이(가) 이미 설치되어 있어 업데이트가 바로 진행됩니다. Windows를 다시 시작할 때까지 업데이트는 대기합니다.",
+            "Microsoft 安裝程式已安裝 .NET {0}，但需要重新啟動 Windows 才能使用。GhostDeck 尚未更新，目前的版本可繼續正常使用。\n\n請重新啟動電腦，開啟 GhostDeck，進入「更新」頁面，先按「立即檢查」，再按「安裝」。.NET {0} 已經就緒，更新會直接完成。在 Windows 重新啟動之前，更新會一直等待。",
+            "Microsoft yükleyicisi .NET {0} sürümünü yükledi ve kullanılabilmesi için Windows'un yeniden başlatılmasını istiyor. GhostDeck henüz güncellenmedi, mevcut sürümünüz çalışmaya devam ediyor.\n\nBilgisayarı yeniden başlatın, GhostDeck'i açın, Güncellemeler'e gidin, Şimdi denetle'ye ve ardından Yükle'ye basın. .NET {0} zaten yüklü olduğu için güncelleme doğrudan tamamlanır. Windows yeniden başlatılana kadar güncelleme bekler.",
+            "Trình cài đặt của Microsoft đã cài .NET {0} và yêu cầu khởi động lại Windows trước khi có thể dùng. GhostDeck chưa được cập nhật, nên phiên bản hiện tại vẫn hoạt động bình thường.\n\nHãy khởi động lại máy, mở GhostDeck, vào Cập nhật, nhấn Kiểm tra ngay rồi Cài đặt. .NET {0} đã có sẵn nên bản cập nhật sẽ hoàn tất ngay. Cho đến khi Windows khởi động lại, bản cập nhật sẽ chờ.",
+            "Penginstal Microsoft telah memasang .NET {0} dan meminta Windows dimulai ulang sebelum dapat digunakan. GhostDeck belum diperbarui, jadi versi Anda saat ini tetap berjalan.\n\nMulai ulang komputer, buka GhostDeck, masuk ke Pembaruan, tekan Periksa sekarang, lalu Pasang. .NET {0} sudah ada, jadi pembaruan langsung selesai. Sampai Windows dimulai ulang, pembaruan menunggu.",
+            "Il programma di installazione di Microsoft ha installato .NET {0} e chiede di riavviare Windows prima di poterlo usare. GhostDeck non è ancora stato aggiornato, quindi la versione attuale continua a funzionare.\n\nRiavvia il computer, apri GhostDeck, vai su Aggiornamenti e premi Controlla ora, poi Installa. .NET {0} sarà già presente, quindi l'aggiornamento andrà subito a buon fine. Finché Windows non viene riavviato, l'aggiornamento resta in attesa."
         };
         m["upd_download"]   = new[] { "Download", "Pobierz", "Herunterladen", "Télécharger", "Descargar", "下载", "Baixar", "Скачать", "ダウンロード", "다운로드", "下載", "İndir", "Tải xuống", "Unduh", "Scarica" };
         m["upd_history"]    = new[] { "Release history", "Historia wydań", "Versionsverlauf", "Historique des versions", "Historial de versiones", "发布历史", "Histórico de versões", "История версий", "リリース履歴", "릴리스 기록", "發行歷程", "Sürüm geçmişi", "Lịch sử phát hành", "Riwayat rilis", "Cronologia release" };
@@ -2998,6 +2998,60 @@ public static class Lang
             "Cả hai bảng quạt (thử nghiệm)",
             "Kedua tabel kipas (eksperimental)",
             "Entrambe le tabelle ventola (sperimentale)"
+        };
+        m["bt_read_fail"] = new[]
+        {
+            "The second fan table could not be read just now, so the switch stays off and nothing was written. Try again in a moment.",
+            "Nie udało się teraz odczytać drugiej tablicy wentylatora, więc przełącznik zostaje wyłączony i nic nie zostało zapisane. Spróbuj ponownie za chwilę.",
+            "Die zweite Lüftertabelle konnte gerade nicht gelesen werden. Der Schalter bleibt aus, nichts wurde geschrieben. Bitte gleich noch einmal versuchen.",
+            "La deuxième table de ventilateur n'a pas pu être lue pour l'instant : l'interrupteur reste désactivé et rien n'a été écrit. Réessayez dans un moment.",
+            "No se pudo leer ahora la segunda tabla del ventilador, así que el interruptor sigue desactivado y no se escribió nada. Inténtalo de nuevo en un momento.",
+            "暂时无法读取第二个风扇表，因此开关保持关闭，未写入任何内容。请稍后重试。",
+            "Não foi possível ler agora a segunda tabela da ventoinha, então o interruptor continua desligado e nada foi gravado. Tente novamente em instantes.",
+            "Сейчас не удалось прочитать вторую таблицу вентилятора, поэтому переключатель остаётся выключенным и ничего не записано. Попробуйте ещё раз чуть позже.",
+            "2 つ目のファンテーブルを今は読み取れなかったため、スイッチはオフのままで、何も書き込んでいません。少し待ってからもう一度お試しください。",
+            "지금 두 번째 팬 테이블을 읽지 못해 스위치는 꺼진 상태로 두었고 아무것도 쓰지 않았습니다. 잠시 후 다시 시도하세요.",
+            "暫時無法讀取第二個風扇表，因此開關維持關閉，未寫入任何內容。請稍後再試。",
+            "İkinci fan tablosu şu anda okunamadı; anahtar kapalı kaldı ve hiçbir şey yazılmadı. Biraz sonra yeniden deneyin.",
+            "Hiện không đọc được bảng quạt thứ hai, nên công tắc vẫn tắt và chưa ghi gì cả. Hãy thử lại sau giây lát.",
+            "Tabel kipas kedua tidak dapat dibaca saat ini, jadi sakelar tetap mati dan tidak ada yang ditulis. Coba lagi sebentar lagi.",
+            "Non è stato possibile leggere ora la seconda tabella della ventola, quindi l'interruttore resta spento e non è stato scritto nulla. Riprova tra un momento."
+        };
+        m["bt_restore_fail"] = new[]
+        {
+            "The second fan table could not be written back just now. Its saved copy is kept: turn the switch on and off again to try once more.",
+            "Nie udało się teraz przywrócić drugiej tablicy wentylatora. Zapamiętana kopia zostaje: włącz i wyłącz przełącznik jeszcze raz, żeby spróbować ponownie.",
+            "Die zweite Lüftertabelle konnte gerade nicht zurückgeschrieben werden. Die gespeicherte Kopie bleibt erhalten: Schalter noch einmal ein- und ausschalten, um es erneut zu versuchen.",
+            "La deuxième table de ventilateur n'a pas pu être rétablie pour l'instant. Sa copie enregistrée est conservée : réactivez puis désactivez l'interrupteur pour réessayer.",
+            "No se pudo restaurar ahora la segunda tabla del ventilador. Su copia guardada se conserva: activa y desactiva el interruptor de nuevo para volver a intentarlo.",
+            "暂时无法写回第二个风扇表。已保存的副本会保留：再次打开并关闭开关即可重试。",
+            "Não foi possível restaurar agora a segunda tabela da ventoinha. A cópia salva é mantida: ligue e desligue o interruptor de novo para tentar outra vez.",
+            "Сейчас не удалось вернуть вторую таблицу вентилятора. Сохранённая копия остаётся: включите и снова выключите переключатель, чтобы попробовать ещё раз.",
+            "2 つ目のファンテーブルを今は書き戻せませんでした。保存したコピーは残しています。スイッチをもう一度オンにしてからオフにすると、再試行できます。",
+            "지금 두 번째 팬 테이블을 되돌리지 못했습니다. 저장된 사본은 그대로 남아 있으니 스위치를 다시 켰다가 끄면 한 번 더 시도합니다.",
+            "暫時無法寫回第二個風扇表。已儲存的副本會保留：再次開啟並關閉開關即可重試。",
+            "İkinci fan tablosu şu anda geri yazılamadı. Kaydedilen kopyası korunuyor: yeniden denemek için anahtarı bir kez açıp kapatın.",
+            "Hiện không ghi lại được bảng quạt thứ hai. Bản sao đã lưu vẫn được giữ: bật rồi tắt công tắc một lần nữa để thử lại.",
+            "Tabel kipas kedua tidak dapat dikembalikan saat ini. Salinan tersimpannya tetap disimpan: nyalakan lalu matikan sakelar sekali lagi untuk mencoba ulang.",
+            "Non è stato possibile ripristinare ora la seconda tabella della ventola. La copia salvata resta: riaccendi e rispegni l'interruttore per riprovare."
+        };
+        m["tt_read_fail"] = new[]
+        {
+            "The fan tables could not be read just now, so the test did not start and nothing was written. Try again in a moment.",
+            "Nie udało się teraz odczytać tablic wentylatora, więc test się nie zaczął i nic nie zostało zapisane. Spróbuj ponownie za chwilę.",
+            "Die Lüftertabellen konnten gerade nicht gelesen werden. Der Test wurde nicht gestartet, nichts wurde geschrieben. Bitte gleich noch einmal versuchen.",
+            "Les tables de ventilateur n'ont pas pu être lues pour l'instant : le test n'a pas démarré et rien n'a été écrit. Réessayez dans un moment.",
+            "No se pudieron leer ahora las tablas del ventilador, así que la prueba no empezó y no se escribió nada. Inténtalo de nuevo en un momento.",
+            "暂时无法读取风扇表，因此测试未开始，未写入任何内容。请稍后重试。",
+            "Não foi possível ler agora as tabelas da ventoinha, então o teste não começou e nada foi gravado. Tente novamente em instantes.",
+            "Сейчас не удалось прочитать таблицы вентилятора, поэтому тест не запущен и ничего не записано. Попробуйте ещё раз чуть позже.",
+            "ファンテーブルを今は読み取れなかったため、テストは開始せず、何も書き込んでいません。少し待ってからもう一度お試しください。",
+            "지금 팬 테이블을 읽지 못해 테스트를 시작하지 않았고 아무것도 쓰지 않았습니다. 잠시 후 다시 시도하세요.",
+            "暫時無法讀取風扇表，因此測試未開始，未寫入任何內容。請稍後再試。",
+            "Fan tabloları şu anda okunamadı; test başlamadı ve hiçbir şey yazılmadı. Biraz sonra yeniden deneyin.",
+            "Hiện không đọc được các bảng quạt, nên bài kiểm tra chưa bắt đầu và chưa ghi gì cả. Hãy thử lại sau giây lát.",
+            "Tabel kipas tidak dapat dibaca saat ini, jadi pengujian tidak dimulai dan tidak ada yang ditulis. Coba lagi sebentar lagi.",
+            "Non è stato possibile leggere ora le tabelle della ventola, quindi il test non è partito e non è stato scritto nulla. Riprova tra un momento."
         };
         m["bt_switch"] = new[]
         {

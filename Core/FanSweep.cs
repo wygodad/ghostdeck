@@ -106,7 +106,8 @@ public static class FanSweep
         // lines, and a clean run says so in one line.
         var f = new List<(string, object[])>();
         if (r.Steps.Count < 2) return f;
-        for (int fan = 0; fan < 2; fan++)
+        // a single-fan entry has one fan to describe; the second channel reads nothing there
+        for (int fan = 0; fan < (r.SingleFan ? 1 : 2); fan++)
         {
             var pts = r.Steps.Select(s => (d: s.DutyPct, v: r.HasTach ? (fan == 0 ? s.CpuRpm : s.GpuRpm) : (fan == 0 ? s.CpuDuty : s.GpuDuty))).Where(p => p.v > 0).ToList();
             if (pts.Count < 2) { if (r.HasTach) f.Add(("fc_find_notach", new object[] { fan + 1 })); continue; }
@@ -146,7 +147,7 @@ public static class FanSweep
             if (r.HasTach && pts[0].v > pts[^1].v * 0.75)
                 f.Add(("fc_find_floor", new object[] { fan + 1, pts[0].v }));
         }
-        if (r.HasTach)
+        if (r.HasTach && !r.SingleFan)
         {
             var both = r.Steps.Where(s => s.CpuRpm > 0 && s.GpuRpm > 0).ToList();
             if (both.Count >= 2)

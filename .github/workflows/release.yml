@@ -131,7 +131,7 @@ jobs:
           $body = "Release $v"
           if (Test-Path CHANGELOG.md) {
             $cl = Get-Content CHANGELOG.md -Raw
-            $m = [regex]::Match($cl, "(?ms)^##\s*\[?$([regex]::Escape($v))\]?.*?(?=^##\s|\z)")
+            $m = [regex]::Match($cl, "(?ms)^##\s*\[?$([regex]::Escape($v))(?=\]|\s|$)\]?.*?(?=^##\s|\z)")
             if ($m.Success) { $body = $m.Value.Trim() }
           }
           # a release without its own CHANGELOG section is a missed step, not a release
