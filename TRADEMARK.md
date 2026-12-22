@@ -38,7 +38,7 @@ https://github.com/wygodad/ghostdeck/releases and are **digitally signed**. You 
 build with:
 
 ```powershell
-Get-AuthenticodeSignature .\GhostDeck-win-x64.exe
+Get-AuthenticodeSignature .\GhostDeck-win-x64-net10.exe
 ```
 
 A valid Authenticode signature naming the GhostDeck publisher lets you verify that a release

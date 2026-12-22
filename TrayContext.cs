@@ -3109,7 +3109,8 @@ public sealed class TrayContext : ApplicationContext
             var notices = await Notices.FetchAsync(current, _settings.SeenNoticeIds);
             void Apply()
             {
-                OnUpdateResult(res);
+                // a failed check is not remembered as done: the next start tries again
+                if (!res.Failed) OnUpdateResult(res.Newer);
                 OnNoticesResult(notices);
             }
             if (ui != null) ui.Post(_ => Apply(), null);

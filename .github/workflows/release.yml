@@ -31,6 +31,17 @@ jobs:
           # Microsoft ships a new .NET 10 servicing release.
           dotnet-version: '10.0.405'
 
+      # setup-dotnet adds 10.0.405, but the runner image carries newer SDKs as well and dotnet
+      # takes the newest one unless a global.json names the version. Written here, for this job
+      # only, so local builds and CI keep any 10.0 SDK.
+      - name: Pin the SDK (global.json)
+        shell: pwsh
+        run: |
+          '{ "sdk": { "version": "10.0.405", "rollForward": "disable" } }' | Set-Content global.json
+          $sdk = dotnet --version
+          Write-Host "SDK: $sdk"
+          if ($sdk -ne '10.0.405') { Write-Error "SDK $sdk, expected 10.0.405 - stopping."; exit 1 }
+
       - name: Ustal wersje
         id: ver
         shell: pwsh
@@ -42,6 +53,15 @@ jobs:
           }
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Wersja: $v"
+          # A third number of 90 or more marks a test build (the updater ignores the feed and the
+          # .NET test switches work only there, TECHNICAL 19.10): it may be built and signed as a
+          # dry run, never published as a release.
+          $dry = '${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.dry-run }}' -eq 'true'
+          $parts = $v.Split('.')
+          if (-not $dry -and $parts.Count -ge 3 -and [int]$parts[2] -ge 90) {
+            Write-Error "Version $v is a test-build number (third part 90 or more) - not published."
+            exit 1
+          }
 
       - name: Publish (single-file, framework-dependent)
         shell: pwsh
@@ -113,6 +133,11 @@ jobs:
             $cl = Get-Content CHANGELOG.md -Raw
             $m = [regex]::Match($cl, "(?ms)^##\s*\[?$([regex]::Escape($v))\]?.*?(?=^##\s|\z)")
             if ($m.Success) { $body = $m.Value.Trim() }
+          }
+          # a release without its own CHANGELOG section is a missed step, not a release
+          if ($body -eq "Release $v") {
+            Write-Error "CHANGELOG.md has no section for $v - add it before tagging."
+            exit 1
           }
           # Most visitors read this release page, not the wiki, so the full illustrated
           # write-up is linked first. The wiki page is part of the release checklist and

@@ -797,25 +797,35 @@ public sealed class FanCurvePage : ThemedPage
         LayoutPlayground();
 
         int bh = Math.Max(42, Ui.ButtonHeight(_report.Font)), by = Height - bh - 20;
-        _enable.Location = new Point(Pad, by + (bh - _enable.Height) / 2);
-        _enableLabel.Location = new Point(Pad + _enable.Width + 12, by + (bh - _enableLabel.Height) / 2);
-        // (#293) the both-tables switch sits after the curve switch, on single-fan boards only,
-        // and only where the curve switch itself is shown (not on the In action view)
-        bool showBoth = Single && _enable.Visible;
-        _both.Visible = _bothLabel.Visible = _bothHelp.Visible = showBoth;
-        if (showBoth)
-        {
-            _both.Location = new Point(_enableLabel.Right + S(28), by + (bh - _both.Height) / 2);
-            _bothLabel.Location = new Point(_both.Right + 12, by + (bh - _bothLabel.Height) / 2);
-            _bothHelp.Size = new Size(S(20), S(20));
-            _bothHelp.Location = new Point(_bothLabel.Right + S(6), by + (bh - _bothHelp.Height) / 2);
-            _both.Enabled = Editable;
-            SyncBoth();
-        }
         int dw = Math.Max(170, TextRenderer.MeasureText(_default.Text, _default.Font).Width + 28);
         _default.SetBounds(Width - Pad - dw, by, dw, bh);
         int rw = TextRenderer.MeasureText(_report.Text, _report.Font).Width + 40;
         _report.SetBounds(_default.Left - 14 - rw, by, rw, bh);
+        _enable.Location = new Point(Pad, by + (bh - _enable.Height) / 2);
+        _enableLabel.Location = new Point(Pad + _enable.Width + 12, by + (bh - _enableLabel.Height) / 2);
+        // (#293) the both-tables switch sits after the curve switch, on single-fan boards only,
+        // and only where the curve switch itself is shown (not on the In action view). Where
+        // the two switches and the buttons do not fit side by side (long labels, a narrow window,
+        // a large scale) it gets its own row above, under the curve switch, never over a button.
+        bool showBoth = Single && _enable.Visible;
+        _both.Visible = _bothLabel.Visible = _bothHelp.Visible = showBoth;
+        int rowTop = by;
+        if (showBoth)
+        {
+            _bothHelp.Size = new Size(S(20), S(20));
+            int groupW = _both.Width + 12 + _bothLabel.PreferredWidth + S(6) + _bothHelp.Width;
+            int bx = _enableLabel.Left + _enableLabel.PreferredWidth + S(28), sy = by;
+            if (bx + groupW > _report.Left - S(16))
+            {
+                bx = Pad;
+                sy = rowTop = by - bh - S(6);
+            }
+            _both.Location = new Point(bx, sy + (bh - _both.Height) / 2);
+            _bothLabel.Location = new Point(_both.Right + 12, sy + (bh - _bothLabel.Height) / 2);
+            _bothHelp.Location = new Point(_bothLabel.Left + _bothLabel.PreferredWidth + S(6), sy + (bh - _bothHelp.Height) / 2);
+            _both.Enabled = Editable;
+            SyncBoth();
+        }
 
         // preset bar (label, picker, manage buttons, then import/export/share);
         // hidden controls (e.g. the whole manage group when no presets exist) take no space
@@ -882,7 +892,7 @@ public sealed class FanCurvePage : ThemedPage
         // per-profile assignment row (between the graphs and the bottom bar); the pickers are as
         // wide as the longest preset name, so none is cut
         int comboH = _assignCombos[0].Height;
-        int ay = by - Math.Max(50, comboH + 14);
+        int ay = rowTop - Math.Max(50, comboH + 14);
         _bottomReserve = Height - ay + 12;
         _assignLabel.Location = new Point(Pad, ay + Math.Max(7, (comboH - _assignLabel.Height) / 2));
         x = Pad + _assignLabel.PreferredWidth + 14;

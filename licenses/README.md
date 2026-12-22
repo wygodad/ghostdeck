@@ -38,10 +38,11 @@ repository (`license-information-windows.md`, unchanged since the .NET 8 copy). 
 standard .NET Foundation MIT license, the license `System.Management` 10.0.16 declares. Re-copy them
 when the pinned SDK is raised.
 
-`System.Management` 10.0.16 declares no dependencies: `GhostDeck.deps.json` lists GhostDeck and
-`System.Management` and nothing else. (With `System.Management` 8.0.0, used up to 1.48.x,
-`System.CodeDom` appeared as a declared dependency but contributed no assembly: its entry carried
-no runtime assets and no `System.CodeDom.dll` was deployed.)
+`System.Management` 10.0.16 declares a dependency on `System.CodeDom` 10.0.16. The Windows Desktop
+Runtime that GhostDeck runs on already contains `System.CodeDom.dll`, so the build ships no copy of
+its own: `GhostDeck.deps.json` lists GhostDeck and `System.Management` and nothing else, and no
+`System.CodeDom.dll` is deployed. (With `System.Management` 8.0.0, used up to 1.48.x, the same:
+no `System.CodeDom.dll` was deployed.)
 
 GhostDeck's own license is in `LICENSE` at the repository root; the provenance of its hardware
 data is recorded in `THIRD-PARTY-NOTICES.md`.

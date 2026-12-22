@@ -34,45 +34,77 @@ public static class DotNetRuntime
     private const string InstallerArgs = "/install /quiet /norestart";
 
     /// <summary>
-    /// Whether a .NET Desktop Runtime of <paramref name="major"/> (any patch) is installed for
-    /// x64. Read from the folder the runtime host uses (the install location in the registry,
-    /// or Program Files\dotnet), the same place the GhostDeck exe will be looked up in.
+    /// Whether a GhostDeck build for .NET <paramref name="major"/> would start here: the same
+    /// answer the .NET host in the exe gives at launch, as far as it can be read from outside.
+    /// The host uses ONE install location (<see cref="HostRoot"/>) and needs two frameworks in
+    /// it, Microsoft.NETCore.App and Microsoft.WindowsDesktop.App, each in a released version of
+    /// that major (a preview such as 10.0.0-rc.1 is older than 10.0.0 and does not count) whose
+    /// folder holds the framework's deps.json (a folder left half-written by a failed install
+    /// does not count either).
     /// </summary>
     public static bool HasDesktop(int major)
     {
         try
         {
-            foreach (string root in Roots())
-            {
-                string dir = Path.Combine(root, "shared", "Microsoft.WindowsDesktop.App");
-                if (!Directory.Exists(dir)) continue;
-                foreach (string sub in Directory.EnumerateDirectories(dir))
-                {
-                    string name = Path.GetFileName(sub);
-                    int dash = name.IndexOf('-');   // 10.0.0-rc.1 counts as 10
-                    if (Version.TryParse(dash >= 0 ? name[..dash] : name, out var v) && v.Major == major) return true;
-                }
-            }
+            string? root = HostRoot();
+            return root != null
+                && HasFramework(root, "Microsoft.NETCore.App", major)
+                && HasFramework(root, "Microsoft.WindowsDesktop.App", major);
         }
-        catch { }
+        catch { return false; }
+    }
+
+    private static bool HasFramework(string root, string name, int major)
+    {
+        string dir = Path.Combine(root, "shared", name);
+        if (!Directory.Exists(dir)) return false;
+        foreach (string sub in Directory.EnumerateDirectories(dir))
+        {
+            string ver = Path.GetFileName(sub);
+            if (ver.Contains('-')) continue;   // a preview or release candidate
+            if (Version.TryParse(ver, out var v) && v.Major == major && File.Exists(Path.Combine(sub, name + ".deps.json")))
+                return true;
+        }
         return false;
     }
 
-    private static IEnumerable<string> Roots()
+    /// <summary>
+    /// The install location the .NET host of an x64 app uses, in the host's own order: the
+    /// DOTNET_ROOT_X64 or DOTNET_ROOT environment variable; else the location registered by
+    /// the installers (HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64, InstallLocation, read
+    /// from the 32-bit registry view as the host reads it); else Program Files\dotnet, or
+    /// Program Files\dotnet\x64 when an x64 app runs under emulation on ARM64. Null when the
+    /// chosen place does not exist.
+    /// </summary>
+    internal static string? HostRoot()
     {
-        string? fromRegistry = null;
+        foreach (var name in new[] { "DOTNET_ROOT_X64", "DOTNET_ROOT" })
+        {
+            string? env = Environment.GetEnvironmentVariable(name);
+            if (!string.IsNullOrWhiteSpace(env)) return Directory.Exists(env) ? env : null;
+        }
         try
         {
-            using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64");
-            fromRegistry = k?.GetValue("InstallLocation") as string;
+            using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            using var k = hklm.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64");
+            if (k?.GetValue("InstallLocation") is string reg && !string.IsNullOrWhiteSpace(reg) && Directory.Exists(reg)) return reg;
         }
         catch { }
-        if (!string.IsNullOrWhiteSpace(fromRegistry)) yield return fromRegistry;
-        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+        string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
+        if (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+            pf = Path.Combine(pf, "x64");
+        return Directory.Exists(pf) ? pf : null;
     }
 
     /// <summary>Which step of <see cref="InstallAsync"/> stopped it.</summary>
-    public enum Step { None, Find, Download, Verify, Install, Missing }
+    /// <remarks>
+    /// <see cref="Step.Restart"/>: the installer finished but reported that Windows must restart
+    /// first (exit code 3010, or 1641 when it started the restart itself). The update stops
+    /// there, before the exe is swapped: until the restart the new .NET may not be usable, and
+    /// a new GhostDeck put in place now could fail to start. After the restart the update is
+    /// installed again from the Updates page, and .NET is then already there.
+    /// </remarks>
+    public enum Step { None, Find, Download, Verify, Install, Missing, Restart }
 
     /// <summary>The result; <see cref="Detail"/> is English, for the log.</summary>
     public readonly record struct Outcome(Step FailedAt, string Detail)
@@ -160,7 +192,8 @@ public static class DotNetRuntime
             await using var src = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
             await using var dst = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None);
             var buf = new byte[81920]; long done = 0; int n;
-            while ((n = await src.ReadAsync(buf).ConfigureAwait(false)) > 0)
+            using var idle = new CancellationTokenSource();
+            while ((n = await Updater.ReadOrStall(src, buf, idle).ConfigureAwait(false)) > 0)
             {
                 await dst.WriteAsync(buf.AsMemory(0, n)).ConfigureAwait(false);
                 done += n;
@@ -178,6 +211,7 @@ public static class DotNetRuntime
         // 3. check and run through one read handle that keeps writers out until the installer is done
         stage?.Report("verify");
         FileStream? held = null;
+        int exitCode;
         try
         {
             held = new FileStream(dest, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -195,10 +229,10 @@ public static class DotNetRuntime
             if (p == null) return Fail(Step.Install, "the installer did not start");
             using (var cts = new CancellationTokenSource(TimeSpan.FromMinutes(20)))
                 await p.WaitForExitAsync(cts.Token).ConfigureAwait(false);
-            int code = p.ExitCode;
-            AppLifecycle.Note($".NET {major}: installer exit code {code} after {clock.ElapsedMilliseconds} ms");
-            // 0 = done, 3010 = done, restart suggested, 1641 = done, restart started by the installer
-            if (code is not (0 or 3010 or 1641)) return Fail(Step.Install, $"the installer ended with code {code}");
+            exitCode = p.ExitCode;
+            AppLifecycle.Note($".NET {major}: installer exit code {exitCode} after {clock.ElapsedMilliseconds} ms");
+            // 0 = done, 3010 = done, restart required, 1641 = done, restart started by the installer
+            if (exitCode is not (0 or 3010 or 1641)) return Fail(Step.Install, $"the installer ended with code {exitCode}");
         }
         catch (Exception ex) { return Fail(Step.Install, ex.Message); }
         finally
@@ -207,7 +241,11 @@ public static class DotNetRuntime
             TryDelete(dest);
         }
 
-        // 4. the runtime the update needs must now be there
+        // 4. a restart first: the update stops here and is installed again after it
+        if (exitCode != 0)
+            return Fail(Step.Restart, $"the installer finished with code {exitCode}: Windows must restart before .NET {major} can be used");
+
+        // 5. the runtime the update needs must now be there
         return HasDesktop(major) ? new Outcome(Step.None, "") : Fail(Step.Missing, $"the installer finished, but no .NET {major} desktop runtime was found");
 
         static Outcome Fail(Step s, string why)

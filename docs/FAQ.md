@@ -393,6 +393,16 @@ What this means for you depends on the version you have:
 
 Your settings, scenes and Dashboard stay as they are: they live in your profile folder, not in the program file.
 
+## After updating, a Microsoft window asks me to install .NET instead of starting GhostDeck
+
+That window comes from Microsoft's .NET, not from GhostDeck. It means GhostDeck 1.49 or newer was started on a computer without the **.NET 10 Desktop Runtime (x64)**, for example after downloading the file by hand. Nothing is broken:
+
+1. Click **Yes** in the window. It opens Microsoft's download page.
+2. Download and install the **.NET Desktop Runtime 10** for **Windows x64**.
+3. Start GhostDeck again.
+
+Your settings stay as they are. If GhostDeck updated itself, the previous version is kept next to it as `GhostDeck.exe.bak` (with the name of your file instead of `GhostDeck.exe`, if you renamed it): to go back, delete the new file and remove `.bak` from the old one.
+
 ## Does GhostDeck install anything on my computer?
 
 No. GhostDeck is a single file. It does not install drivers, services or other programs, and it never asks you to. There is one exception, and it only happens when you press a button.

@@ -39,9 +39,9 @@ git push origin main
    git tag vX.Y.Z
    git push origin vX.Y.Z
    ```
-GitHub Actions then builds the exe with a pinned SDK (8.0.424), **signs it** (Azure Artifact Signing via
+GitHub Actions then builds the exe with a pinned SDK (10.0.405, held by a `global.json` the job writes), **signs it** (Azure Artifact Signing via
 OIDC; publisher "WYGODA DAWID FENIX INSPIRE") and publishes a **Release** with the exe
-attached and the notes taken from the matching CHANGELOG section. The workflow verifies the
+attached and the notes taken from the matching CHANGELOG section (no section for the version = no release, and a version whose third number is 90 or more, a test build, is never published). The workflow verifies the
 signature and **refuses to publish** when it is missing or has an unexpected subject, so a
 failed signing step can never ship an unsigned exe. Details: [TECHNICAL.md](TECHNICAL.md) §35.
 

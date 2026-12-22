@@ -102,7 +102,14 @@ public static class Updater
         return list;
     }
 
-    public static async Task<Result?> CheckAsync(Version current)
+    /// <summary>
+    /// What a release check found: the newer release, or none. <see cref="Failed"/> means the
+    /// check itself did not work (no connection, GitHub refused or answered with something
+    /// unreadable), so "nothing newer" is not known and must not be shown or remembered as such.
+    /// </summary>
+    public readonly record struct Check(Result? Newer, bool Failed);
+
+    public static async Task<Check> CheckAsync(Version current)
     {
         try
         {
@@ -115,11 +122,12 @@ public static class Updater
                 http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 json = await http.GetStringAsync(LatestApi).ConfigureAwait(false);
             }
-            return ParseLatest(json, current);
+            return new Check(ParseLatest(json, current), false);
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            AppLifecycle.Note($"update check failed: {ex.GetType().Name}: {ex.Message}");
+            return new Check(null, true);
         }
     }
 
@@ -220,7 +228,8 @@ public static class Updater
             await using (var dst = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 var buf = new byte[81920]; long done = 0; int n;
-                while ((n = await src.ReadAsync(buf).ConfigureAwait(false)) > 0)
+                using var idle = new CancellationTokenSource();
+                while ((n = await ReadOrStall(src, buf, idle).ConfigureAwait(false)) > 0)
                 {
                     await dst.WriteAsync(buf.AsMemory(0, n)).ConfigureAwait(false);
                     done += n;
@@ -271,6 +280,28 @@ public static class Updater
         }
         AppLifecycle.Note($"update verified in {clock.ElapsedMilliseconds} ms (signature and version {fileVersion})");
         return new Download(dest, Failure.None, "", fileVersion);
+    }
+
+    /// <summary>
+    /// How long a download may go without a single byte before it counts as stalled. The
+    /// HttpClient timeout ends when the headers have arrived (ResponseHeadersRead), so a server
+    /// or proxy that sends the headers and part of the body and then goes quiet without closing
+    /// the connection would otherwise keep the page in "Downloading" for good.
+    /// </summary>
+    internal static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// One read of a download body that throws <see cref="TimeoutException"/> when no data came
+    /// for <see cref="StallLimit"/>. Each call restarts the clock; the caller owns <paramref name="idle"/>.
+    /// </summary>
+    internal static async Task<int> ReadOrStall(Stream src, Memory<byte> buf, CancellationTokenSource idle)
+    {
+        idle.CancelAfter(StallLimit);
+        try { return await src.ReadAsync(buf, idle.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (idle.IsCancellationRequested)
+        {
+            throw new TimeoutException($"no data for {StallLimit.TotalSeconds:0} s, the download stalled");
+        }
     }
 
     /// <summary>The file version a PE carries (major.minor.build), null when it has none.</summary>

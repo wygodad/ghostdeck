@@ -272,7 +272,19 @@ public sealed class UpdatesPage : ThemedPage
         _status.Text = Lang.T("upd_checking");
         LayoutBits();
         Version cur = Version.TryParse(D.AppVersion(), out var v) ? v : new Version(0, 0, 0);
-        var res = await Updater.CheckAsync(cur);
+        var check = await Updater.CheckAsync(cur);
+        if (check.Failed)
+        {
+            // nothing is known, so nothing changes: no "you have the latest version", no new
+            // "last checked" time, and a release found by an earlier check stays offered
+            ApplyThemeText();
+            _status.ForeColor = Theme.Red;
+            _status.Text = Lang.T("upd_offline");
+            LayoutBits();
+            _check.Enabled = true;
+            return;
+        }
+        var res = check.Newer;
         D.Settings.LastUpdateCheckUtc = DateTime.UtcNow;
         D.SaveSettings();
         ApplyThemeText();
@@ -455,6 +467,20 @@ public sealed class UpdatesPage : ThemedPage
         });
         var outcome = await DotNetRuntime.InstallAsync(major, progress, stage);
         if (outcome.Ok) return true;
+
+        if (outcome.FailedAt == DotNetRuntime.Step.Restart)
+        {
+            // .NET is installed but needs a Windows restart: the update waits for it, the running
+            // version stays, and after the restart "Install" goes through with .NET already there
+            ShowAvailable(r, null);
+            _status.ForeColor = Theme.Amber;
+            _status.Text = string.Format(Lang.T("net_restart_title"), major);
+            LayoutBits();
+            using var restart = new GhostCardForm("//UPDATE", string.Format(Lang.T("net_restart_title"), major),
+                string.Format(Lang.T("net_restart_body"), major), Lang.T("gen_ok"), "", () => { });
+            restart.ShowOver(FindForm());
+            return false;
+        }
 
         ShowAvailable(r, null);
         _status.ForeColor = Theme.Red;

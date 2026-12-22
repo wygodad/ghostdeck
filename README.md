@@ -341,7 +341,7 @@ It's a single file, no install. GhostDeck 1.49.0+ requires the **[.NET 10 Deskto
 
 > **Updating from 1.47 or 1.48?** The Updates tab does it. If the computer does not have .NET 10 yet, a card offers to install it together with the update, to open Microsoft's download page, or to cancel ([FAQ](docs/FAQ.md#does-ghostdeck-install-anything-on-my-computer)).
 >
-> **Updating from 1.46 or earlier?** Download 1.49.0 by hand from the Releases page. The release file is named differently from 1.49.0 on, so the in-app updater in these versions opens the release page instead of replacing your copy. If the new version does not start, install the .NET 10 Desktop Runtime from Microsoft's page linked above.
+> **Updating from 1.46 or earlier?** Download 1.49.0 by hand from the Releases page. The release file is named differently from 1.49.0 on, so the in-app updater in these versions opens the release page instead of replacing your copy. If the new version does not start and a Microsoft window asks for .NET instead, install the .NET 10 Desktop Runtime from Microsoft's page linked above ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 >
 > **Upgrading from v1.34.x or earlier?** Install v1.35.0 or later by hand, as above.
 
@@ -403,7 +403,7 @@ Prefer to do it by hand? Open a **[Model support request](../../issues/new?templ
 
 Every core action is scriptable - handy for Task Scheduler, Stream Deck, AutoHotkey or plain shortcuts. With the app running, any prompt will do: the command is handed to the running app, which already has administrator rights, so there is no UAC prompt. Without the app running, the command talks to the EC itself and asks for administrator rights once (UAC).
 
-> The examples below call the executable `GhostDeck.exe`. The release file is named `GhostDeck-win-x64.exe`, so either rename your copy or use that name in the commands.
+> The examples below call the executable `GhostDeck.exe`. The release file is named `GhostDeck-win-x64-net10.exe` (up to 1.48.x: `GhostDeck-win-x64.exe`), so either rename your copy or use that name in the commands.
 
 ```powershell
 GhostDeck.exe --profile Silent        # or Balanced / Extreme / SuperBattery

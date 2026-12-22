@@ -26,8 +26,21 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   from 1.47 or 1.48 in the app: if the computer does not have .NET 10 yet, a card offers to install it together with the
   update, to open Microsoft's download page, or to cancel and keep the current version. The download stays one small
   file, now named `GhostDeck-win-x64-net10.exe` ([FAQ](docs/FAQ.md#why-does-ghostdeck-149-need-net-10)).
+- **Ready for the next .NET move.** Before an update that needs a newer .NET, the app now checks the place Microsoft's
+  .NET itself starts from (an install location set in `DOTNET_ROOT` counts too) and needs both parts of the runtime in a
+  released version, so a preview build of .NET no longer counts as installed. When Microsoft's .NET installer finishes but
+  asks for a Windows restart, the update waits: a card asks for the restart, the current version keeps running, and after
+  the restart *Install* goes straight through.
+- **New FAQ entry:** what to do when, after an update, a Microsoft window asks to install .NET instead of GhostDeck
+  starting ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 
 ### Fixed
+- **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
+  Such a check no longer counts as done either, so the next start of the app checks again.
+- **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
+  .NET installer alike, instead of staying at the same percent.
+- **The switch *Write to both fan tables (experimental)* no longer covers the *Report fan curve* button** where its label
+  is long (Polish at 100 % scale, for example): when the row is too narrow, the switch moves to its own row above.
 - **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.
 - **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
   @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
