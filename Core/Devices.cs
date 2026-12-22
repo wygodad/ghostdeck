@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270122;
+    public const int DataVersion = 20270123;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1773,7 +1773,11 @@ public static class Devices
                 Credit = "mrhozudogru", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/327",
                 CreditIssues = Issues("mrhozudogru:327") },
         // (Raider GE76 12UE moved to the Tested block above — issues #45 / #47.)
-        new() { Name = "MSI Raider GE77 HX 12UGS",          FirmwarePrefixes = new[] { "17K5IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // 17K5IMS1 - Vector GP76HX 12UHS added on an owner's report (issue #460, MasonHXTI, firmware
+        // .104, BIOS E17K5IMS.308, MSI Center 2.0.48): Silent C1/1D and Balanced C1/0D match the
+        // recipes; the Extreme column reads C1/0D and the Super Battery column C4/0D with 0xEB=00, so
+        // those two profiles are not confirmed. Hardware checks not ticked; a Power test is asked for.
+        new() { Name = "MSI Raider GE77 HX 12UGS, Vector GP76HX 12UHS", FirmwarePrefixes = new[] { "17K5IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Vector GP77 13VG (17K7EMS1) - a new board code of the 17Kx line (17K3 / 17K4 / 17K5,
         // all one msi-ec conf with StdRecipes); 17K7EMS1 itself is not in msi-ec (checked
         // 2026-11-24). Experimental on family evidence: the owner's capture (issue #372,

@@ -11,6 +11,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Vector GP76HX 12UHS** (`17K5IMS1`, model database 20270123, [#460](../../issues/460)) - the name added to the Raider
+  GE77 HX 12UGS entry, which has the same EC firmware line. The entry stays experimental until a Power test.
 - **GF65 Thin 9SE / 9SD on the backup WMI path** (`16W1EMS1`, model database 20270122, [#458](../../issues/458), thanks
   @paiva310-del) - the owner's block report shows the Dragon Center-era layout, so the app recognises the laptop now.
   Profile switching unlocks after the path test.

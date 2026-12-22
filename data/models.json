@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270122,
+  "dataVersion": 20270123,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5132,7 +5132,7 @@
       }
     },
     {
-      "name": "MSI Raider GE77 HX 12UGS",
+      "name": "MSI Raider GE77 HX 12UGS, Vector GP76HX 12UHS",
       "prefixes": [
         "17K5IMS1"
       ],
