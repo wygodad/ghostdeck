@@ -11,6 +11,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Three models confirmed by owners' captures** (model database 20270119): Delta 15 A5EFK (`15CKEMS1`,
+  [#441](../../issues/441), thanks @yavorskyivan2009-oss) - the first capture with the real Silent, all four recipes match;
+  Stealth 15M A11UEK (`1563EMS1`, [#442](../../issues/442), thanks @azurebamboo) - all four match; Titan GT77HX 13VH
+  (`17Q2IMS1`, [#438](../../issues/438), thanks @Halbouny) - Balanced, Extreme and Super Battery match. The owners join the
+  models' credits.
+- **FAQ: why a custom fan curve can't run in Silent** ([#437](../../discussions/437)) - with a table of the values and an
+  animation.
 - **Names and credits** (model database 20270118): Thin GF63 12VE / 12UCX gains the name 12VF (`16R8IMS1`,
   [#434](../../issues/434), thanks @enderbird), GF65 Thin 10SD / 10SDR / 10SE gains the name 10SER (`16W1EMS2`,
   [#436](../../issues/436), thanks @drivesave01plm-gif) - both owners' captures match the recipes in all four

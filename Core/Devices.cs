@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270118;
+    public const int DataVersion = 20270119;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1213,7 +1213,14 @@ public static class Devices
                 CreditIssues = Issues("TheOriginalBabu:249,250,252; Lukanlos:318") },
         new() { Name = "MSI Modern 15 A11M",                FirmwarePrefixes = new[] { "1552EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth 15M A11SEK",            FirmwarePrefixes = new[] { "1562EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Stealth 15M A11UEK",            FirmwarePrefixes = new[] { "1563EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Stealth 15M A11UEK (1563EMS1) - first owner's capture (issue #442, azurebamboo, firmware
+        // .111, MSI Center 2.0.48 with a real Silent): the recipes 1:1, shift C1/C1/C4/C2, fan
+        // 1D/0D/0D/0D, 0xEB=0F only in Super Battery. No hardware checks, so Experimental until a
+        // power test. Fans stopped in the dump (0xC8-0xCB all 00), so the RPM readout stays off.
+        // Observations only: 0xD3 83, 80 in Super Battery; 0x91 reads 32/46/5F/32 per scenario.
+        new() { Name = "MSI Stealth 15M A11UEK",            FirmwarePrefixes = new[] { "1563EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "azurebamboo", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/442",
+                CreditIssues = Issues("azurebamboo:442") },
         new() { Name = "MSI Creator Z16 A11UE",             FirmwarePrefixes = new[] { "1571EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Creator Z16 A12U",              FirmwarePrefixes = new[] { "1572EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Crosshair 15 B12UEZ / B12UGSZ (1583EMS1) - owner-verified (issue #142, MSI Center
@@ -1902,7 +1909,13 @@ public static class Devices
         new() { Name = "MSI Stealth GS77 12U",              FirmwarePrefixes = new[] { "17P1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth 17 Studio A13VI",       FirmwarePrefixes = new[] { "17P2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Titan GT77 12UHS",              FirmwarePrefixes = new[] { "17Q1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Titan GT77HX 13VH",             FirmwarePrefixes = new[] { "17Q2IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Titan GT77HX 13VH (17Q2IMS1) - first owner's capture (issue #438, Halbouny, firmware .10E,
+        // MSI Center 2.0.77 without a real Silent): Balanced C1/0D, Extreme C4/0D and Super Battery
+        // C2/0D with 0xEB=0F match the recipes; the "Silent" column is the Super Battery state. Silent
+        // and Extreme checks ticked, stable switching not - Tested once the owner confirms it.
+        new() { Name = "MSI Titan GT77HX 13VH",             FirmwarePrefixes = new[] { "17Q2IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Halbouny", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/438",
+                CreditIssues = Issues("Halbouny:438") },
         // Sword 17 HX B14VGKG (17T2EMS1) - owner report and verification (issue #139, MSI Center
         // 2.0.72, app 1.36.0). Curve VERIFIED: his test curve (CPU 25/35/45/55/65/75, GPU
         // 20/30/40/50/60/70) sits byte-for-byte at the shipped 0x72/0x8A.
@@ -2294,9 +2307,12 @@ public static class Devices
                 //   Super Battery 73 % of Extreme's work. System[8] read 80 in Silent / Super Battery and
                 //   83 in Balanced / Extreme, and the owner confirms the keyboard light turns off in the
                 //   vendor's eco mode - an observation only; no backlight slot without the level steps.
+                //   Fourth owner (issue #441, yavorskyivan2009-oss, EC .108, MSI Center 2.0.48): the first
+                //   capture with the real Silent tile - System[7] C1/C1/C4/C2, System[9] 1D/0D/0D/0D, all
+                //   four recipes 1:1. System[8] 83/83/83/80.
                 FanCurve = new FanCurveSpec(0x8D, CpuTempBase: 0x69, CpuSpeedBase: 0x72, GpuTempBase: 0x81, GpuSpeedBase: 0x8A, Points: 6, Verified: true),
-                Credit = "FabioBros28, SavAlexander, stilnovina30, tanjamado", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/48",
-                CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352; tanjamado:367") },
+                Credit = "FabioBros28, SavAlexander, stilnovina30, tanjamado, yavorskyivan2009-oss", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/48",
+                CreditIssues = Issues("FabioBros28:48; SavAlexander:48; stilnovina30:352; tanjamado:367; yavorskyivan2009-oss:441") },
         new() { Name = "MSI Modern 15 B7M", FirmwarePrefixes = new[] { "15HKEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         // GS65 Stealth Thin 8RF (issue #408, tinguspingus8, EC 16Q2EMS1.T40, BIOS E16Q2IMS.112,

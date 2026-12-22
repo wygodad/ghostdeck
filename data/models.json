@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270118,
+  "dataVersion": 20270119,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -2744,6 +2744,13 @@
         "points": 6,
         "verified": false,
         "singleFan": false
+      },
+      "credit": "azurebamboo",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/442",
+      "creditIssues": {
+        "azurebamboo": [
+          442
+        ]
       },
       "added": "2026-06-29",
       "recipes": {
@@ -5781,6 +5788,13 @@
         "verified": false,
         "singleFan": false
       },
+      "credit": "Halbouny",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/438",
+      "creditIssues": {
+        "Halbouny": [
+          438
+        ]
+      },
       "added": "2026-06-29",
       "recipes": {
         "Silent": [
@@ -6921,7 +6935,7 @@
           "count": 7
         }
       },
-      "credit": "FabioBros28, SavAlexander, stilnovina30, tanjamado",
+      "credit": "FabioBros28, SavAlexander, stilnovina30, tanjamado, yavorskyivan2009-oss",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/48",
       "creditIssues": {
         "FabioBros28": [
@@ -6935,6 +6949,9 @@
         ],
         "tanjamado": [
           367
+        ],
+        "yavorskyivan2009-oss": [
+          441
         ]
       },
       "added": "2026-06-29",

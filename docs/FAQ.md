@@ -10,7 +10,26 @@ Common questions about what GhostDeck can and can't do, and how it behaves next 
 
 Yes. GhostDeck has a **Fan curve** tab that runs a custom CPU/GPU curve on **Balanced, Extreme and Super Battery** (MSI Center only lets you in Extreme), and it's fully reversible. There's also **Fan Boost** (both fans to max) that works in any profile, via a click, a tray entry or a hotkey.
 
-The one exception is **Silent**: on this EC the Silent power cap and the "custom curve" mode share the same byte (`0xD4`), so enabling a curve in Silent necessarily drops it to Balanced power - the app warns you first. If what you want is *quiet and low power*, that is exactly what Silent already gives you, and a curve can't beat it without giving up the cap.
+The one exception is **Silent**: turning a curve on there leaves you in Balanced with your curve, and the app warns you first. [Why can't I use my own fan curve in Silent?](#why-cant-i-use-my-own-fan-curve-in-silent) shows what happens. If what you want is *quiet and low power*, that is exactly what Silent already gives you.
+
+## Why can't I use my own fan curve in Silent?
+
+Because Silent with your own curve is no longer Silent. It becomes Balanced with your curve:
+
+![Silent and Balanced side by side: both use mode C1, only the fan value 1D makes the first one Silent. Your own curve puts 8D in the fan slot of both, 1D is gone, and the Silent card turns into a second Balanced card.](images/silent_own_curve.gif)
+
+Each profile writes two values to the laptop's controller, one for the mode (`0xD2`) and one for the fans (`0xD4`):
+
+| Profile | Mode | Fans | Fans with your own curve |
+|---|---|---|---|
+| Balanced | C1 | 0D (auto) | 8D |
+| **Silent** | **C1** | **1D (quiet)** | **8D, now the same as Balanced** |
+| Extreme | C4 | 0D (auto) | 8D |
+| Super Battery | C2 | 0D (auto) | 8D |
+
+You would expect to change only the fans and stay in Silent. That doesn't work, because Silent has no mode value of its own: it uses C1, the same as Balanced, and only the fan value 1D makes it Silent. On many laptops that value also lowers the power ([which ones](#does-silent-lower-power-on-every-laptop)). Your own curve replaces 1D with 8D, and what is left is Balanced with your curve. Extreme and Super Battery have their own mode value, so they keep it when you use a curve.
+
+**To get a quieter, cooler Balanced with your own curve:** in *Settings → Power → **Windows power*** set the turbo mode of Balanced to **Disabled** in the **By profile** table. The processor then stays at its base clock: cooler, but slower at peak. Asked in [#437](https://github.com/wygodad/ghostdeck/discussions/437).
 
 ## Can I set an exact wattage (a power slider / PL1 / PL2)?
 

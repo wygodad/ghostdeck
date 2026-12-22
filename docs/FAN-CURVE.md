@@ -47,7 +47,10 @@ Three constraints inherited from the hardware, all documented in TECHNICAL §17.
   (Silent `0x1D`, Advanced `0x8D`), so a curve necessarily drops the cap. Apply warns and switches
   the profile to Balanced explicitly rather than leaving the machine in a state that says Silent
   and behaves like Balanced. The same rule is why Silent cannot be assigned a curve in the
-  per-profile row (`AssignableProfiles` = Balanced, Extreme, Super Battery).
+  per-profile row (`AssignableProfiles` = Balanced, Extreme, Super Battery). The
+  [FAQ](FAQ.md#why-cant-i-use-my-own-fan-curve-in-silent) explains it with a table of the values.
+
+  ![A curve turned on in Silent: the fan value 1D is replaced with 8D, and what is left is Balanced with the curve](images/silent_own_curve.gif)
 - **No readback verification.** Writes are not read back and compared. The profile bytes are
   dynamic and gave false failures; see the invariant in TECHNICAL §19.
 - **Unverified models may still edit.** `FanCurveSpec.Verified = false` produces a warning line in
