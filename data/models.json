@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270119,
+  "dataVersion": 20270120,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -21,7 +21,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "wygodad, megadude9704, Sombrilla1994",
+      "credit": "wygodad, megadude9704, Sombrilla1994, alex625051",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/1",
       "creditIssues": {
         "wygodad": [
@@ -33,6 +33,11 @@
         ],
         "Sombrilla1994": [
           296
+        ],
+        "alex625051": [
+          446,
+          447,
+          448
         ]
       },
       "added": "2026-06-26",
@@ -1696,7 +1701,9 @@
       "prefixes": [
         "17S2IMS1"
       ],
-      "tier": "Experimental",
+      "tier": "Tested",
+      "cpuRpmAddr16": "0xC8",
+      "gpuRpmAddr16": "0xCA",
       "fanCurve": {
         "advancedModeValue": "0x8D",
         "cpuTempBase": "0x69",
@@ -1704,10 +1711,20 @@
         "gpuTempBase": "0x81",
         "gpuSpeedBase": "0x8A",
         "points": 6,
-        "verified": false,
+        "verified": true,
         "singleFan": false
       },
+      "credit": "necrospiritus",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/451",
+      "creditIssues": {
+        "necrospiritus": [
+          449,
+          450,
+          451
+        ]
+      },
       "added": "2026-06-29",
+      "tested": "2026-12-22",
       "recipes": {
         "Silent": [
           "0xD2=0xC1",

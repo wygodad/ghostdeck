@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270119;
+    public const int DataVersion = 20270120;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -427,8 +427,13 @@ public static class Devices
             // hardware checks) matched Balanced C1/0D, Extreme C4 (0xD4=8D: his own Advanced curve)
             // and Super Battery C2/0F; the "Silent" column held Super Battery's bytes (2.0.74 has no
             // Silent tile). 0x34 read 01 under Extreme and 00 under Super Battery - observation only.
-            Credit = "wygodad, megadude9704, Sombrilla1994", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/1",
-                CreditIssues = Issues("wygodad:1,72; megadude9704:115; Sombrilla1994:296"),
+            // A 17S1IMS1.113 owner (issues #446-#448, alex625051, MSI Center 2.0.48, RTX 4090): D2 / D4 /
+            // EB match in all four scenarios (0x34 again 01 only under Extreme), the test curve sits byte
+            // for byte at 0x72 / 0x8A, and a clean power test (4 % drift, CPU+GPU load) reads every recipe
+            // back: Silent 3009 MHz, 88 % of Balanced's work, fans 2973/2978 rpm; Balanced 3384 MHz,
+            // 4486/4196 rpm; Extreme 4447 MHz, 132 %, 6186/6288 rpm.
+            Credit = "wygodad, megadude9704, Sombrilla1994, alex625051", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/1",
+                CreditIssues = Issues("wygodad:1,72; megadude9704:115; Sombrilla1994:296; alex625051:446,447,448"),
 
             // Fan-curve tables located via the test tool; 6 points each (read-only preview for now).
             // First point is the 0°C→0% entry; tables verified 1:1 against MSI Center (6 points each).
@@ -1059,7 +1064,22 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "OrbNRG", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/102",
                 CreditIssues = Issues("OrbNRG:102,103") },
-        new() { Name = "MSI Raider GE78 HX Smart Touchpad 13V", FirmwarePrefixes = new[] { "17S2IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Raider GE78 HX Smart Touchpad 13V (17S2IMS1) - TESTED (issues #449-#452, necrospiritus, who
+        // names the machine Raider GE78HX 13VG; firmware .114, MSI Center 2.0.48 with a real Silent, app
+        // 1.48.0). Capture = the recipes 1:1: shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB 0F only in Super
+        // Battery. Fan curve VERIFIED (#450): test curve byte for byte at 0x72 / 0x8A. Extended power
+        // test (#451, CPU+GPU load, 0 % drift, every recipe read back intact): Balanced 3139 MHz, 30 W;
+        // Extreme 105 % of its work at 3309 MHz, both at 95 C. SILENT TRAIT: with the GPU fully loaded
+        // Silent holds the CPU at 506 MHz and 8 W (15 % of Balanced's work).
+        //   RPM: pairs 0xC8:C9 / 0xCA:CB, dumps under load A3/A0 (Silent, ~2970 rpm), 6C/72 (Balanced,
+        //   ~4330), 4E/4C (Extreme, ~6230) - the 17S1IMS1 sibling's speeds.
+        //   Two-table test (#452, two fans, no RPM readout then, so no verdict). Observation: with one
+        //   table all zeros the GPU duty readback rose above the other table's 45 (0/45 -> 69,
+        //   45/0 -> 104) at 74 C.
+        new() { Name = "MSI Raider GE78 HX Smart Touchpad 13V", FirmwarePrefixes = new[] { "17S2IMS1" }, Tier = Tier.Tested,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "necrospiritus", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/451",
+                CreditIssues = Issues("necrospiritus:449,450,451") },
         // Vector 17 HX AI A2XWHG (17S3EMS1) - owner-verified (issue #171, firmware .107): the
         // per-scenario snapshot matches StdRecipes 1:1 with a REAL Silent column (0xD4=1D) on
         // MSI Center 2.0.73 - a 2.0.7x build showing a true Silent, recorded as-is - and all

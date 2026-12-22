@@ -11,6 +11,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Raider GE78 HX Smart Touchpad 13V is a tested model** (`17S2IMS1`, model database 20270120,
+  [#449](../../issues/449), [#450](../../issues/450), [#451](../../issues/451), thanks @necrospiritus) - the capture
+  matches the recipes, the fan curve is verified and the fan speeds are shown. In the power test every profile read back
+  as written; with the graphics card fully loaded, Silent holds the processor at about 500 MHz and 8 W.
+- **Raider GE78HX 13V** (`17S1IMS1`, model database 20270120, [#446](../../issues/446), [#447](../../issues/447),
+  [#448](../../issues/448), thanks @alex625051) - another owner's capture, curve report and clean power test match; added
+  to the model's credit.
 - **Three models confirmed by owners' captures** (model database 20270119): Delta 15 A5EFK (`15CKEMS1`,
   [#441](../../issues/441), thanks @yavorskyivan2009-oss) - the first capture with the real Silent, all four recipes match;
   Stealth 15M A11UEK (`1563EMS1`, [#442](../../issues/442), thanks @azurebamboo) - all four match; Titan GT77HX 13VH
