@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270120;
+    public const int DataVersion = 20270121;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2121,11 +2121,13 @@ public static class Devices
         //   89 C there). Switching stable with clean byte readbacks in all four phases.
         //   Credit shared: the first owner built the entry (registration, verified curve,
         //   the wide-tach discovery), the second delivered the deciding run.
+        //   Third owner (issue #455, mzdyb, firmware .105, MSI Center 2.0.77): the test curve sits
+        //   byte for byte at 0x72 / 0x8A again.
         new() { Name = "MSI Stealth 18 HX AI A2XW",         FirmwarePrefixes = new[] { "1833EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "funcompsition-hash, SorgZZ", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/180",
-                CreditIssues = Issues("funcompsition-hash:179,180; SorgZZ:201,202") },
+                Credit = "funcompsition-hash, SorgZZ, mzdyb", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/180",
+                CreditIssues = Issues("funcompsition-hash:179,180; SorgZZ:201,202; mzdyb:455") },
 
         // Crosshair 18 HX AI A2XW (1841EMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's per-scenario dump set (issue #183; name confirmed on msi.com, Ultra 9
@@ -2289,8 +2291,17 @@ public static class Devices
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Modern 15 A5M", FirmwarePrefixes = new[] { "155LEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+        // Bravo 15 B5DD (158KEMS1) - backup WMI path (issue #453, merdow, EC .111, BIOS E158KAMS.118,
+        // MSI Center 2.0.48, app 1.48.0): no MSI_ACPI methods; block report in the Dragon Center-era
+        // layout (System 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). System[7] read
+        // C1/C1/C1/C4 and System[9] 0D/1D/0D/0D - the recipes of Balanced, Silent, Balanced and
+        // Extreme, one column late, so Super Battery is not on record. Layout added so the path test
+        // can run. The hardware checks were ticked while the app showed the model as unsupported.
         new() { Name = "MSI Bravo 15 B5DD", FirmwarePrefixes = new[] { "158KEMS1" }, Tier = Tier.Experimental,
-                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks,   // block report in issue #453
+                Credit = "merdow", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/453",
+                CreditIssues = Issues("merdow:453") },
         new() { Name = "MSI Alpha 15 B5EE / B5EEK", FirmwarePrefixes = new[] { "158LEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
         new() { Name = "MSI Bravo 15 B5ED", FirmwarePrefixes = new[] { "158MEMS1" }, Tier = Tier.Experimental,

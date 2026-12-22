@@ -11,6 +11,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Bravo 15 B5DD on the backup WMI path** (`158KEMS1`, model database 20270121, [#453](../../issues/453), thanks
+  @merdow) - the owner's block report shows the Dragon Center-era layout, so the app recognises the laptop now; the
+  values of Silent, Balanced and Extreme match the recipes. Profile switching unlocks after the path test.
+- **Stealth 18 HX AI A2XW** (`1833EMS1`, model database 20270121, [#455](../../issues/455), thanks @mzdyb) - another
+  owner's curve report confirms the fan-curve addresses; added to the model's credit.
 - **Raider GE78 HX Smart Touchpad 13V is a tested model** (`17S2IMS1`, model database 20270120,
   [#449](../../issues/449), [#450](../../issues/450), [#451](../../issues/451), thanks @necrospiritus) - the capture
   matches the recipes, the fan curve is verified and the fan speeds are shown. In the power test every profile read back
