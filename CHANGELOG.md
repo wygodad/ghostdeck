@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+> **Updating from 1.46 or earlier?** Download this version by hand from the Releases page. From this version the release
+> file is named `GhostDeck-win-x64-net10.exe`, so the updater in 1.46 and earlier opens the release page instead of
+> replacing your copy. If the new version does not start, install the
+> [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) from Microsoft. From 1.47 the Updates tab
+> handles this itself.
+
 ### Added
 - **Status → Disks answers six more questions.** Under a drive's bars: how the week compares with the one before it, in
   percent, and the day the drive was written to most, with its date. New cards show at what hour of the day the most is
@@ -12,6 +19,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   A card under the list names the eight single files written to most in seven days, each with its program and folder. All
   of it is read from the history the app already keeps; "who writes", the mark and the files need *Track files and
   programs*.
+
+### Changed
+- **GhostDeck runs on .NET 10.** Microsoft ended support for .NET 8 on 10 November 2026; .NET 10 is its long-term support
+  release, with fixes until November 2028. GhostDeck now needs the .NET 10 Desktop Runtime instead of .NET 8. Updating
+  from 1.47 or 1.48 in the app: if the computer does not have .NET 10 yet, a card offers to install it together with the
+  update, to open Microsoft's download page, or to cancel and keep the current version. The download stays one small
+  file, now named `GhostDeck-win-x64-net10.exe` ([FAQ](docs/FAQ.md#why-does-ghostdeck-149-need-net-10)).
 
 ### Fixed
 - **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.

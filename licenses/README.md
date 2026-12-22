@@ -1,7 +1,8 @@
 # Bundled component licenses
 
-`GhostDeck.exe` is published as a **framework-dependent single file**. It requires the .NET 8
-Desktop Runtime to be installed, and it does not carry that runtime inside itself. What the
+`GhostDeck.exe` is published as a **framework-dependent single file**. It requires the .NET 10
+Desktop Runtime to be installed (versions 1.35.0 to 1.48.x: .NET 8), and it does not carry that
+runtime inside itself. What the
 executable does bundle is:
 
 | Bundled | Owner | License |
@@ -31,12 +32,16 @@ Microsoft's own breakdown is reproduced in `dotnet-license-information-windows.m
 | `dotnet-ThirdPartyNotices.txt` | The upstream .NET third-party notice file, retained alongside the bundled apphost as a conservative compliance measure. It covers .NET as a whole and may list components that are not present in GhostDeck |
 | `dotnet-license-information-windows.md` | Microsoft's breakdown of which .NET binaries fall under which license |
 
-The two Microsoft files above were copied from a .NET 8 installation (SDK 8.0.424 / runtime
-8.0.30) and from the `dotnet/core` repository. Re-copy them when the pinned SDK is raised.
+The two Microsoft files above were copied from a .NET 10 installation (SDK 10.0.405 / runtime
+10.0.16; `ThirdPartyNotices.txt` from the installation's root) and from the `dotnet/core`
+repository (`license-information-windows.md`, unchanged since the .NET 8 copy). The MIT text is the
+standard .NET Foundation MIT license, the license `System.Management` 10.0.16 declares. Re-copy them
+when the pinned SDK is raised.
 
-`System.CodeDom` appears as a declared dependency of `System.Management` but contributes no
-assembly to the published artefact: its entry in `GhostDeck.deps.json` carries no runtime
-assets and no `System.CodeDom.dll` is deployed. It is therefore not a bundled component.
+`System.Management` 10.0.16 declares no dependencies: `GhostDeck.deps.json` lists GhostDeck and
+`System.Management` and nothing else. (With `System.Management` 8.0.0, used up to 1.48.x,
+`System.CodeDom` appeared as a declared dependency but contributed no assembly: its entry carried
+no runtime assets and no `System.CodeDom.dll` was deployed.)
 
 GhostDeck's own license is in `LICENSE` at the repository root; the provenance of its hardware
 data is recorded in `THIRD-PARTY-NOTICES.md`.

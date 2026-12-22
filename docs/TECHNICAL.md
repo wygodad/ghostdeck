@@ -300,14 +300,16 @@ switch enabled the Extreme profile writes it instead of `0xC4` — see §60.2 an
 
 ---
 
-## 15. The native app — `GhostDeck.exe` (C# .NET 8)
+## 15. The native app - `GhostDeck.exe` (C# .NET 10)
 
 A full-featured program that supersedes the PS scripts (kept as a backend/reference).
 
 > **UI rendering internals** (how the Status tab and gaming overlay stay sharp + smooth at any DPI,
 > and how the other tabs are drawn) are documented separately in [RENDERING.md](RENDERING.md).
 
-**Download:** the latest `GhostDeck-win-x64.exe` from the repo's **Releases**. Single-file, framework-dependent (~2.5 MB), no install; requires the .NET 8 Desktop Runtime. Build: `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true`.
+**Download:** the latest `GhostDeck-win-x64-net10.exe` from the repo's **Releases**. Single-file, framework-dependent (~2.5 MB), no install; requires the .NET 10 Desktop Runtime (1.35.0 to 1.48.x: .NET 8, asset `GhostDeck-win-x64.exe`). Build: `dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true`.
+
+**.NET 10 (1.49.0).** .NET 8 left Microsoft's support on 10 November 2026; .NET 10 is the long-term support release (support until November 2028). The move came in two releases: 1.47.0 taught the updater to read the .NET a release needs from the asset name and to ask before installing it (§19.10), 1.49.0 is the first build on .NET 10, published as `GhostDeck-win-x64-net10.exe`. What changed in the code: the target framework and `System.Management` 10.0.x; the WinForms designer analyzer WFO1000 (an error by default from .NET 9) is switched off in `.editorconfig`, because GhostDeck has no designer files, and `tools/designer-guard.py` fails CI the moment a `*.Designer.cs` or `*.resx` file appears; the Authenticode signer is read from `WinVerifyTrust`'s own state instead of `X509Certificate.CreateFromSignedFile`, which is obsolete from .NET 9 (SYSLIB0057). The preview tool rendered 129 screens from a .NET 8 and a .NET 10 build of the same code: every difference came from live readings, none from the runtime.
 
 **Features:**
 - Tray icon (color = active profile), menu with 4 profiles, left-click = cycle.

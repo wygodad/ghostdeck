@@ -1,11 +1,12 @@
 # Building & releasing
 
 > **Building the `.exe` does NOT need admin rights and does NOT need an MSI laptop.**
-> It works on any machine with the .NET 8 SDK. Only *running / testing* the app
+> It works on any machine with the .NET 10 SDK. Only *running / testing* the app
 > needs an MSI laptop (the EC/WMI interface) and elevation (UAC).
 
 ## Prerequisites
-- .NET 8 SDK (`dotnet --version` → 8.x). Already installed on the dev machine.
+- .NET 10 SDK (`dotnet --list-sdks` shows a 10.0.x entry), from 1.49.0. The release workflow
+  pins the exact SDK (`release.yml`); versions 1.35.0 to 1.48.x were built with the .NET 8 SDK.
 
 ## Compile check (fast)
 ```powershell
@@ -18,8 +19,9 @@ From the repo root:
 dotnet publish -c Release -r win-x64 --self-contained false `
   -p:PublishSingleFile=true -p:DebugType=none -p:Version=X.Y.Z -o release
 ```
-Output: `release/GhostDeck.exe` (~2.5 MB, framework-dependent, requires the .NET 8 Desktop Runtime and admin to *run*).
-The release workflow renames this file to `GhostDeck-win-x64.exe` after signing; that is the name published as the release asset.
+Output: `release/GhostDeck.exe` (~2.5 MB, framework-dependent, requires the .NET 10 Desktop Runtime and admin to *run*).
+The release workflow renames this file to `GhostDeck-win-x64-net10.exe` after signing; that is the name published as the release asset
+(the `-net10` tells the in-app updater which .NET the build needs, TECHNICAL §19.10; up to 1.48.x the asset was `GhostDeck-win-x64.exe`).
 A local re-publish to `release/` needs the running app closed first (file lock) - exit it from the tray.
 Local builds are **unsigned**; only the release workflow signs (see below).
 

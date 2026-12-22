@@ -115,8 +115,8 @@ the data, in the device table and in the changelog.
 
 ### .NET components (bundled)
 
-The GhostDeck executable is published as a framework-dependent single file. It requires the .NET 8
-Desktop Runtime, installed separately by the user from Microsoft, and does not carry that
+The GhostDeck executable is published as a framework-dependent single file. It requires the .NET 10
+Desktop Runtime (versions 1.35.0 to 1.48.x: .NET 8), supplied by Microsoft, and does not carry that
 runtime inside itself.
 
 | Bundled component | License |

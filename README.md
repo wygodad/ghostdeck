@@ -9,7 +9,7 @@
 [![Downloads](https://img.shields.io/github/downloads/wygodad/ghostdeck/total?color=3c7dff)](https://github.com/wygodad/ghostdeck/releases)
 [![Downloads of the latest release](https://img.shields.io/github/downloads/wygodad/ghostdeck/latest/total?label=downloads%40latest&color=3c7dff)](https://github.com/wygodad/ghostdeck/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/wygodad/ghostdeck/ci.yml?branch=main&label=build)](https://github.com/wygodad/ghostdeck/actions/workflows/ci.yml)
-[![.NET 8 Desktop Runtime](https://img.shields.io/badge/runtime-.NET%208%20Desktop-512bd4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/8.0)
+[![.NET 10 Desktop Runtime](https://img.shields.io/badge/runtime-.NET%2010%20Desktop-512bd4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![No kernel driver](https://img.shields.io/badge/kernel%20driver-none-2ea043)](#how-it-works-short-version)
 [![15 languages](https://img.shields.io/badge/UI-15%20languages-8d63ff)](#features)
 [![License](https://img.shields.io/github/license/wygodad/ghostdeck?color=98a0ae)](LICENSE)
@@ -172,7 +172,7 @@ GhostDeck is a small, focused tool - it deliberately does one thing (power/fan p
 2. MSI Center's shortcuts are limited; here every hotkey is global and rebindable.
 3. Monitors CPU/GPU temperature, fan RPM, CPU & RAM usage via EC/WMI, plus GPU load % and VRAM per graphics card (discrete and integrated), an approximate CPU clock, the processor's package power in watts (Energy Meter counters, where the processor exposes them) and battery % via driver-free Windows PDH counters, and game FPS / frametime via Windows ETW `Present` events - not MSI Center's full telemetry.
 4. MSI Center 2.0.x as the UWP app plus the files it installs to `C:\Program Files (x86)\MSI` on first launch.
-5. Self-contained single `.exe` - no installer, no background service, no separate .NET runtime.
+5. A single `.exe` - no installer, no background service; it runs on Microsoft's .NET Desktop Runtime, which most computers already have.
 6. MSI Center shows an overlay for profile / Fn-key changes; this app shows one for **every** action it performs - profile switch **and** Fan Boost (and future functions) - so you always get feedback on what changed.
 
 > The comparison is against **MSI Center 2.0** (the version that dropped Silent). This app is an **unofficial, independent** project - **not affiliated with, endorsed, sponsored or supported by MSI**. "MSI", "MSI Center" and "Cooler Boost" are trademarks of Micro-Star International Co., Ltd.; they are used here only descriptively to state compatibility.
@@ -336,12 +336,16 @@ Every message from the tray is a GhostDeck card (an update, an announcement, the
 
 ## Download
 
-Grab the latest **`GhostDeck-win-x64.exe`** from the [**Releases**](../../releases) page.
-It's a single file, no install. GhostDeck 1.35.0+ requires the **[.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)** - most machines already have it, and Windows offers the download if it is missing. Run it and approve the UAC prompt (EC access requires administrator).
+Grab the latest **`GhostDeck-win-x64-net10.exe`** from the [**Releases**](../../releases) page.
+It's a single file, no install. GhostDeck 1.49.0+ requires the **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** (1.35.0 to 1.48.x: .NET 8) - many machines already have it, and Windows offers the download if it is missing. Run it and approve the UAC prompt (EC access requires administrator).
 
-> **Upgrading from v1.34.x or earlier?** Install v1.35.0 by hand. The release file is named differently now, so the in-app updater in older versions opens this page instead of replacing your copy.
+> **Updating from 1.47 or 1.48?** The Updates tab does it. If the computer does not have .NET 10 yet, a card offers to install it together with the update, to open Microsoft's download page, or to cancel ([FAQ](docs/FAQ.md#does-ghostdeck-install-anything-on-my-computer)).
+>
+> **Updating from 1.46 or earlier?** Download 1.49.0 by hand from the Releases page. The release file is named differently from 1.49.0 on, so the in-app updater in these versions opens the release page instead of replacing your copy. If the new version does not start, install the .NET 10 Desktop Runtime from Microsoft's page linked above.
+>
+> **Upgrading from v1.34.x or earlier?** Install v1.35.0 or later by hand, as above.
 
-**Requirements:** Windows 11 or Windows 10, **64-bit (x64) only** - there is no 32-bit or ARM64 build. Needs the .NET 8 Desktop Runtime (x64), see above. Profile, fan and EC features need an **MSI laptop**; on any other machine, or on an unrecognised firmware, the app starts read-only.
+**Requirements:** Windows 11 or Windows 10, **64-bit (x64) only** - there is no 32-bit or ARM64 build. Needs the .NET 10 Desktop Runtime (x64), see above. Profile, fan and EC features need an **MSI laptop**; on any other machine, or on an unrecognised firmware, the app starts read-only.
 
 ### Digitally signed releases
 
@@ -435,7 +439,7 @@ Full reference - every command, the `--status` JSON schema and ready-made recipe
 
 ## Build from source
 
-Requires the **.NET 8 SDK**.
+Requires the **.NET 10 SDK**.
 
 ```bash
 dotnet publish -c Release -r win-x64 --self-contained false ^
