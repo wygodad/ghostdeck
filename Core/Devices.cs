@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270123;
+    public const int DataVersion = 20270124;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1776,8 +1776,14 @@ public static class Devices
         // 17K5IMS1 - Vector GP76HX 12UHS added on an owner's report (issue #460, MasonHXTI, firmware
         // .104, BIOS E17K5IMS.308, MSI Center 2.0.48): Silent C1/1D and Balanced C1/0D match the
         // recipes; the Extreme column reads C1/0D and the Super Battery column C4/0D with 0xEB=00, so
-        // those two profiles are not confirmed. Hardware checks not ticked; a Power test is asked for.
-        new() { Name = "MSI Raider GE77 HX 12UGS, Vector GP76HX 12UHS", FirmwarePrefixes = new[] { "17K5IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // those two profiles are not confirmed by the capture. His power test (app 1.48.0, processor and
+        // graphics load) read every profile back as written; the two Balanced phases differ by 7 %, so
+        // the work figures cannot be compared and the entry stays Experimental until an extended run.
+        //   RPM enabled: both tachs live at 0xC9/0xCB with 0xC8/0xCA at 00, the 17K3/17K4 layout. Under
+        //   load, at the same 85 % of the curve: ~2400 rpm in Silent, ~4000 in Balanced (both phases)
+        //   and ~5100 in Extreme (raw C8/CD, 77/77, 5E/5E).
+        new() { Name = "MSI Raider GE77 HX 12UGS, Vector GP76HX 12UHS", FirmwarePrefixes = new[] { "17K5IMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Vector GP77 13VG (17K7EMS1) - a new board code of the 17Kx line (17K3 / 17K4 / 17K5,
         // all one msi-ec conf with StdRecipes); 17K7EMS1 itself is not in msi-ec (checked
         // 2026-11-24). Experimental on family evidence: the owner's capture (issue #372,
@@ -1930,9 +1936,23 @@ public static class Devices
         //   Second owner (issue #456, ZuwaiiVR, firmware .109, MSI Center Pro 2.1.42): the test curve
         //   sits byte for byte at 0x72 / 0x8A again. Observation: 0xD2=C0 and 0xD4=4D under that
         //   program, the values its High Performance writes on 17M1EMS2 (#346).
-        new() { Name = "MSI Creator Z17 A12UGST",           FirmwarePrefixes = new[] { "17N1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+        //   His per-scenario capture (issue #461, firmware .109, MSI Center Pro 2.1.42): Silent C1/1D,
+        //   Balanced C1/0D and Super Battery C2/0D with 0xEB=0F are the standard recipes; High
+        //   Performance writes shift 0xD2 = C0, not the family's C4, with fan 0xD4 = 4D while the test
+        //   curve was active. The first owner's machine held C0 before its power test (#77). Extreme
+        //   mirrors the vendor (C0), and ShiftTurboValue makes detection report C0 as Extreme, as on
+        //   14D3EMS1 (#170). Extreme with C0 has not been through a power test on this board yet.
+        new() { Name = "MSI Creator Z17 A12UGST",           FirmwarePrefixes = new[] { "17N1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurveVerified,
+                ShiftTurboValue = 0xC0,
+                Recipes = new()
+                {
+                    [ProfileId.Silent]       = new (byte, byte)[] { (0xD2, 0xC1), (0xD4, 0x1D), (0xEB, 0x00) },
+                    [ProfileId.Balanced]     = new (byte, byte)[] { (0xD2, 0xC1), (0xD4, 0x0D), (0xEB, 0x00) },
+                    [ProfileId.Extreme]      = new (byte, byte)[] { (0xD2, 0xC0), (0xD4, 0x0D), (0xEB, 0x00) },
+                    [ProfileId.SuperBattery] = new (byte, byte)[] { (0xD2, 0xC2), (0xD4, 0x0D), (0xEB, 0x0F) },
+                },
                 Credit = "oscarschulzbongert-oss, ZuwaiiVR", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/77",
-                CreditIssues = Issues("oscarschulzbongert-oss:77; ZuwaiiVR:456") },
+                CreditIssues = Issues("oscarschulzbongert-oss:77; ZuwaiiVR:456,461") },
         new() { Name = "MSI Stealth GS77 12U",              FirmwarePrefixes = new[] { "17P1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth 17 Studio A13VI",       FirmwarePrefixes = new[] { "17P2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Titan GT77 12UHS",              FirmwarePrefixes = new[] { "17Q1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
@@ -2103,10 +2123,13 @@ public static class Devices
         //   line exists on msi.com) runs the same firmware. That owner's capture is also the
         //   first on this board with a REAL Silent column (MSI Center 2.0.48): recipes 1:1,
         //   0xEB=00 in every column re-confirmed, 0xD6=03 under the vendor's Extreme again.
+        //   Issue #62 (stark23x, Vector, firmware .103, MSI Center 2.0.48): the same capture, 1:1 with
+        //   a real Silent. His package power during a 4K video was 19-22 W in Silent and 18.5-20 W in
+        //   Balanced; the cap of #168 shows under full load.
         new() { Name = "MSI Vector A18 HX A9WHG, Raider A18 HX A9WIG / A9WJG", FirmwarePrefixes = new[] { "182LIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "Skullkidsrevenge, bnjhdaskghsnlh, UzaydaGezen", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/54",
-                CreditIssues = Issues("Skullkidsrevenge:54; bnjhdaskghsnlh:166,167,168; UzaydaGezen:172") },
+                Credit = "Skullkidsrevenge, bnjhdaskghsnlh, UzaydaGezen, stark23x", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/54",
+                CreditIssues = Issues("Skullkidsrevenge:54; bnjhdaskghsnlh:166,167,168; UzaydaGezen:172; stark23x:62") },
 
         // Stealth 18 HX AI A2XW (1833EMS1) - NEW prefix, absent from msi-ec; added from one
         // owner's paired reports (issues #179/#180, an A2XWJG = Ultra 9 275HX + RTX 5090;

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270123,
+  "dataVersion": 20270124,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5137,6 +5137,10 @@
         "17K5IMS1"
       ],
       "tier": "Experimental",
+      "cpuRpmAddr": "0xC9",
+      "gpuRpmAddr": "0xCB",
+      "cpuRpmAddr16": "0xC8",
+      "gpuRpmAddr16": "0xCA",
       "fanCurve": {
         "advancedModeValue": "0x8D",
         "cpuTempBase": "0x69",
@@ -5628,6 +5632,7 @@
         "17N1EMS1"
       ],
       "tier": "Experimental",
+      "shiftTurboValue": "0xC0",
       "fanCurve": {
         "advancedModeValue": "0x8D",
         "cpuTempBase": "0x69",
@@ -5645,7 +5650,8 @@
           77
         ],
         "ZuwaiiVR": [
-          456
+          456,
+          461
         ]
       },
       "added": "2026-06-29",
@@ -5661,7 +5667,7 @@
           "0xEB=0x00"
         ],
         "Extreme": [
-          "0xD2=0xC4",
+          "0xD2=0xC0",
           "0xD4=0x0D",
           "0xEB=0x00"
         ],
@@ -6215,7 +6221,7 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "Skullkidsrevenge, bnjhdaskghsnlh, UzaydaGezen",
+      "credit": "Skullkidsrevenge, bnjhdaskghsnlh, UzaydaGezen, stark23x",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/54",
       "creditIssues": {
         "Skullkidsrevenge": [
@@ -6228,6 +6234,9 @@
         ],
         "UzaydaGezen": [
           172
+        ],
+        "stark23x": [
+          62
         ]
       },
       "added": "2026-06-29",

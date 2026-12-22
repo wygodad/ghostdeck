@@ -22,6 +22,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **Columns of the disk charts have rounded tops**, on Status → Disks and in the Dashboard widget *Disk writes, hours*.
+- **Creator Z17 A12UGST: Extreme writes the value MSI Center Pro uses** (`17N1EMS1`, model database 20270124,
+  [#461](../../issues/461), thanks @ZuwaiiVR) - `0xD2 = C0` instead of `C4`; the owner's capture confirms the other three
+  profiles. The model stays experimental until a Power test with the new value.
+- **Raider GE77 HX 12UGS / Vector GP76HX 12UHS shows its fan speeds** (`17K5IMS1`, model database 20270124,
+  [#460](../../issues/460), thanks @MasonHXTI) - in rpm, on Status and in the power test report.
+- **Vector A18 HX A9WHG** (`182LIMS1`, model database 20270124, [#62](../../issues/62), thanks @stark23x) - another owner's
+  capture matches the recipes; added to the model's credit.
 - **Vector GP76HX 12UHS** (`17K5IMS1`, model database 20270123, [#460](../../issues/460)) - the name added to the Raider
   GE77 HX 12UGS entry, which has the same EC firmware line. The entry stays experimental until a Power test.
 - **GF65 Thin 9SE / 9SD on the backup WMI path** (`16W1EMS1`, model database 20270122, [#458](../../issues/458), thanks

@@ -605,7 +605,9 @@ What it changes for GhostDeck:
 - **The reference values can differ from the gaming standard, and Pro is where that happened.** On
   the Modern 14 B11MOU, Pro's top tile writes shift `0xD2 = C0` instead of `C4`, and the board keeps
   a vendor flag in bit 7 of `0xEB` (preserved by the masked write, see the `0xEB` row in §17.1). Both
-  were taken from two agreeing captures, the same rule as every other exception in §17.1.
+  were taken from two agreeing captures, the same rule as every other exception in §17.1. The Creator
+  Z17 A12UGST writes `C0` there too: one owner's two reports (#456, #461), and a second owner's machine
+  held the same value (#77).
 - **The tiles have different names.** Pro's four user scenarios are **High Performance**, Balanced,
   Silent and Super Battery. High Performance is the counterpart of "Extreme Performance", and Pro
   offers its fan speed choice (Auto / Advanced / Cooler Boost) only under it. A capture from Pro is

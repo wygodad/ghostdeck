@@ -45,7 +45,7 @@ You can run both. MSI Center caches its own UI state and doesn't live-read the E
 
 Yes, the same way as on gaming laptops. Some business laptops (Modern, Prestige, Summit, Creator) come with a separate MSI app, **MSI Center Pro**, which does not install on gaming laptops; others, and all gaming laptops, use **MSI Center**. GhostDeck uses neither of them: it talks to the laptop's embedded controller through MSI's interface in the firmware, and that works the same on both lines. The MSI app only serves as the reference for which values each profile writes on your model.
 
-Business laptops are in the [model list](SUPPORTED_MODELS.md) like any other; as of 7 October 2026, five of them were confirmed on hardware by their owners, and GhostDeck has run on MSI Center Pro machines with profiles switching normally ([#77](../../../issues/77), [#170](../../../issues/170)). Where a board's MSI app writes a different value than the usual set, the model's entry writes that value too: on the Modern 14 B11MOU, MSI Center Pro's top scenario uses a different performance value, and GhostDeck uses the same one.
+Business laptops are in the [model list](SUPPORTED_MODELS.md) like any other; as of 7 October 2026, five of them were confirmed on hardware by their owners, and GhostDeck has run on MSI Center Pro machines with profiles switching normally ([#77](../../../issues/77), [#170](../../../issues/170)). Where a board's MSI app writes a different value than the usual set, the model's entry writes that value too: on the Modern 14 B11MOU and the Creator Z17 A12UGST, MSI Center Pro's top scenario uses a different performance value, and GhostDeck uses the same one.
 
 ## My MSI app names the scenarios differently. Which one is which?
 
@@ -261,7 +261,7 @@ The box, the widget and the overlay row only appear when the processor exposes t
 
 Both are right - they answer different questions. The rpm number under the rings ("CPU: 3581 RPM") is the **measured** fan speed, read from the fan's tachometer; it matches HWiNFO64. The ring ("CPU curve target", "GPU curve target") is the **target from the fan curve**: the curve is a small table "at this temperature, run the fan at this percentage", and the controller shows which entry of that table it picked for the current temperature.
 
-The profile you choose (Silent, Balanced, Extreme) then limits how fast the fan may actually go. Example from a GE76 Raider under the same heavy load: the ring stays at 85 % in all three profiles, while the fan runs at about 2800 rpm in Silent, 3580 rpm in Balanced and 5065 rpm in Extreme. On many boards Balanced stops the CPU fan at about 3560 rpm whatever the curve asks for. When the curve asks for less than that limit, the fan follows the ring.
+The profile you choose (Silent, Balanced, Extreme) then limits how fast the fan may actually go. Example from a GE76 Raider under the same heavy load: the ring stays at 85 % in all three profiles, while the fan runs at about 2800 rpm in Silent, 3580 rpm in Balanced and 5065 rpm in Extreme. On many boards Balanced stops the CPU fan at about 3560 rpm whatever the curve asks for; on a Vector GP76HX 12UHS it is about 4000 rpm, against 5100 rpm in Extreme. When the curve asks for less than that limit, the fan follows the ring.
 
 The ring's scale goes up to 150 %, the same scale MSI's own fan settings use, and the "?" next to each ring repeats this explanation.
 
