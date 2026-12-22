@@ -11,6 +11,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **GF65 Thin 9SE / 9SD on the backup WMI path** (`16W1EMS1`, model database 20270122, [#458](../../issues/458), thanks
+  @paiva310-del) - the owner's block report shows the Dragon Center-era layout, so the app recognises the laptop now.
+  Profile switching unlocks after the path test.
+- **Creator Z17 A12UGST** (`17N1EMS1`, model database 20270122, [#456](../../issues/456), thanks @ZuwaiiVR) - a second
+  owner's curve report confirms the fan-curve addresses; added to the model's credit.
 - **Bravo 15 B5DD on the backup WMI path** (`158KEMS1`, model database 20270121, [#453](../../issues/453), thanks
   @merdow) - the owner's block report shows the Dragon Center-era layout, so the app recognises the laptop now; the
   values of Silent, Balanced and Extreme match the recipes. Profile switching unlocks after the path test.

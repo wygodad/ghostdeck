@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270121,
+  "dataVersion": 20270122,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -5638,11 +5638,14 @@
         "verified": true,
         "singleFan": false
       },
-      "credit": "oscarschulzbongert-oss",
+      "credit": "oscarschulzbongert-oss, ZuwaiiVR",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/77",
       "creditIssues": {
         "oscarschulzbongert-oss": [
           77
+        ],
+        "ZuwaiiVR": [
+          456
         ]
       },
       "added": "2026-06-29",
@@ -7623,6 +7626,35 @@
       "shiftMode": "0xF2",
       "fanMode": "0xF4",
       "chargeCtrl": "0xEF",
+      "blockPath": {
+        "shiftMode": "MSI_System[7]",
+        "fanMode": "MSI_System[9]",
+        "cpuTemp": "MSI_CPU[1]",
+        "gpuTemp": "MSI_VGA[1]",
+        "cpuDuty": "MSI_CPU[2]",
+        "gpuDuty": "MSI_VGA[2]",
+        "cpuRpm": "MSI_AP[2]",
+        "gpuRpm": "MSI_AP[4]",
+        "cpuCurve": {
+          "class": "MSI_CPU",
+          "tempFirst": 4,
+          "speedFirst": 11,
+          "count": 7
+        },
+        "gpuCurve": {
+          "class": "MSI_VGA",
+          "tempFirst": 4,
+          "speedFirst": 11,
+          "count": 7
+        }
+      },
+      "credit": "paiva310-del",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/458",
+      "creditIssues": {
+        "paiva310-del": [
+          458
+        ]
+      },
       "added": "2026-06-29",
       "recipes": {
         "Silent": [

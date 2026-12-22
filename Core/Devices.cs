@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270121;
+    public const int DataVersion = 20270122;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1923,9 +1923,12 @@ public static class Devices
         // Creator Z17 (17N1EMS1) — fan curve VERIFIED (issue #77): tracer speeds set in MSI Center
         // sit byte-for-byte at the shipped 0x72 / 0x8A. Tier stays Experimental: the same report's
         // power test ran thermally saturated (94-95 C in every phase), so Silent is unconfirmed.
+        //   Second owner (issue #456, ZuwaiiVR, firmware .109, MSI Center Pro 2.1.42): the test curve
+        //   sits byte for byte at 0x72 / 0x8A again. Observation: 0xD2=C0 and 0xD4=4D under that
+        //   program, the values its High Performance writes on 17M1EMS2 (#346).
         new() { Name = "MSI Creator Z17 A12UGST",           FirmwarePrefixes = new[] { "17N1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "oscarschulzbongert-oss", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/77",
-                CreditIssues = Issues("oscarschulzbongert-oss:77") },
+                Credit = "oscarschulzbongert-oss, ZuwaiiVR", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/77",
+                CreditIssues = Issues("oscarschulzbongert-oss:77; ZuwaiiVR:456") },
         new() { Name = "MSI Stealth GS77 12U",              FirmwarePrefixes = new[] { "17P1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth 17 Studio A13VI",       FirmwarePrefixes = new[] { "17P2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Titan GT77 12UHS",              FirmwarePrefixes = new[] { "17Q1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
@@ -2465,8 +2468,17 @@ public static class Devices
                 BlockPath = DragonEraBlocks,   // block report in issue #362
                 Credit = "nogitjusthub", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/362",
                 CreditIssues = Issues("nogitjusthub:362") },
+        // GF65 Thin 9SD (16W1EMS1) - backup WMI path (issue #458, paiva310-del, EC .102, BIOS
+        // E16W1IMS.10C, Dragon Center 2.0, app 1.48.0): no MSI_ACPI methods; block report in the Dragon
+        // Center-era layout (System 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). System[7]
+        // read C2/C0/C4/C4 and System[9] 4D/8D/8D/8D: the eco and turbo mode values are the recipes',
+        // C0 is the vendor's Sport, the fan values its Basic and Advanced settings. Comfort and the
+        // Silent fan value 1D are not on record. Layout added so the path test can run.
         new() { Name = "MSI GF65 Thin 9SE / 9SD", FirmwarePrefixes = new[] { "16W1EMS1" }, Tier = Tier.Experimental,
-                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks,   // block report in issue #458
+                Credit = "paiva310-del", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/458",
+                CreditIssues = Issues("paiva310-del:458") },
         // GF65 Thin 10SDR (issue #339, thangktv2, BIOS E16W1IMS.50C, EC 16W1EMS2.103 as the owner
         // gave it): no MSI_ACPI methods, block report with the scenarios coming through:
         // MSI_System[7] C1/C1/C4/C2 and [9] 1D/0D/0D/0D = the recipes, in the Dragon Center-era
