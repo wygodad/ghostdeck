@@ -255,6 +255,8 @@ External monitors and HDR were not tested (the message carries no monitor parame
 | **Right-click menus** - the tray menu, its submenus and the scene card's menu in the app's colours, dark or light | **Temperature alert** - the card offers Fan Boost and the Silent profile, one click each |
 | ![Status → Disks](docs/images/disks_view.png) | ![The programs that wrote most](docs/images/disks_programs.png) |
 | **Status → Disks** - a card per drive with the rate, the last hour, seven days as bars, the week against the one before and the record day; under it, the hour at which the most is written and who writes to each drive | **Programs** - the ten programs that wrote most, each with the folders it writes to; "new" marks one that was not on yesterday's list |
+| ![The average day and who writes to each drive](docs/images/disks_hours_who.png) | ![The single files written to most](docs/images/disks_single_files.png) |
+| **The average day** - at what hour the most is written, and how much of it comes from programs and from Windows itself | **Single files** - the eight files written to most in seven days, each with its program and folder |
 | ![Disk write alert](docs/images/disks_alert_card.png) | ![Disk write widgets](docs/images/disks_dash_widgets.png) |
 | **Disk write alert** - the program, the disk and the file written to most, with a button that leaves the program out next time | **Dashboard widgets** - today's figure, the hours as bars, the programs that write the most |
 | ![The dark theme on the title bar and the scroll bar](docs/images/dark_chrome_before_after.png) | ![Disk write alert settings](docs/images/disks_alert_settings.png) |

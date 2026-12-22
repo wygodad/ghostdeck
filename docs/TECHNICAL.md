@@ -5446,12 +5446,18 @@ much", not a verdict on the drive.
 
 ![Status → Disks: a card per drive, the legend of the levels, the average day, who writes to each drive](images/disks_view.png)
 
+![The same view in the light theme](images/disks_view_light.png)
+
 After 1.48 six parts were added, numbered in this picture: the week against the one before (1),
 the record day (2), the average day (3), who writes to each drive (4), the "new" mark in the list
 of programs (5) and the single files written to most (6). They are read from the history that was
 there already; nothing more is counted or stored for them.
 
 ![The six parts added after 1.48, each with a number and a frame](images/disks_new_parts.png)
+
+The main parts of the view and its three Dashboard widgets (§91.6) on one sheet:
+
+![Six pictures on one sheet: the drives, the average day and who writes, the widgets, the programs, the single files, one week back](images/disks_overview.png)
 
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
 seven days at a time; the caption then names the days ("16.11 - 22.11"), and "Today" brings the
@@ -5499,6 +5505,8 @@ They share a line, or take two where the widest texts do not fit beside each oth
 measured for every drive at once and for any week, so the cards are of one height and an arrow
 does not move them.
 
+![Under a drive's bars: 34 % less than the week before, and the record day](images/disks_week_record.png)
+
 **The average day** (`DiskWrites.HourOfDay`, the card "At what hour the most is written"): a column
 per clock hour, how much is written in it on an average day of the last seven, the connected
 drives together. An hour in which nothing was written counts as zero, also when the computer was
@@ -5520,6 +5528,8 @@ The three add up to the counter's total. When the files run a little ahead of th
 sum is the total. A drive with less than 100 MB in the seven days has no card. The third part can
 be the largest one, as in the list below: a program is known only for a file that has written
 enough to be looked at in a full window (§91.1).
+
+![The average day with its highest hour, and a card per drive with who writes to it](images/disks_hours_who.png)
 
 **Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
 after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
@@ -5574,6 +5584,8 @@ files written to most in the last seven days, all connected drives together, eac
 and folder. It answers what the list shows only after a folder is opened: which one file it is.
 The file system's own files are left out (every write drags them along), and so are the sums of
 small files whose names are not kept. The menu behind "···" is the one of a file's row in the list.
+
+![Eight files, each with the program that writes it, its folder and its seven days](images/disks_single_files.png)
 
 **The figures of whole days** (under the bars, the average day, who writes, the single files,
 yesterday's ten) change slowly, so the view asks the engine for them at most every ten seconds
