@@ -168,13 +168,7 @@ public static class Diagnostics
             var fi = new FileInfo(p);
             var vi = System.Diagnostics.FileVersionInfo.GetVersionInfo(p);
             string signer;
-            try
-            {
-                using var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(
-                    System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(p));
-                signer = cert.GetNameInfo(
-                    System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false);
-            }
+            try { signer = Authenticode.SignerName(p) ?? "(unsigned or unreadable)"; }
             catch { signer = "(unsigned or unreadable)"; }
             return $"present, size={fi.Length}, fileVersion={vi.FileVersion}, signer={signer}";
         });

@@ -103,9 +103,10 @@ public static class Authenticode
     {
         why = "";
         cert = null!;
-        int rc = VerifyTrust(path);
+        int rc = VerifyTrust(path, out var signer);
         if (rc != 0)
         {
+            signer?.Dispose();
             why = rc switch
             {
                 TRUST_E_NOSIGNATURE => "the file is not signed",
@@ -116,17 +117,24 @@ public static class Authenticode
             };
             return false;
         }
-        try
+        if (signer == null)
         {
-            using var raw = X509Certificate.CreateFromSignedFile(path);
-            cert = new X509Certificate2(raw);
-        }
-        catch (Exception ex)
-        {
-            why = "the signer certificate could not be read: " + ex.Message;
+            why = "the signer certificate could not be read";
             return false;
         }
+        cert = signer;
         return true;
+    }
+
+    /// <summary>
+    /// The simple name of the certificate that signed <paramref name="path"/>, whether or not the
+    /// signature is trusted on this machine; null when the file carries no readable signature.
+    /// For the diagnostics report, which describes a file rather than judging it.
+    /// </summary>
+    public static string? SignerName(string path)
+    {
+        VerifyTrust(path, out var signer);
+        using (signer) return signer?.GetNameInfo(X509NameType.SimpleName, false);
     }
 
     // ---------------- WinVerifyTrust ----------------
@@ -178,8 +186,39 @@ public static class Authenticode
     [DllImport("wintrust.dll", ExactSpelling = true)]
     private static extern int WinVerifyTrust(IntPtr hwnd, in Guid pgActionID, ref WintrustData pWVTData);
 
-    private static int VerifyTrust(string path)
+    // The signer is taken from WinVerifyTrust's own state, between VERIFY and CLOSE: the leaf of
+    // the chain it has just built for the first signer. That is exactly the certificate the
+    // verdict is about, read from the same pass over the file (X509Certificate.CreateFromSignedFile,
+    // used before, read the file again and is obsolete from .NET 9, SYSLIB0057).
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperProvDataFromStateData(IntPtr hStateData);
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperGetProvSignerFromChain(IntPtr pProvData, uint idxSigner, [MarshalAs(UnmanagedType.Bool)] bool fCounterSigner, uint idxCounterSigner);
+    [DllImport("wintrust.dll", ExactSpelling = true)]
+    private static extern IntPtr WTHelperGetProvCertFromChain(IntPtr pSgnr, uint idxCert);
+
+    /// <summary>
+    /// The signing certificate from the verification state, as an owned copy (the X509Certificate2
+    /// handle constructor duplicates the context, so it outlives the CLOSE that frees the state);
+    /// null when the state holds no signer.
+    /// </summary>
+    private static X509Certificate2? SignerFromState(IntPtr state)
     {
+        if (state == IntPtr.Zero) return null;
+        IntPtr prov = WTHelperProvDataFromStateData(state);
+        if (prov == IntPtr.Zero) return null;
+        IntPtr sgnr = WTHelperGetProvSignerFromChain(prov, 0, false, 0);
+        if (sgnr == IntPtr.Zero) return null;
+        IntPtr provCert = WTHelperGetProvCertFromChain(sgnr, 0);   // index 0 = the signer itself
+        if (provCert == IntPtr.Zero) return null;
+        // CRYPT_PROVIDER_CERT: DWORD cbStruct, then PCCERT_CONTEXT pCert (pointer-aligned)
+        IntPtr ctx = Marshal.ReadIntPtr(provCert, IntPtr.Size);
+        return ctx == IntPtr.Zero ? null : new X509Certificate2(ctx);
+    }
+
+    private static int VerifyTrust(string path, out X509Certificate2? signer)
+    {
+        signer = null;
         IntPtr pathPtr = IntPtr.Zero, filePtr = IntPtr.Zero;
         try
         {
@@ -199,7 +238,12 @@ public static class Authenticode
             };
             var hwnd = new IntPtr(-1);   // INVALID_HANDLE_VALUE: never show a dialog
             int rc;
-            try { rc = WinVerifyTrust(hwnd, in WintrustActionGenericVerifyV2, ref wd); }
+            try
+            {
+                rc = WinVerifyTrust(hwnd, in WintrustActionGenericVerifyV2, ref wd);
+                try { signer = SignerFromState(wd.hWVTStateData); }
+                catch { signer = null; }
+            }
             finally
             {
                 wd.dwStateAction = WTD_STATEACTION_CLOSE;
