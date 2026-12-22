@@ -1895,6 +1895,141 @@ internal static unsafe class DiskWrites
         return (res, last, now);
     }
 
+    /// <summary>
+    /// What an average day looks like: for each clock hour (0-23) the bytes written in it on
+    /// average, the drives that are connected now taken together. Days = how many days the figures
+    /// come from: seven, or fewer while the history is younger; 0 = nothing counted yet. The hour
+    /// that is running is left out (it is not over), an hour in which nothing was written counts
+    /// as zero, also when the computer was off.
+    /// </summary>
+    public static (double[] Average, int Days) HourOfDay()
+    {
+        var hour = DateTime.Today.AddHours(DateTime.Now.Hour);
+        var sum = new long[24];
+        var seen = new int[24];
+        lock (_lock)
+        {
+            // hours are kept from the first of the last seven days; a younger history starts at its first hour
+            int week = WeekFrom();
+            long first = long.MaxValue;
+            bool older = false;
+            var live = _disks.Where(d => d.Number < DetachedFrom).ToList();
+            foreach (var d in live)
+            {
+                older |= d.Days.Any(kv => kv.Key < week && kv.Value > 0);
+                foreach (var kv in d.Hours) if (kv.Value > 0 && kv.Key < first) first = kv.Key;
+            }
+            var from = DateTime.Today.AddDays(-6);
+            if (_archivedThrough == 0 && !older)
+            {
+                if (first == long.MaxValue) return (new double[24], 0);
+                var start = new DateTime((int)(first / 1000000), (int)(first / 10000 % 100), (int)(first / 100 % 100)).AddHours(first % 100);
+                if (start > from) from = start;
+            }
+            for (var t = from; t < hour; t = t.AddHours(1))
+            {
+                long key = HourKey(t);
+                seen[t.Hour]++;
+                foreach (var d in live) if (d.Hours.TryGetValue(key, out long v)) sum[t.Hour] += v;
+            }
+            return (sum.Select((v, h) => seen[h] > 0 ? v / (double)seen[h] : 0).ToArray(), from >= hour ? 0 : (DateTime.Today - from.Date).Days + 1);
+        }
+    }
+
+    /// <summary>The day one disk was written to most, in the current list and the archive (Day = yyyymmdd, 0 = nothing yet).</summary>
+    public static (int Day, long Bytes) BiggestDay(int disk)
+    {
+        var days = new Dictionary<int, long>();
+        string id = "";
+        int through;
+        lock (_lock)
+        {
+            through = Through();
+            if (_disks.FirstOrDefault(d => d.Number == disk) is { } rec)
+            {
+                id = rec.Id;
+                foreach (var kv in rec.Days) days[kv.Key] = kv.Value;
+            }
+        }
+        lock (_archLock)
+            try
+            {
+                foreach (var (day, num, data) in ArchivedDays(disk, id, 0, through, out _))
+                    if (data.Disks.TryGetValue(num, out long v)) days[day] = (days.TryGetValue(day, out long had) ? had : 0) + v;   // added, as in Daily
+            }
+            catch { }
+        (int Day, long Bytes) best = (0, 0);
+        foreach (var kv in days)
+            if (kv.Value > best.Bytes || (kv.Value == best.Bytes && kv.Value > 0 && kv.Key < best.Day)) best = (kv.Key, kv.Value);
+        return best;
+    }
+
+    /// <summary>
+    /// The files written to most in the last seven days, one by one, on the drives connected now,
+    /// largest first. Without the file system's own files (every write drags them along) and
+    /// without the sums of files that are not kept by name.
+    /// </summary>
+    public static IReadOnlyList<FileStat> TopFiles(int count)
+    {
+        int from = WeekFrom();
+        lock (_lock)
+        {
+            var live = _disks.Where(d => d.Number < DetachedFrom).Select(d => d.Number).ToHashSet();
+            return _files.Values
+                .Where(f => !f.System && f.Path.Length > 1 && !IsFolderSum(f.Path) && live.Contains(f.Disk))
+                .Select(f => (File: f, Value: f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value)))
+                .Where(x => x.Value > 0)
+                .OrderByDescending(x => x.Value).Take(Math.Max(0, count))
+                .Select(x => new FileStat(x.File.Path, x.File.Program, x.File.Disk, x.File.System, HourOf(x.File), x.Value))
+                .ToList();
+        }
+    }
+
+    /// <summary>
+    /// The programs of yesterday's list (the <paramref name="count"/> that wrote most, all disks
+    /// together) and Least = what it took to be on it: the last one's figure, 0 while the list was
+    /// not full. An empty list = yesterday has no programs to compare with.
+    /// </summary>
+    public static (IReadOnlySet<string> Programs, long Least) YesterdayTop(int count)
+    {
+        int day = DayKey(DateTime.Today.AddDays(-1));
+        var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        lock (_lock)
+            foreach (var f in _files.Values)
+                if (!f.System && f.Program.Length > 0 && f.Days.TryGetValue(day, out long v) && v > 0)
+                    sums[f.Program] = (sums.TryGetValue(f.Program, out long had) ? had : 0) + v;
+        var top = sums.OrderByDescending(kv => kv.Value).Take(Math.Max(0, count)).ToList();
+        return (top.Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase), top.Count == count && count > 0 ? top[^1].Value : 0);
+    }
+
+    /// <summary>
+    /// Who wrote to one disk in the last seven days, as three parts of what the disk's own counter
+    /// says: Programs = files whose program is known; Windows = the file system's own files with
+    /// the background copies, the registry's files, and what the system process wrote; Unknown =
+    /// the rest, files whose program is not known and what no file accounts for. The three add up
+    /// to Total (the counter, or the files when they run a little ahead of it).
+    /// </summary>
+    public static (long Programs, long Windows, long Unknown, long Total) Who(int disk)
+    {
+        int from = WeekFrom();
+        long programs = 0, windows = 0, total;
+        lock (_lock)
+        {
+            if (_disks.FirstOrDefault(d => d.Number == disk) is not { } rec) return default;
+            total = rec.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+            foreach (var f in _files.Values)
+            {
+                if (f.Disk != disk) continue;
+                bool own = f.System || HiveOfFile(f.Path).Length > 0 || f.Program is "System" or "Registry";
+                if (!own && f.Program.Length == 0) continue;
+                long v = f.Days.Where(kv => kv.Key >= from).Sum(kv => kv.Value);
+                if (own) windows += v; else programs += v;
+            }
+        }
+        total = Math.Max(total, programs + windows);
+        return (programs, windows, total - programs - windows, total);
+    }
+
     // ---------------- the archive: older days, kept without a time limit ----------------
     // The current file is written whole every ten minutes, so it holds thirty days and no more.
     // A day that leaves the thirty is written once into its month's file
@@ -2603,12 +2738,16 @@ internal static unsafe class DiskWrites
             d.Hours[HourKey(now)] = 23_000_000_000;
             // the six days before today, so the seven-day bars show all three levels
             long[] earlier = { 96, 41, 22, 157, 18, 27 };
-            for (int i = 0; i < earlier.Length; i++) c.Hours[HourKey(now.Date.AddDays(-(i + 1)).AddHours(12))] = earlier[i] * 1_000_000_000L;
+            // each spread over the hours of a day the way a day goes: little at night, most around midday (the parts are of 100)
+            int[] ofDay = { 3, 2, 1, 0, 0, 0, 0, 1, 3, 6, 9, 8, 7, 11, 9, 6, 5, 4, 4, 5, 5, 5, 3, 3 };
+            for (int i = 0; i < earlier.Length; i++)
+                for (int h = 0; h < 24; h++)
+                    if (ofDay[h] > 0) c.Hours[HourKey(now.Date.AddDays(-(i + 1)).AddHours(h))] = earlier[i] * ofDay[h] * 10_000_000L;
             d.Hours[HourKey(now.Date.AddDays(-2).AddHours(12))] = 3_000_000_000;
             foreach (var disk in new[] { c, d })
                 foreach (var h in disk.Hours) { int dk = (int)(h.Key / 100); disk.Days[dk] = (disk.Days.TryGetValue(dk, out long dv) ? dv : 0) + h.Value; }
             // two more weeks of days, so the bars can be moved back
-            for (int i = 7; i <= 20; i++) c.Days[DayKey(now.Date.AddDays(-i))] = (12 + i * 37 % 110) * 1_000_000_000L;
+            for (int i = 7; i <= 20; i++) c.Days[DayKey(now.Date.AddDays(-i))] = (i == 9 ? 236 : 12 + i * 37 % 110) * 1_000_000_000L;
             // the drive's own average: first read twelve days ago, about 60 GB a day since
             c.LifeBytes = (long)(168.7e12); c.BaseTicks = now.AddDays(-12).Ticks; c.BaseBytes = c.LifeBytes - 12 * 60_000_000_000L;
             _disks.Add(d); _disks.Add(c);
@@ -2617,6 +2756,8 @@ internal static unsafe class DiskWrites
                 var r = new FileRec { Path = path, Program = program, Disk = disk, System = IsSystemFile(path), SlotAt = Interlocked.Read(ref _slot5) };
                 r.Slots[11] = (long)(hourGb * 1e9);
                 r.Days[_dayKey] = (long)(todayGb * 1e9);
+                // the same files wrote on the days before, in step with the disk's own days; the game on D: is of today only
+                for (int i = 0; disk == 1 && i < earlier.Length; i++) r.Days[DayKey(now.Date.AddDays(-(i + 1)))] = (long)(todayGb * earlier[i] / 118 * 1e9);
                 _files[KeyOf(path, r.Disk)] = r;
             }
             F(@"C:\Users\Alex\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);

@@ -310,16 +310,15 @@ internal sealed class DiskHoursWidget : DashWidget
         using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, plot.Left, plot.Bottom, plot.Right, plot.Bottom);
         int n = _data.Length;
         float slot = plot.Width / (float)n, bw = Math.Max(c.Sf(2), slot * 0.68f);
-        var old = g.SmoothingMode;
-        g.SmoothingMode = SmoothingMode.None;
         using (var fill = new SolidBrush(bar))
             for (int i = 0; i < n; i++)
             {
                 if (_data[i] <= 0) continue;
                 float h = Math.Max(c.Sf(2), (float)(_data[i] / (double)max) * (plot.Height - 1));
-                g.FillRectangle(fill, plot.Left + i * slot + (slot - bw) / 2, plot.Bottom - h, bw, h);
+                // whole pixels: every column of the same width, its straight sides sharp
+                float left = (float)Math.Round(plot.Left + i * slot + (slot - bw) / 2), t = (float)Math.Round(plot.Bottom - h);
+                Theme.FillBar(g, fill, new RectangleF(left, t, Math.Max(1, (float)Math.Round(bw)), plot.Bottom - t), c.Sf(3));
             }
-        g.SmoothingMode = old;
         // under the bars: the first hour in view on the left, "now" on the right (the hour the bars were read in)
         var end = _dataEnd;
         string first = end.AddHours(-(n - 1)).ToString("HH") + ":00", last = Lang.T("st_hist_now");

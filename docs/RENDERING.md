@@ -647,6 +647,12 @@ hint pushes the sub-tabs down. A `ThemedComboBox` reports `PreferredFieldWidth` 
 Settings cards widen a list to it and keep lists built with one width at one width, so a column of
 them still lines up, and the drop-down list is never narrower than its longest item.
 
+**`font.Height` is not always enough for one line.** Measured with Segoe UI: at 125, 140, 150 and
+175 % the letters of some sizes reach one or two pixels below the font's own `Height`, and a
+rectangle of exactly that height cuts the tails of g, p and y. A line drawn from the top of its
+rectangle therefore gets a little more room below (`StatusPage.DkLine`: `font.Height + S(3)`);
+the layout keeps counting with `font.Height`, so nothing moves.
+
 Two drawn parts grow by only part of the scale's growth, picked side by side at 200 %: the on/off
 switch by a quarter (`ToggleSwitch`, 52 x 28 px at 100 %, 65 x 35 px at 200 %) and the Status
 rings by half (`StatusPage.RingDiameter`, at most 240 px at 100 %, 360 px at 200 %). At the full

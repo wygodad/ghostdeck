@@ -5444,7 +5444,14 @@ the endurance left. Under the cards a line says what the three colours of a day'
 up to 30 GB, 30 to 100 GB, above (`DayTypicalBytes`, `DayHighBytes`). These are levels of "how
 much", not a verdict on the drive.
 
-![Status → Disks: a card per drive, the legend of the levels, the list by folder with one folder open](images/disks_view.png)
+![Status → Disks: a card per drive, the legend of the levels, the average day, who writes to each drive](images/disks_view.png)
+
+After 1.48 six parts were added, numbered in this picture: the week against the one before (1),
+the record day (2), the average day (3), who writes to each drive (4), the "new" mark in the list
+of programs (5) and the single files written to most (6). They are read from the history that was
+there already; nothing more is counted or stored for them.
+
+![The six parts added after 1.48, each with a number and a frame](images/disks_new_parts.png)
 
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
 seven days at a time; the caption then names the days ("16.11 - 22.11"), and "Today" brings the
@@ -5475,6 +5482,45 @@ slide when Windows has its interface animations off (`SystemInformation.UIEffect
 
 ![A frame in the middle of the slide between two weeks](images/disks_week_slide.png)
 
+**Under the bars** stand two figures (`DrawDiskFacts`).
+
+- *The week against the one before* (`DiskWeekChange`): the seven days on the bars against the
+  seven before them, in percent. Whole days only: on the current week today is not over, so the
+  seven days up to yesterday are compared with the seven before those. A week further back is
+  compared as it stands. Less is green, more is amber; the colour says which way it went, not
+  whether it is a lot. Nothing is shown when the drive's history does not reach back over both
+  weeks, or when nothing was written in the earlier one. Above ten times as much the figure stops
+  at "> +999 %".
+- *The record* (`DiskWrites.BiggestDay`): the day the drive was written to most since GhostDeck has
+  counted, the archive included. Of two equal days the earlier one stands. Today counts, so a
+  record can be of today and still grow.
+
+They share a line, or take two where the widest texts do not fit beside each other. That is
+measured for every drive at once and for any week, so the cards are of one height and an arrow
+does not move them.
+
+**The average day** (`DiskWrites.HourOfDay`, the card "At what hour the most is written"): a column
+per clock hour, how much is written in it on an average day of the last seven, the connected
+drives together. An hour in which nothing was written counts as zero, also when the computer was
+off; the hour that is running is left out, since it is not over. A history younger than seven days
+is divided by the days it has. The highest hour is bright and carries its figure. The card appears
+from the second day on: one day is no average. It works with file tracking off, the hours come
+from the drive's counter.
+
+**Who writes to a drive** (`DiskWrites.Who`), a card per drive with file tracking on: a bar of
+three parts of what the drive's own counter says for the last seven days.
+
+- *Programs*: files whose program is known.
+- *Windows itself*: the file system's own files with the background copies, the registry's files,
+  and files written by the system process.
+- *Program not identified*: the rest, that is files whose program is not known and what no file
+  accounts for.
+
+The three add up to the counter's total. When the files run a little ahead of the counter, their
+sum is the total. A drive with less than 100 MB in the seven days has no card. The third part can
+be the largest one, as in the list below: a program is known only for a file that has written
+enough to be looked at in a full window (§91.1).
+
 **Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
 after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
 The rate is the drive's own too: what its "written since new" grew by since GhostDeck first read
@@ -5498,12 +5544,20 @@ alone when no program is known yet: it is shown so the ten figures are not read 
 Year and All time the closed days come from the archive, which keeps the three largest programs
 of a folder, and drives that are gone count too (§91.3).
 
-![The programs that wrote most today, with where each writes](images/disks_programs.png)
+For the last hour and for today, a program that was not among yesterday's ten carries the mark
+"new" beside its name (`DiskWrites.YesterdayTop`), and a line under the heading says what the mark
+means. A program that has written less than yesterday's tenth is not marked: it would not have
+been on yesterday's list with that figure either. No mark is shown when yesterday has no programs
+to compare with (the computer was off, or tracking was).
+
+![The programs that wrote most today, with where each writes; one of them is new](images/disks_programs.png)
 
 *Folders, disk by disk*: the drive's total, its eight largest folders (a click opens a folder's
 eight largest files), the other folders as one row that opens, the small files without names, and
 what no file accounts for. The "Share" bar is a row's part of the drive's total. For Year and All
 time the folders come from the archive and the files under them from the last thirty days.
+
+![The folders of one drive, one of them open with its files](images/disks_folders.png)
 
 The menu behind "···" on a program's row and on a folder's row has a part about the alert, under
 the caption "Disk write alert": "Leave this program out" or "Leave this folder out" (once it is
@@ -5514,6 +5568,17 @@ the exception for <that folder>": that entry covers other folders too, so the li
 removed. The alert is one switch for all programs; a row's menu only makes an exception. The
 menus open through `ThemedMenu.ShowNear`, so they stay on the screen the click was on
 (RENDERING §14).
+
+**Single files** (`DiskWrites.TopFiles`), a card under the list with file tracking on: the eight
+files written to most in the last seven days, all connected drives together, each with its program
+and folder. It answers what the list shows only after a folder is opened: which one file it is.
+The file system's own files are left out (every write drags them along), and so are the sums of
+small files whose names are not kept. The menu behind "···" is the one of a file's row in the list.
+
+**The figures of whole days** (under the bars, the average day, who writes, the single files,
+yesterday's ten) change slowly, so the view asks the engine for them at most every ten seconds
+(`DiskSlowNow`), and both passes of a refresh, the height and the drawing, use the same answer.
+"Delete" empties them at once.
 
 **Stored data** is the card under the list: what the current file and each month of the archive
 take on the disk, with Delete on each behind a question card, and a button that writes the picked
@@ -5716,6 +5781,7 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
 | --- | --- |
 | counters, session, books, files, archive, export, clearing, the programs, the alert's check | `Core/DiskWrites.cs` |
 | the view, the week slide, the alert's card | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
+| the figures under the bars, the average day, who writes, the single files | `UI/StatusDisksCards.cs`; the columns with rounded tops: `Theme.FillBar` (`UI/Theme.cs`), used by the widgets too |
 | the Dashboard widgets | `UI/Dash/Widgets/DiskWidgets.cs`, registered in `UI/Dash/DashRegistry.cs` |
 | the alert's settings | `SettingsPage.BuildDiskAlert` (Settings → Automation), the chips in `UI/Controls/ChipList.cs` |
 | the switches | `AppSettings.DiskTrackFiles` (off by default), `DiskWeeksTogether`, `DiskAlert*`; `TrayContext` starts and stops the engine, hands it the alert's limits and keeps both in step with imported settings |

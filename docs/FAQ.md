@@ -454,6 +454,20 @@ drive's health page. And **what** the bytes go to, once you turn on *Track files
 the ten programs that wrote most and, drive by drive, the folders and files, for the last hour,
 today, 7 days, 30 days, a year or all time.
 
+Some questions the view answers at a glance:
+
+- **Is it more than last week?** The percentage under a drive's bars. Next to it: the day the
+  drive was written to most.
+- **When does it happen?** The card *At what hour the most is written*, an average day of the last
+  seven.
+- **Is it my programs or Windows?** The card *Who writes to disk C*. "Program not identified" are
+  files too small or too rare to look up, and what no file accounts for.
+- **What is new today?** The mark "new" beside a program that was not among yesterday's ten.
+- **Which single file is it?** The card *Single files written to most*, with the program and the
+  folder of each.
+
+The last three need *Track files and programs*.
+
 The switch is off by default because it starts a listening session on Windows' own events about
 disk writes (ETW, the mechanism the FPS counter uses for frames). Nothing is injected into any
 program, and the names stay on your computer: the history file is not in the weekly statistics,

@@ -70,4 +70,29 @@ public static class Theme
         p.CloseFigure();
         return p;
     }
+
+    /// <summary>
+    /// A filled bar of a chart with chosen corners rounded: a column has its two top corners round
+    /// and stands square on its base line, the ends of a stacked bar are round on the outside only.
+    /// The radius gives way on a bar too small for it. The edges lie on whole pixels, so a straight
+    /// side stays sharp next to a smooth corner.
+    /// </summary>
+    public static void FillBar(Graphics g, Brush b, RectangleF r, float radius, bool top = true, bool left = false, bool right = false)
+    {
+        if (r.Width <= 0 || r.Height <= 0) return;
+        float d = Math.Min(radius * 2, Math.Min(r.Width, top ? r.Height * 2 : r.Height));
+        if (d < 2) { g.FillRectangle(b, r); return; }
+        using var p = new GraphicsPath();
+        if (top || left) p.AddArc(r.X, r.Y, d, d, 180, 90); else p.AddLine(r.X, r.Y, r.X + 0.01f, r.Y);
+        if (top || right) p.AddArc(r.Right - d, r.Y, d, d, 270, 90); else p.AddLine(r.Right - 0.01f, r.Y, r.Right, r.Y);
+        if (right) p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); else p.AddLine(r.Right, r.Bottom - 0.01f, r.Right, r.Bottom);
+        if (left) p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); else p.AddLine(r.X + 0.01f, r.Bottom, r.X, r.Bottom);
+        p.CloseFigure();
+        var (smooth, offset) = (g.SmoothingMode, g.PixelOffsetMode);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.FillPath(b, p);
+        g.SmoothingMode = smooth;
+        g.PixelOffsetMode = offset;
+    }
 }

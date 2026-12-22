@@ -4,13 +4,24 @@ All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **Status → Disks answers six more questions.** Under a drive's bars: how the week compares with the one before it, in
+  percent, and the day the drive was written to most, with its date. New cards show at what hour of the day the most is
+  written (the average of the last seven days) and who writes to each drive (programs, Windows itself, program not
+  identified). In the list for the last hour and for today, a program that was not among yesterday's ten is marked "new".
+  A card under the list names the eight single files written to most in seven days, each with its program and folder. All
+  of it is read from the history the app already keeps; "who writes", the mark and the files need *Track files and
+  programs*.
+
 ### Fixed
+- **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.
 - **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
   @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
   BIOS reads `E16V3INV.102` (EC `16V3ENV1`) showed as unsupported. Any three letters after the board code are accepted now,
   and the board code leads such a unit to its model as before.
 
 ### Changed
+- **Columns of the disk charts have rounded tops**, on Status → Disks and in the Dashboard widget *Disk writes, hours*.
 - **Vector GP76HX 12UHS** (`17K5IMS1`, model database 20270123, [#460](../../issues/460)) - the name added to the Raider
   GE77 HX 12UGS entry, which has the same EC firmware line. The entry stays experimental until a Power test.
 - **GF65 Thin 9SE / 9SD on the backup WMI path** (`16W1EMS1`, model database 20270122, [#458](../../issues/458), thanks

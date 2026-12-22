@@ -194,6 +194,7 @@ public sealed partial class StatusPage
         var failed = DiskWrites.Clear(key);
         _diskViews.Clear();
         _diskProgs = (-1, 0, _diskProgs.List);
+        _diskSlow = null;
         // a file that could not be deleted (open in another program) is still there: say so instead of showing a deletion that did not happen
         if (failed.Count > 0)
         {
@@ -212,6 +213,11 @@ public sealed partial class StatusPage
         : bytes >= 1e9 ? (bytes / 1e9).ToString("0.0") + " GB"
         : bytes >= 1e6 ? (bytes / 1e6).ToString("0") + " MB"
         : (bytes / 1e3).ToString("0") + " kB";
+
+    // The height of the rectangle one line is drawn in. At some scales (125, 140, 150, 175 %) the
+    // letters reach one or two pixels below the font's own Height, and a rectangle of exactly that
+    // height cuts the tails of g, p and y. The text starts at the top, so the room is below it only.
+    private int DkLine(Font f) => f.Height + S(3);
 
     private static int DkH(string text, Font f, int width) =>
         text.Length == 0 ? 0 : TextRenderer.MeasureText(text, f, new Size(Math.Max(40, width), int.MaxValue), DkWrap).Height;
@@ -234,8 +240,10 @@ public sealed partial class StatusPage
         // under the wear bar: how much endurance is left and how long it lasts at the recent rate ("" = cannot be worked out)
         var life = disks.Select(DiskLifeText).ToList();
         int lifeH = life.Count == 0 ? 0 : life.Max(t => DkH(t, DkSubF, cardW - pad * 2));
+        // under the bars: the week against the one before it, and the disk's biggest day
+        int factLines = DiskFactLines(disks, cardW - pad * 2), factsH = factLines == 0 ? 0 : factLines * DkValF.Height + (factLines - 1) * S(2) + S(12);
         int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + DkSubF.Height + S(4) + sparkH + S(10) + kvH + S(12)
-            + DkSubF.Height + S(4) + daysH + S(12) + DkSubF.Height + (lifeH > 0 ? S(8) + lifeH : 0) + pad;
+            + DkSubF.Height + S(4) + daysH + S(12) + factsH + DkSubF.Height + (lifeH > 0 ? S(8) + lifeH : 0) + pad;
         for (int i = 0; i < disks.Count; i++)
         {
             var d = disks[i];
@@ -244,23 +252,23 @@ public sealed partial class StatusPage
             Ui.FillCard(g, new RectangleF(x, top, cardW, cardH));
             int cx = x + pad, cy = top + pad, cw = cardW - pad * 2;
             string title = string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString());
-            TextRenderer.DrawText(g, title, DkTitleF, new Rectangle(cx, cy, cw, DkTitleF.Height), Theme.Text, DkLeft);
+            TextRenderer.DrawText(g, title, DkTitleF, new Rectangle(cx, cy, cw, DkLine(DkTitleF)), Theme.Text, DkLeft);
             cy += DkTitleF.Height + S(2);
             string model = d.Model + (d.SizeGb > 0 ? ", " + DiskSize(d.SizeGb * 1e9).Replace(",00", "").Replace(".00", "") : "");
-            TextRenderer.DrawText(g, model, DkSubF, new Rectangle(cx, cy, cw, DkSubF.Height), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a drive's model string, the card's width is all it gets
+            TextRenderer.DrawText(g, model, DkSubF, new Rectangle(cx, cy, cw, DkLine(DkSubF)), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a drive's model string, the card's width is all it gets
             cy += DkSubF.Height + S(8);
             // a rate keeps one decimal from 1 MB/s up, so 3,4 MB/s does not read as 3
             string now = (d.NowBytesPerSec >= 1e6 && d.NowBytesPerSec < 1e9 ? (d.NowBytesPerSec / 1e6).ToString("0.0") + " MB" : DiskSize(d.NowBytesPerSec)) + "/s";
             int nowW = TextRenderer.MeasureText(now, DkBigF, Size.Empty, DkLeft).Width;
-            TextRenderer.DrawText(g, now, DkBigF, new Rectangle(cx, cy, cw, DkBigF.Height), Theme.Accent, DkLeft);
-            TextRenderer.DrawText(g, Lang.T("dw_now"), DkCellF, new Rectangle(cx + nowW + S(8), cy + DkBigF.Height - DkCellF.Height - S(4), cw - nowW - S(8), DkCellF.Height), Theme.Muted, DkLeft);
+            TextRenderer.DrawText(g, now, DkBigF, new Rectangle(cx, cy, cw, DkLine(DkBigF)), Theme.Accent, DkLeft);
+            TextRenderer.DrawText(g, Lang.T("dw_now"), DkCellF, new Rectangle(cx + nowW + S(8), cy + DkBigF.Height - DkCellF.Height - S(4), cw - nowW - S(8), DkLine(DkCellF)), Theme.Muted, DkLeft);
             cy += DkBigF.Height + S(6);
             // what the line is: the last hour minute by minute, and how much its highest minute was
             string sparkTitle = Lang.T("dw_spark"), sparkPeak = d.Minutes.Max() > 0 ? string.Format(Lang.T("dw_spark_peak"), DiskSize(d.Minutes.Max())) : "";
             int peakW = sparkPeak.Length > 0 ? TextRenderer.MeasureText(sparkPeak, DkSubF, Size.Empty, DkLeft).Width : 0;
             bool peakFits = peakW > 0 && TextRenderer.MeasureText(sparkTitle, DkSubF, Size.Empty, DkLeft).Width + S(12) + peakW <= cw;
-            TextRenderer.DrawText(g, sparkTitle, DkSubF, new Rectangle(cx, cy, cw - (peakFits ? peakW + S(12) : 0), DkSubF.Height), Theme.Faint, DkLeft);
-            if (peakFits) TextRenderer.DrawText(g, sparkPeak, DkSubF, new Rectangle(cx + cw - peakW, cy, peakW, DkSubF.Height), Theme.Faint, DkLeft);
+            TextRenderer.DrawText(g, sparkTitle, DkSubF, new Rectangle(cx, cy, cw - (peakFits ? peakW + S(12) : 0), DkLine(DkSubF)), Theme.Faint, DkLeft);
+            if (peakFits) TextRenderer.DrawText(g, sparkPeak, DkSubF, new Rectangle(cx + cw - peakW, cy, peakW, DkLine(DkSubF)), Theme.Faint, DkLeft);
             cy += DkSubF.Height + S(4);
             DrawDiskSpark(g, new Rectangle(cx, cy, cw, sparkH), d.Minutes);
             cy += sparkH + S(10);
@@ -273,9 +281,9 @@ public sealed partial class StatusPage
             };
             for (int k = 0; k < kv.Length; k++)
             {
-                TextRenderer.DrawText(g, kv[k].Item1, DkSubF, new Rectangle(cx + k * colW, cy, colW - S(6), DkSubF.Height), Theme.Faint, DkLeft);
+                TextRenderer.DrawText(g, kv[k].Item1, DkSubF, new Rectangle(cx + k * colW, cy, colW - S(6), DkLine(DkSubF)), Theme.Faint, DkLeft);
                 // today's figure carries the colour of its level (the line under the cards says what the colours mean)
-                TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkValF.Height), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
+                TextRenderer.DrawText(g, kv[k].Item2, DkValF, new Rectangle(cx + k * colW, cy + DkSubF.Height + S(2), colW - S(6), DkLine(DkValF)), k == 1 ? DayColor(d.Today) : Theme.Text, DkLeft);
             }
             cy += kvH + S(12);
             // a position and a slide belong to a drive: another drive under the same number starts on the current week
@@ -292,11 +300,13 @@ public sealed partial class StatusPage
             _diskBarRects[d.Number] = bars;
             DrawDiskDays(g, bars, DiskWrites.Daily(d.Number, 7, back), back);
             cy += daysH + S(12);
+            if (factsH > 0) DrawDiskFacts(g, cx, cy, cw, d.Number, back, factLines);
+            cy += factsH;
             if (d.WearPct >= 0)
             {
                 string wear = string.Format(Lang.T("dw_wear"), d.WearPct);
                 int ww = TextRenderer.MeasureText(wear, DkSubF, Size.Empty, DkLeft).Width;
-                TextRenderer.DrawText(g, wear, DkSubF, new Rectangle(cx, cy, ww + S(4), DkSubF.Height), Theme.Muted, DkLeft);
+                TextRenderer.DrawText(g, wear, DkSubF, new Rectangle(cx, cy, ww + S(4), DkLine(DkSubF)), Theme.Muted, DkLeft);
                 int bx = cx + ww + S(12), bw = cw - ww - S(12), bh = Math.Max(4, S(6)), by = cy + (DkSubF.Height - bh) / 2;
                 if (bw > S(30))
                 {
@@ -331,6 +341,10 @@ public sealed partial class StatusPage
             y += linkRowH + gap;
         }
         else if (g != null && _diskWeekLink.Visible) _diskWeekLink.Visible = false;
+
+        // ---- an average day, and who writes to each disk (UI/StatusDisksCards.cs) ----
+        y = LayoutDiskHours(g, y, avail, pad, gap);
+        if (D.Settings.DiskTrackFiles) y = LayoutDiskWho(g, y, disks, cols, cardW, pad, gap);
 
         // ---- the list ----
         int listTop = y;
@@ -384,13 +398,19 @@ public sealed partial class StatusPage
             // own counters say, and stops at full: file events can run a little ahead of the counter.
             if (progs.Count > 0 || progUnknown > 0)
             {
-                rowsData.Add(new DkRow(5, Lang.T("dw_progs"), Lang.T("dw_progs_note"), 0, 0, false, "", "", false, 0));
+                // "New" = not among yesterday's ten, though it has written enough to have been among them. Only
+                // for the last hour and today: a longer range has yesterday in it.
+                var yesterday = DiskSlowNow().Yesterday;
+                bool compare = range is DiskWrites.RangeHour or DiskWrites.RangeToday && yesterday.Programs.Count > 0;
+                bool IsNew(DiskWrites.ProgramStat p) => compare && !yesterday.Programs.Contains(p.Program) && p.Value >= yesterday.Least;
+                string note = Lang.T("dw_progs_note") + (progs.Any(IsNew) ? "\n" + string.Format(Lang.T("dw_new_note"), Lang.T("dw_new")) : "");
+                rowsData.Add(new DkRow(5, Lang.T("dw_progs"), note, 0, 0, false, "", "", false, 0));
                 rowsData.Add(new DkRow(4, Lang.T("dw_col_prog"), "", 0, 0, false, "", "", false, 0));
                 double whole = Math.Max(1, progTotal);
                 foreach (var p in progs)
                 {
                     string where = string.Join("  ·  ", p.Where.Select(w => w.Folder == "#reg" ? Lang.T("dw_reg_group") : w.Folder));
-                    rowsData.Add(new DkRow(1, p.Program == "System" ? "Windows" : p.Program, where, p.Value, p.Hour, false, "@" + p.Program, "", false, Math.Min(1.0, p.Value / whole)));
+                    rowsData.Add(new DkRow(1, p.Program == "System" ? "Windows" : p.Program, where, p.Value, p.Hour, false, "@" + p.Program, "", false, Math.Min(1.0, p.Value / whole), IsNew(p)));
                 }
                 if (progUnknown > 0) rowsData.Add(new DkRow(3, Lang.T("dw_prog_rest"), "", progUnknown, 0, true, "", "", false, Math.Min(1.0, progUnknown / whole)));
             }
@@ -468,13 +488,13 @@ public sealed partial class StatusPage
         if (g != null)
         {
             Ui.FillCard(g, new RectangleF(Pad, listTop, avail, listH));
-            TextRenderer.DrawText(g, Lang.T("dw_top"), DkTitleF, new Rectangle(lx, listTop + pad + (headH - DkTitleF.Height) / 2, lw - _diskRange.Width - S(12), DkTitleF.Height), Theme.Text, DkLeft);
-            TextRenderer.DrawText(g, trackLabel, DkRowF, new Rectangle(tlx, _diskTrack.Top + (_diskTrack.Height - DkRowF.Height) / 2, lw - _diskTrack.Width - S(10), DkRowF.Height), Theme.Text, DkLeft);
+            TextRenderer.DrawText(g, Lang.T("dw_top"), DkTitleF, new Rectangle(lx, listTop + pad + (headH - DkTitleF.Height) / 2, lw - _diskRange.Width - S(12), DkLine(DkTitleF)), Theme.Text, DkLeft);
+            TextRenderer.DrawText(g, trackLabel, DkRowF, new Rectangle(tlx, _diskTrack.Top + (_diskTrack.Height - DkRowF.Height) / 2, lw - _diskTrack.Width - S(10), DkLine(DkRowF)), Theme.Text, DkLeft);
             TextRenderer.DrawText(g, desc, DkSubF, new Rectangle(lx, descY, lw, descH), Theme.Muted, DkWrap);
             if (err.Length > 0) TextRenderer.DrawText(g, err, DkSubF, new Rectangle(lx, errY, lw, errH), Theme.Amber, DkWrap);
 
             if (rowsData.Count == 0 && D.Settings.DiskTrackFiles)
-                TextRenderer.DrawText(g, Lang.T("st_hist_empty"), DkCellF, new Rectangle(lx, tableTop, lw, DkCellF.Height), Theme.Muted, DkLeft);
+                TextRenderer.DrawText(g, Lang.T("st_hist_empty"), DkCellF, new Rectangle(lx, tableTop, lw, DkLine(DkCellF)), Theme.Muted, DkLeft);
             if (rowsData.Count > 0)
             {
                 int xNum = lx + nameW + S(12), xHour = xNum + numW, xBar = xHour + hourW + S(12), xDots = lx + lw - dotsW;
@@ -487,7 +507,7 @@ public sealed partial class StatusPage
                     if (r.Kind == 5)
                     {
                         // the heading of a part of the list, with its small print under it
-                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(lx, ry + (partH - DkRowF.Height) / 2, lw, DkRowF.Height), Theme.Text, DkLeft);
+                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(lx, ry + (partH - DkRowF.Height) / 2, lw, DkLine(DkRowF)), Theme.Text, DkLeft);
                         if (r.Sub.Length > 0) TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(lx, ry + partH, lw, h - partH), Theme.Muted, DkWrap);
                         ry += h;
                         continue;
@@ -496,10 +516,10 @@ public sealed partial class StatusPage
                     {
                         // the column names of the rows that follow: what the first column holds, the range, the last hour, the share
                         int hy = ry + h - headRowH;
-                        TextRenderer.DrawText(g, r.Name, DkSubF, new Rectangle(lx, hy, nameW, DkSubF.Height), Theme.Faint, DkLeft);
-                        TextRenderer.DrawText(g, vHead, DkSubF, new Rectangle(xNum, hy, numW - S(16), DkSubF.Height), Theme.Faint, DkRight);
-                        if (hourW > 0) TextRenderer.DrawText(g, Lang.T("dw_hour"), DkSubF, new Rectangle(xHour, hy, hourW - S(16), DkSubF.Height), Theme.Faint, DkRight);
-                        TextRenderer.DrawText(g, Lang.T("dw_col_share"), DkSubF, new Rectangle(xBar, hy, barW, DkSubF.Height), Theme.Faint, DkLeft);
+                        TextRenderer.DrawText(g, r.Name, DkSubF, new Rectangle(lx, hy, nameW, DkLine(DkSubF)), Theme.Faint, DkLeft);
+                        TextRenderer.DrawText(g, vHead, DkSubF, new Rectangle(xNum, hy, numW - S(16), DkLine(DkSubF)), Theme.Faint, DkRight);
+                        if (hourW > 0) TextRenderer.DrawText(g, Lang.T("dw_hour"), DkSubF, new Rectangle(xHour, hy, hourW - S(16), DkLine(DkSubF)), Theme.Faint, DkRight);
+                        TextRenderer.DrawText(g, Lang.T("dw_col_share"), DkSubF, new Rectangle(xBar, hy, barW, DkLine(DkSubF)), Theme.Faint, DkLeft);
                         ry += h;
                         continue;
                     }
@@ -507,10 +527,10 @@ public sealed partial class StatusPage
                     {
                         // a disk's heading: its name and its own total, the figure the rows below add up to
                         int ty0 = ry + h - DkTitleF.Height - S(8);
-                        TextRenderer.DrawText(g, r.Name, DkTitleF, new Rectangle(lx, ty0, nameW, DkTitleF.Height), Theme.Text, DkLeft);
+                        TextRenderer.DrawText(g, r.Name, DkTitleF, new Rectangle(lx, ty0, nameW, DkLine(DkTitleF)), Theme.Text, DkLeft);
                         int vy0 = ty0 + (DkTitleF.Height - DkRowF.Height) / 2;
-                        TextRenderer.DrawText(g, DiskSize(r.Value), DkRowF, new Rectangle(xNum, vy0, numW - S(16), DkRowF.Height), r.Bar >= 0 ? DayColor(r.Bar) : Theme.Text, DkRight);
-                        if (hourW > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkRowF, new Rectangle(xHour, vy0, hourW - S(16), DkRowF.Height), Theme.Muted, DkRight);
+                        TextRenderer.DrawText(g, DiskSize(r.Value), DkRowF, new Rectangle(xNum, vy0, numW - S(16), DkLine(DkRowF)), r.Bar >= 0 ? DayColor(r.Bar) : Theme.Text, DkRight);
+                        if (hourW > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkRowF, new Rectangle(xHour, vy0, hourW - S(16), DkLine(DkRowF)), Theme.Muted, DkRight);
                         ry += h;
                         continue;
                     }
@@ -524,18 +544,20 @@ public sealed partial class StatusPage
                     }
                     if (r.Kind == 1)
                     {
-                        int ty = ry + S(7);
-                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(nx, ty, nw, DkRowF.Height), Theme.Text,
+                        int ty = ry + S(7), markW = r.New ? DiskMarkWidth(Lang.T("dw_new")) + S(8) : 0;
+                        TextRenderer.DrawText(g, r.Name, DkRowF, new Rectangle(nx, ty, nw - markW, DkLine(DkRowF)), Theme.Text,
                             DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a folder's name; the line under it carries the whole path and the row's menu copies it
-                        TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(nx, ty + DkRowF.Height + S(2), nw, DkSubF.Height), Theme.Muted,
+                        if (r.New)
+                            DrawDiskMark(g, nx + Math.Min(nw - markW, TextRenderer.MeasureText(r.Name, DkRowF, Size.Empty, DkLeft).Width) + S(8), ty + DkRowF.Height / 2, Lang.T("dw_new"));
+                        TextRenderer.DrawText(g, r.Sub, DkSubF, new Rectangle(nx, ty + DkRowF.Height + S(2), nw, DkLine(DkSubF)), Theme.Muted,
                             DkLeft | TextFormatFlags.PathEllipsis);   // dpi-ok: programs and a folder path, shortened in the middle; the row's menu copies the whole path
                     }
                     else
-                        TextRenderer.DrawText(g, r.Name, r.Kind == 3 ? DkRowF : DkCellF, new Rectangle(nx, ry + (h - DkCellF.Height) / 2, nw, DkCellF.Height), r.Dim ? Theme.Muted : Theme.Text,
+                        TextRenderer.DrawText(g, r.Name, r.Kind == 3 ? DkRowF : DkCellF, new Rectangle(nx, ry + (h - DkCellF.Height) / 2, nw, DkLine(DkCellF)), r.Dim ? Theme.Muted : Theme.Text,
                             DkLeft | TextFormatFlags.PathEllipsis);   // dpi-ok: a file's path inside its folder, shortened in the middle; the row's menu copies the whole path
                     int vy = ry + (h - DkCellF.Height) / 2;
-                    TextRenderer.DrawText(g, DiskSize(r.Value), DkCellF, new Rectangle(xNum, vy, numW - S(16), DkCellF.Height), r.Dim ? Theme.Muted : Theme.Text, DkRight);
-                    if (hourW > 0 && r.Hour > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkCellF, new Rectangle(xHour, vy, hourW - S(16), DkCellF.Height), Theme.Muted, DkRight);
+                    TextRenderer.DrawText(g, DiskSize(r.Value), DkCellF, new Rectangle(xNum, vy, numW - S(16), DkLine(DkCellF)), r.Dim ? Theme.Muted : Theme.Text, DkRight);
+                    if (hourW > 0 && r.Hour > 0) TextRenderer.DrawText(g, DiskSize(r.Hour), DkCellF, new Rectangle(xHour, vy, hourW - S(16), DkLine(DkCellF)), Theme.Muted, DkRight);
                     if (r.Kind != 2)
                     {
                         // the bar is the row's share of the disk's total
@@ -554,9 +576,11 @@ public sealed partial class StatusPage
             }
             // a line for test builds only: what the engine is doing right now
             if (IsTestBuild() && D.Settings.DiskTrackFiles)
-                TextRenderer.DrawText(g, DiskWrites.Diag, DkSubF, new Rectangle(Pad, listTop + listH + S(8), avail, DkSubF.Height), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a diagnostic line of test builds
+                TextRenderer.DrawText(g, DiskWrites.Diag, DkSubF, new Rectangle(Pad, listTop + listH + S(8), avail, DkLine(DkSubF)), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a diagnostic line of test builds
         }
-        return LayoutDiskStore(g, listTop + listH + (IsTestBuild() ? S(8) + DkSubF.Height : 0) + gap, avail, pad);
+        int under = listTop + listH + (IsTestBuild() ? S(8) + DkSubF.Height : 0) + gap;
+        if (D.Settings.DiskTrackFiles) under = LayoutDiskFiles(g, under, avail, pad, gap);
+        return LayoutDiskStore(g, under, avail, pad);
     }
 
     // The card under the list: what the history takes on the disk, part by part (the last thirty
@@ -586,7 +610,7 @@ public sealed partial class StatusPage
         var sz = TextRenderer.MeasureText(g, _diskExport.Text, _diskExport.Font);
         var eb = new Rectangle(x + w - sz.Width - S(28), headY, sz.Width + S(28), headH);
         if (_diskExport.Bounds != eb) _diskExport.Bounds = eb;
-        TextRenderer.DrawText(g, Lang.T("dw_store_title"), DkTitleF, new Rectangle(x, headY + (headH - DkTitleF.Height) / 2, w - eb.Width - S(12), DkTitleF.Height), Theme.Text, DkLeft);
+        TextRenderer.DrawText(g, Lang.T("dw_store_title"), DkTitleF, new Rectangle(x, headY + (headH - DkTitleF.Height) / 2, w - eb.Width - S(12), DkLine(DkTitleF)), Theme.Text, DkLeft);
         TextRenderer.DrawText(g, desc, DkSubF, new Rectangle(x, descY, w, descH), Theme.Muted, DkWrap);
 
         _diskStoreHits.Clear();
@@ -604,14 +628,14 @@ public sealed partial class StatusPage
             g.DrawLine(rule, x - S(6), ry, x + w + S(6), ry);
             if (sub.Length > 0)
             {
-                TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + S(7), nameW, DkRowF.Height), Theme.Text, DkLeft);
-                TextRenderer.DrawText(g, sub, DkSubF, new Rectangle(x, ry + S(7) + DkRowF.Height + S(2), nameW, DkSubF.Height), Theme.Muted, DkLeft);
+                TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + S(7), nameW, DkLine(DkRowF)), Theme.Text, DkLeft);
+                TextRenderer.DrawText(g, sub, DkSubF, new Rectangle(x, ry + S(7) + DkRowF.Height + S(2), nameW, DkLine(DkSubF)), Theme.Muted, DkLeft);
             }
-            else TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + (rowH - DkRowF.Height) / 2, nameW, DkRowF.Height), Theme.Text, DkLeft);
+            else TextRenderer.DrawText(g, name, DkRowF, new Rectangle(x, ry + (rowH - DkRowF.Height) / 2, nameW, DkLine(DkRowF)), Theme.Text, DkLeft);
             int vy = ry + (rowH - DkCellF.Height) / 2;
-            TextRenderer.DrawText(g, DiskSize(bytes), total ? DkRowF : DkCellF, new Rectangle(xNum, vy, numW - S(16), DkCellF.Height), Theme.Text, DkRight);
+            TextRenderer.DrawText(g, DiskSize(bytes), total ? DkRowF : DkCellF, new Rectangle(xNum, vy, numW - S(16), DkLine(DkCellF)), Theme.Text, DkRight);
             if (bytes <= 0) continue;   // nothing there to delete
-            TextRenderer.DrawText(g, total ? delAll : del, DkCellF, new Rectangle(xAct, vy, actW, DkCellF.Height), Theme.Red, DkRight);
+            TextRenderer.DrawText(g, total ? delAll : del, DkCellF, new Rectangle(xAct, vy, actW, DkLine(DkCellF)), Theme.Red, DkRight);
             // what the question card names: the part's own name, or the card's title for "everything"
             _diskStoreHits.Add((new Rectangle(xAct, ry, actW, rowH), key, total ? Lang.T("dw_store_title") : name, bytes));
         }
@@ -624,14 +648,14 @@ public sealed partial class StatusPage
         return parts.Length >= 3 && int.TryParse(parts[2], out int patch) && patch >= 90;
     }
 
-    private static void DrawDiskSpark(Graphics g, Rectangle r, long[] minutes)
+    private void DrawDiskSpark(Graphics g, Rectangle r, long[] minutes)
     {
         using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, r.Left, r.Bottom - 1, r.Right, r.Bottom - 1);
         long max = Math.Max(1, minutes.Max());
         if (minutes.All(v => v == 0))
         {
             // an empty chart says why it is empty
-            TextRenderer.DrawText(g, Lang.T("dw_spark_none"), DkSubF, new Rectangle(r.Left, r.Top + (r.Height - DkSubF.Height) / 2, r.Width, DkSubF.Height), Theme.Faint,
+            TextRenderer.DrawText(g, Lang.T("dw_spark_none"), DkSubF, new Rectangle(r.Left, r.Top + (r.Height - DkSubF.Height) / 2, r.Width, DkLine(DkSubF)), Theme.Faint,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             return;
         }
@@ -700,14 +724,14 @@ public sealed partial class StatusPage
             string today = Lang.T("dw_today");
             int tw = TextRenderer.MeasureText(today, DkSubF, Size.Empty, DkLeft).Width;
             var back0 = new Rectangle(textRight - tw - S(12), hitY, tw + S(12), box);
-            TextRenderer.DrawText(g, today, DkSubF, new Rectangle(back0.Left + S(6), y, tw + S(2), DkSubF.Height), Theme.Accent, DkLeft);
+            TextRenderer.DrawText(g, today, DkSubF, new Rectangle(back0.Left + S(6), y, tw + S(2), DkLine(DkSubF)), Theme.Accent, DkLeft);
             _diskNavHits.Add((back0, 0, disk));
             textRight = back0.Left - S(6);
         }
         // the current week keeps its plain caption; an earlier one says which days it is (with the year when it is not this one)
         string fmt = first.Year != DateTime.Today.Year || last.Year != DateTime.Today.Year ? "dd.MM.yyyy" : "dd.MM";
         string caption = back == 0 ? Lang.T("dw_days") : string.Format(Lang.T("dw_days_range"), first.ToString(fmt), last.ToString(fmt));
-        TextRenderer.DrawText(g, caption, DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkSubF.Height), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
+        TextRenderer.DrawText(g, caption, DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkLine(DkSubF)), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
     }
 
     private static void DrawWeekArrow(Graphics g, Rectangle r, bool left, bool enabled)
@@ -750,7 +774,7 @@ public sealed partial class StatusPage
             foreach (long mark in new[] { DiskWrites.DayTypicalBytes, DiskWrites.DayHighBytes })
             {
                 g.DrawLine(dash, r.Left + gutter, Y(mark), r.Right, Y(mark));
-                TextRenderer.DrawText(g, DaysGb(mark), DkSubF, new Rectangle(r.Left, Y(mark) - DkSubF.Height / 2, gutter - S(8), DkSubF.Height), Theme.Faint, DkRight);
+                TextRenderer.DrawText(g, DaysGb(mark), DkSubF, new Rectangle(r.Left, Y(mark) - DkSubF.Height / 2, gutter - S(8), DkLine(DkSubF)), Theme.Faint, DkRight);
             }
         using (var basePen = new Pen(Theme.Border)) g.DrawLine(basePen, r.Left + gutter, bottom, r.Right, bottom);
     }
@@ -777,14 +801,14 @@ public sealed partial class StatusPage
             {
                 int by = Math.Min(Y(v), bottom - 2);
                 using var fill = new SolidBrush(DayColor(v));
-                g.FillRectangle(fill, sx + (slot - bw) / 2, by, bw, bottom - by);
+                Theme.FillBar(g, fill, new RectangleF(sx + (slot - bw) / 2, by, bw, bottom - by), S(4));
                 string val = DiskSize(v);
                 if (TextRenderer.MeasureText(val, DkSubF, Size.Empty, DkLeft).Width <= slot)
-                    TextRenderer.DrawText(g, val, DkSubF, new Rectangle(sx, by - DkSubF.Height - S(1), slot, DkSubF.Height), last ? Theme.Text : Theme.Muted, centre);
+                    TextRenderer.DrawText(g, val, DkSubF, new Rectangle(sx, by - DkSubF.Height - S(1), slot, DkLine(DkSubF)), last ? Theme.Text : Theme.Muted, centre);
             }
             string date = today.AddDays(i - (n - 1)).ToString("dd.MM");
             if (TextRenderer.MeasureText(date, DkSubF, Size.Empty, DkLeft).Width <= slot)
-                TextRenderer.DrawText(g, date, DkSubF, new Rectangle(sx, bottom + S(3), slot, DkSubF.Height), last ? Theme.Text : Theme.Faint, centre);
+                TextRenderer.DrawText(g, date, DkSubF, new Rectangle(sx, bottom + S(3), slot, DkLine(DkSubF)), last ? Theme.Text : Theme.Faint, centre);
         }
     }
 
@@ -873,6 +897,12 @@ public sealed partial class StatusPage
             (Theme.Amber, string.Format(Lang.T("dw_lvl_mid"), a, b)),
             (Theme.Red, string.Format(Lang.T("dw_lvl_high"), b)),
         };
+        return DiskDots(g, x, y, width, items);
+    }
+
+    // Texts in a row, each with a square of its colour in front of it (null = none); wraps item by item. Returns its height.
+    private int DiskDots(Graphics? g, int x, int y, int width, IEnumerable<(Color? Dot, string Text)> items)
+    {
         int lineH = DkSubF.Height + S(4), dot = S(9), cx = x, cy = y;
         foreach (var it in items)
         {
@@ -888,7 +918,7 @@ public sealed partial class StatusPage
                     g.FillRectangle(fill, cx, cy + (DkSubF.Height - dot) / 2, dot, dot);
                     tx += dot + S(6);
                 }
-                TextRenderer.DrawText(g, it.Text, DkSubF, new Rectangle(tx, cy, tw + S(2), DkSubF.Height), Theme.Muted, DkLeft);
+                TextRenderer.DrawText(g, it.Text, DkSubF, new Rectangle(tx, cy, tw + S(2), DkLine(DkSubF)), Theme.Muted, DkLeft);
             }
             cx += w + S(18);
         }
@@ -905,7 +935,8 @@ public sealed partial class StatusPage
     // Kind: 0 = a disk's heading, 1 = a folder or a program (two lines), 2 = one line under an open row, 3 = a sum,
     // 4 = a line of column names (Dim = with air above it), 5 = the heading of a part of the list.
     // Path = what the "···" menu acts on ("" = no menu, "@name" = a program); Fold = the key a click opens and closes ("" = nothing to open).
-    private sealed record DkRow(int Kind, string Name, string Sub, long Value, long Hour, bool Dim, string Path, string Fold, bool Open, double Bar);
+    // New = a program that was not among yesterday's ten: the mark stands beside its name.
+    private sealed record DkRow(int Kind, string Name, string Sub, long Value, long Hour, bool Dim, string Path, string Fold, bool Open, double Bar, bool New = false);
 
     private static string SharePct(double share) => share < 0.01 ? "<1 %" : (share * 100).ToString("0") + " %";
 
