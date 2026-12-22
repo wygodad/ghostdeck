@@ -1,0 +1,9 @@
+root = true
+
+[*.cs]
+# WFO1000 (from .NET 9): a public property of a custom WinForms control must say whether the
+# Visual Studio designer serializes it. GhostDeck has no designer files: every control is built
+# and laid out in code, so the rule guards nothing here and would add dozens of identical
+# attributes. It is off on purpose; tools/designer-guard.py fails CI as soon as a *.Designer.cs
+# or *.resx file appears, which is the moment this rule has to come back on (TECHNICAL 15).
+dotnet_diagnostic.WFO1000.severity = none

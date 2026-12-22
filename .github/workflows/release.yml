@@ -28,8 +28,8 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1   # v5
         with:
           # Pinned so the same commit always builds with the same SDK. Raise deliberately when
-          # Microsoft ships a new .NET 8 servicing release.
-          dotnet-version: '8.0.424'
+          # Microsoft ships a new .NET 10 servicing release.
+          dotnet-version: '10.0.405'
 
       - name: Ustal wersje
         id: ver
@@ -87,20 +87,21 @@ jobs:
 
       # The published asset is renamed after signing. Renaming a signed file does not affect
       # Authenticode, and the build keeps producing GhostDeck.exe, so AssemblyName, the process
-      # name and the app identity are unchanged. The new asset name is what stops the in-app
-      # updater in <= 1.34.x from swapping a self-contained install for a framework-dependent
-      # build: it looks for an asset called exactly "GhostDeck.exe", does not find one, and falls
-      # back to opening the release page instead of replacing the running exe.
+      # name and the app identity are unchanged. The asset name says which .NET the build needs
+      # (TECHNICAL 19.10): "-net10" = the .NET 10 Desktop Runtime. The updater from 1.47 reads
+      # that, checks the runtime and shows the .NET card when it is missing; versions up to 1.46
+      # know only "GhostDeck-win-x64.exe", find no asset and open the release page instead of
+      # replacing the running exe (the same path as the 1.35 rename away from "GhostDeck.exe").
       - name: Nazwij asset wydania
         shell: pwsh
-        run: Rename-Item publish/GhostDeck.exe GhostDeck-win-x64.exe
+        run: Rename-Item publish/GhostDeck.exe GhostDeck-win-x64-net10.exe
 
       - name: Artefakt testowy (dry-run)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with:
           name: GhostDeck-signed-${{ steps.ver.outputs.version }}
-          path: publish/GhostDeck-win-x64.exe
+          path: publish/GhostDeck-win-x64-net10.exe
 
       - name: Extract release notes from CHANGELOG
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
@@ -128,4 +129,4 @@ jobs:
           name: GhostDeck v${{ steps.ver.outputs.version }}
           body_path: release_notes.md
           generate_release_notes: true
-          files: publish/GhostDeck-win-x64.exe
+          files: publish/GhostDeck-win-x64-net10.exe
