@@ -108,10 +108,13 @@ public sealed partial class SettingsPage
         RefreshGamingTiles();
     });
 
+    private MonitorPicker? _chMonitor;
+
     // The window was toggled elsewhere (tray, hotkey, brick, scene): follow it.
     private void SyncCrosshairCards()
     {
         if (_chToggle != null) _chToggle.Checked = D.CrosshairOn();
+        _chMonitor?.Sync();
         _syncChPreset?.Invoke();
         RefreshGamingTiles();
     }
@@ -213,6 +216,24 @@ public sealed partial class SettingsPage
         var hkBtn = Ghost(Lang.T("ch_hotkey_edit"));
         hkBtn.Click += (_, _) => FocusHotkeys();
         card.AddRow(Lang.T("ch_hotkey"), Flow(hkLabel, hkBtn));
+
+        // (#120) which monitor, separate from the overlay's: the game and the overlay are often on different ones
+        _chMonitor = new MonitorPicker(mons => MonitorPlacement.CrosshairChoices(D.Settings, mons), to =>
+        {
+            MonitorPlacement.SetCrosshair(D.Settings, to);
+            D.SaveSettings();
+            D.ApplyCrosshairSettings();
+        });
+        var monField = _chMonitor.Field;
+        void FitMonitor()   // right-aligned in its row: the left edge moves, the right one stays
+        {
+            int right = monField.Right, w = Math.Min((int)Math.Ceiling(330 * Dpi.K(this)), Math.Max((int)Math.Ceiling(170 * Dpi.K(this)), monField.PreferredFieldWidth));
+            monField.SetBounds(right - w, monField.Top, w, monField.Height);
+        }
+        FitMonitor();
+        _chMonitor.Changed += FitMonitor;
+        card.AddRow(Lang.T("ov_monitor"), monField);
+        card.AddRow(null, Note(Lang.T("ch_mon_hint"), "muted"));
 
         _chPicker = new CrosshairKindPicker(this) { Name = "wp-wide" };
         card.AddRow(null, _chPicker);

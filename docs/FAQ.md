@@ -592,6 +592,21 @@ with *Frametime chart (10 s)*; it is off by default.
 
 ![A smooth game, one stutter, a game that slowed down, and the chart in the bar](images/overlay_frametime_chart.png)
 
+## How do I keep the overlay on my second monitor, and the crosshair over the game?
+
+Drag it there, or pick the monitor in Settings → Gaming → *Gaming overlay* → **Monitor**. Both do the same, and
+GhostDeck remembers the monitor itself, not only a point on the desktop, so it also finds it after you rearrange the
+screens in Windows. To drag the overlay, *Lock position* has to be off (`Ctrl+Shift+L`).
+
+While that monitor is not connected, the overlay shows on the main one. The list then says *(not connected)*, and the
+overlay goes back by itself when you connect the monitor again. If you drag it somewhere else in the meantime, the
+new place is the one that is remembered.
+
+The crosshair has its own **Monitor** list in Settings → Gaming → *Crosshair*, so it can stay over the game while the
+overlay is on another monitor. It starts on the main monitor, and an unplugged monitor works the same way.
+
+![The Monitor lists of the overlay and of the crosshair, and a list whose monitor is unplugged](images/overlay_monitor.png)
+
 ## What does "disk written" mean in the overlay and in the report after a game?
 
 The overlay's *Disk write* row (Settings → Gaming, off by default) is what is being written to all

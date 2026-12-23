@@ -16,7 +16,8 @@ public sealed class OverlaySettingsPanel : Panel
     private readonly ToggleSwitch _enable, _optTop, _optClick, _optAccent, _optBold, _bgToggle, _sessPopup;
     private readonly Slider _opacity, _scale, _bgOpacity;
     private readonly SegControl _layout, _opacityPre, _scalePre, _bgOpacityPre;
-    private readonly ThemedComboBox _position, _sessSecs, _sessKeep, _lowFps;
+    private readonly ThemedComboBox _position, _monitor, _sessSecs, _sessKeep, _lowFps;
+    private readonly MonitorPicker _monitors;
     private readonly Button _bgColor, _restore;
     private static readonly int[] OpacityPresets = { 60, 75, 90, 100 };
     private static readonly int[] ScalePresets = { 90, 100, 120, 140 };
@@ -99,6 +100,12 @@ public sealed class OverlaySettingsPanel : Panel
         _position.SelectedIndexChanged += (_, _) => { if (_position.SelectedIndex > 0) { d.SnapOverlay(_position.SelectedIndex - 1); _position.SelectedIndex = 0; } };
         Controls.Add(_position);
 
+        // (#20) which monitor; dragging the overlay to another one changes the same setting
+        _monitors = new MonitorPicker(mons => MonitorPlacement.OverlayChoices(s, mons), d.SetOverlayMonitor);
+        _monitor = _monitors.Field;
+        _monitors.Changed += () => { if (_w > 0) _monitor.Width = MonitorWidth(); };
+        Controls.Add(_monitor);
+
         // Options use toggle switches (consistent with the rest of the app), not checkboxes.
         ToggleSwitch OptToggle(bool on, Action<bool> onChange) { var t = new ToggleSwitch { Checked = on }; t.Toggled += v => onChange(v); Controls.Add(t); return t; }
         _optTop = OptToggle(s.OverlayAlwaysTop, v => { s.OverlayAlwaysTop = v; d.SaveSettings(); d.ApplyOverlaySettings(); });
@@ -163,9 +170,15 @@ public sealed class OverlaySettingsPanel : Panel
         Controls.Add(_restore);
     }
 
+    public void SyncMonitors() => _monitors.Sync();
+
+    private int _monitorMax;   // the column's width
+    private int MonitorWidth() => Math.Min(_monitorMax, Math.Max(Ceil(170 * Dpi.Of(this) / 96f), _monitor.PreferredFieldWidth));
+
     // Reflect the current settings onto every control (after "restore defaults").
     private void RefreshFromSettings()
     {
+        SyncMonitors();
         var s = _d.Settings;
         foreach (var (item, m) in _metrics) item.Checked = s.HasMetric(m);
         _opacity.Value = s.OverlayOpacity; _opacityPre.Selected = Array.IndexOf(OpacityPresets, s.OverlayOpacity);
@@ -244,6 +257,18 @@ public sealed class OverlaySettingsPanel : Panel
         _position.SetBounds(rightX, yR, Ceil(170 * k), _position.Height);
         _texts.Add((Lang.T("ov_drag_hint"), new Rectangle(rightX + Ceil(184 * k), yR, colW - Ceil(184 * k), Math.Max(_position.Height, capH)), 3));
         yR += Math.Max(_position.Height, Ceil(30 * k)) + blockGap;
+
+        // monitor (right): the list, and under it what happens when that monitor is not there
+        _texts.Add((Lang.T("ov_monitor"), new Rectangle(rightX, yR, colW, capH), 2)); yR += capH + capGap;
+        _monitorMax = colW;
+        _monitor.SetBounds(rightX, yR, MonitorWidth(), _monitor.Height);
+        yR += Math.Max(_monitor.Height, Ceil(30 * k)) + capGap;
+        using (var hintF = Dpi.Font("Segoe UI", 9f))
+        {
+            int hintH = TextRenderer.MeasureText(Lang.T("ov_mon_hint"), hintF, new Size(colW, 0), TextFormatFlags.WordBreak).Height + Ceil(4 * k);
+            _texts.Add((Lang.T("ov_mon_hint"), new Rectangle(rightX, yR, colW, hintH), 6));
+            yR += hintH + blockGap;
+        }
 
         // background (left): toggle + colour swatch + label
         _texts.Add((Lang.T("ov_bg"), new Rectangle(leftX, yL, colW, capH), 2)); yL += capH + capGap;
@@ -324,6 +349,7 @@ public sealed class OverlaySettingsPanel : Panel
     public void SyncFromSettings()
     {
         var s = _d.Settings;
+        SyncMonitors();
         _enable.Checked = s.OverlayEnabled;
         foreach (var (item, metric) in _metrics) item.Checked = s.HasMetric(metric);
         _optTop.Checked = s.OverlayAlwaysTop;

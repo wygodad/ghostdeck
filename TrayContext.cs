@@ -134,6 +134,7 @@ public sealed class TrayContext : ApplicationContext
         FpsMonitor.SessionEnded += OnGameSession;
         FpsMonitor.Ticked += OnFpsTick;            // (#3) low-FPS alert
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged += OnMonitorsChanged;
 
         var forced = Environment.GetEnvironmentVariable("MSIPS_FORCE_FIRMWARE");
         _simulate = !string.IsNullOrEmpty(forced);
@@ -2216,6 +2217,10 @@ public sealed class TrayContext : ApplicationContext
             if (_overlay is not { IsDisposed: false })
             {
                 _overlay = new OverlayForm(_settings, BuildOverlaySample);
+                _overlay.Moved += () =>
+                {
+                    if (_main is { IsDisposed: false }) _main.RefreshActive();
+                };
                 _overlay.FormClosed += (_, _) => _overlay = null;
             }
             _overlay.ApplySettings();
@@ -2532,17 +2537,49 @@ public sealed class TrayContext : ApplicationContext
         : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} min"
         : $"{t.Seconds} s";
 
-    // Snap the overlay to a screen corner (0=TL 1=TR 2=BL 3=BR); persists and re-applies.
+    // Snap the overlay to a corner of the monitor it is on (0=TL 1=TR 2=BL 3=BR); persists and re-applies.
     private void SnapOverlayCorner(int corner)
     {
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1600, 900);
+        var wa = MonitorPlacement.Target(_settings).Work;
         const int m = 24;
         int w = _overlay?.Width ?? 240, h = _overlay?.Height ?? 120;
         int x = (corner is 1 or 3) ? wa.Right - w - m : wa.X + m;
         int y = (corner is 2 or 3) ? wa.Bottom - h - m : wa.Y + m;
-        _settings.OverlayX = x; _settings.OverlayY = y;
+        MonitorPlacement.Remember(_settings, new Rectangle(x, y, w, h));
         _settings.Save();
         _overlay?.ApplySettings();
+    }
+
+    // Settings → Gaming → Gaming overlay → Monitor: the same place, on the monitor just picked.
+    private void SetOverlayMonitor(MonitorSpot to)
+    {
+        MonitorPlacement.MoveTo(_settings, MonitorPlacement.Monitors(), to, _overlay?.Size ?? new Size(240, 120));   // dpi-ok: a stand-in size while there is no overlay window; the real one is kept on the screen when it opens
+        _settings.Save();
+        _overlay?.ApplySettings();
+    }
+
+    // Windows reports one plugged-in cable as several changes, and moves windows around meanwhile;
+    // the overlay and the crosshair go to their monitor once it has settled.
+    private System.Windows.Forms.Timer? _monitorTimer;
+    private void OnMonitorsChanged(object? sender, EventArgs e)
+    {
+        MonitorPlacement.Forget();
+        _ui?.Post(_ =>
+        {
+            if (AppLifecycle.ShuttingDown) return;
+            if (_monitorTimer == null)
+            {
+                _monitorTimer = new System.Windows.Forms.Timer { Interval = 700 };
+                _monitorTimer.Tick += (_, _) =>
+                {
+                    _monitorTimer.Stop();
+                    if (_overlay is { IsDisposed: false }) _overlay.OnMonitorsChanged();
+                    _crosshair?.ApplySettings();
+                };
+            }
+            _monitorTimer.Stop();
+            _monitorTimer.Start();
+        }, null);
     }
 
     // Lock = click-through (mouse passes to the game, panel can't be dragged); unlock to reposition.
@@ -2916,6 +2953,7 @@ public sealed class TrayContext : ApplicationContext
         SetOverlay = on => SetOverlay(on, osd: false),
         ApplyOverlaySettings = ApplyOverlaySettings,
         SnapOverlay = SnapOverlayCorner,
+        SetOverlayMonitor = SetOverlayMonitor,
         CrosshairOn = () => CrosshairVisible,
         SetCrosshair = on => SetCrosshair(on, osd: false),
         ApplyCrosshairSettings = ApplyCrosshairSettings,
@@ -4074,6 +4112,7 @@ public sealed class TrayContext : ApplicationContext
         _wheel?.Dispose();
         _winLock.Dispose();
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        SystemEvents.DisplaySettingsChanged -= OnMonitorsChanged;
         FpsMonitor.Shutdown();   // stop the ETW session (also flushes an open game session)
         DiskWrites.Stop();       // its kernel session must not outlive the app; the history file is written here
         _tray.Visible = false;

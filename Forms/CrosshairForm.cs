@@ -85,12 +85,9 @@ public sealed class CrosshairForm : Form
         else { _fxTimer.Stop(); _followTimer.Stop(); _topTimer.Stop(); _watch?.Set(false); _fxStart = -1; }
     }
 
-    /// <summary>The screen the crosshair belongs to: the one the overlay sits on, else the main one.</summary>
-    public static Screen TargetScreen(AppSettings s)
-    {
-        if (s.OverlayX >= 0 && s.OverlayY >= 0) return Screen.FromPoint(new Point(s.OverlayX, s.OverlayY));
-        return Screen.PrimaryScreen ?? Screen.AllScreens[0];
-    }
+    /// <summary>The screen the crosshair is on (Settings → Gaming → Crosshair → Monitor). The full
+    /// screen, not the working area: a borderless game covers the taskbar.</summary>
+    public static Rectangle TargetScreen(AppSettings s) => MonitorPlacement.CrosshairTarget(s, MonitorPlacement.Monitors()).Bounds;
 
     /// <summary>Re-reads the style (after an edit in Settings, a preset, a code, a scene) and redraws.</summary>
     public void ApplySettings()
@@ -125,15 +122,14 @@ public sealed class CrosshairForm : Form
         // the window carries the DPI of the monitor it is on (PerMonitorV2); place it there first
         var sc = TargetScreen(_settings);
         var c = Centre(sc);
-        if (!sc.Bounds.Contains(Location)) Location = new Point(c.X - Width / 2, c.Y - Height / 2);
+        if (!sc.Contains(Location)) Location = new Point(c.X - Width / 2, c.Y - Height / 2);
         return Math.Max(0.5f, Dpi.Of(this) / 96f);
     }
 
-    private Point Centre(Screen sc)
+    private Point Centre(Rectangle sc)
     {
         if (Style.FollowCursor) return Cursor.Position;
-        var b = sc.Bounds;   // the full screen, not the working area: a borderless game covers the taskbar
-        return new Point(b.X + b.Width / 2, b.Y + b.Height / 2);
+        return new Point(sc.X + sc.Width / 2, sc.Y + sc.Height / 2);
     }
 
     private void Render(float fx)

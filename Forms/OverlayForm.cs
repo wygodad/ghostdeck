@@ -42,6 +42,10 @@ public sealed class OverlayForm : Form
     private OverlaySample _s;
     private bool _dragging;
     private Point _dragOffset;
+    private int _dragDpi;      // the scale the drag began at, see RenderDpi
+
+    /// <summary>The user dragged the overlay to a new place (already saved): the list in Settings follows.</summary>
+    public event Action? Moved;
 
     private static readonly Color White = Color.FromArgb(0xF4, 0xF6, 0xF9);
     private static readonly Color Muted = Color.FromArgb(0x98, 0xA0, 0xAE);
@@ -134,6 +138,28 @@ public sealed class OverlayForm : Form
         RenderLayered();
     }
 
+    /// <summary>A monitor was connected or disconnected, or its resolution changed: back to where the overlay belongs.</summary>
+    public void OnMonitorsChanged()
+    {
+        if (_dragging) return;   // the drop decides
+        RestorePosition();
+        RenderLayered();
+    }
+
+    // The panel is measured from its own text, so the size Windows suggests is not used. While it is
+    // being dragged it keeps the scale it had: a panel that changed size under the pointer could tip
+    // back over the edge between two monitors and change again, without end.
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        e.Cancel = true;
+        base.OnDpiChanged(e);
+        if (_dragging || _placing) return;
+        RestorePosition();
+        RenderLayered();
+    }
+
+    private int RenderDpi => _dragging ? _dragDpi : Dpi.Of(this);
+
     private void ApplyClickThrough()
     {
         if (!IsHandleCreated) return;
@@ -210,20 +236,31 @@ public sealed class OverlayForm : Form
     // ---------------- layout ----------------
     private void Relayout()
     {
-        using var g = CreateGraphics();
+        _ = Handle;   // the window has to exist to have a scale
+        // Measured at the scale it is drawn at. CreateGraphics always answers with the main monitor's.
+        using var one = new Bitmap(1, 1, PixelFormat.Format32bppArgb);
+        one.SetResolution(RenderDpi, RenderDpi);
+        using var g = Graphics.FromImage(one);
         Size sz = IsBar ? RenderBar(g, false) : RenderCard(g, false);
         var clamped = new Size(Math.Max(sz.Width, Ceil(80 * U)), Math.Max(sz.Height, Ceil(30 * U)));
         if (Size != clamped) Size = clamped;   // no Region: per-pixel alpha shapes the window
     }
 
+    // The monitor it was left on, or the main one while that is not connected (Core/MonitorPlacement.cs).
+    private bool _placing;
     private void RestorePosition()
     {
-        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1600, 900);
-        int x = _settings.OverlayX, y = _settings.OverlayY;
-        if (x < 0 || y < 0) { x = wa.X + 24; y = wa.Y + 24; }
-        x = Math.Clamp(x, wa.X, Math.Max(wa.X, wa.Right - Width));
-        y = Math.Clamp(y, wa.Y, Math.Max(wa.Y, wa.Bottom - Height));
-        Location = new Point(x, y);
+        if (_placing) return;
+        _placing = true;
+        try
+        {
+            int was = RenderDpi;
+            Location = MonitorPlacement.Place(_settings, Size);
+            if (RenderDpi == was) return;
+            Relayout();   // a monitor with another scale: the panel is a different size there
+            Location = MonitorPlacement.Place(_settings, Size);
+        }
+        finally { _placing = false; }
     }
 
     // ---------------- per-pixel layered render ----------------
@@ -233,12 +270,14 @@ public sealed class OverlayForm : Form
     private void RenderLayered()
     {
         if (!IsHandleCreated) return;
+        var was = Size;
         Relayout();
+        if (Size != was && !_dragging) RestorePosition();   // a wider reading must not push it off its monitor
         int w = Width, h = Height;
         if (w <= 0 || h <= 0) return;
 
         float dpi;
-        dpi = Dpi.Of(this);
+        dpi = RenderDpi;
         int radius = Ceil(dpi / 96f * 10f * U);
 
         // 1) content layer (header + cells + icons), fully opaque colours on transparent bg
@@ -641,7 +680,7 @@ public sealed class OverlayForm : Form
     {
         base.OnMouseDown(e);
         if (Locked) return;   // locked = not draggable (belt-and-suspenders on top of click-through)
-        if (e.Button == MouseButtons.Left) { _dragging = true; _dragOffset = e.Location; }
+        if (e.Button == MouseButtons.Left) { _dragDpi = Dpi.Of(this); _dragging = true; _dragOffset = e.Location; }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -655,10 +694,12 @@ public sealed class OverlayForm : Form
     {
         base.OnMouseUp(e);
         if (!_dragging) return;
+        MonitorPlacement.Remember(_settings, Bounds);
         _dragging = false;
-        _settings.OverlayX = Location.X;
-        _settings.OverlayY = Location.Y;
         _settings.Save();
+        RestorePosition();
+        RenderLayered();
+        Moved?.Invoke();
     }
 
     private static GraphicsPath RoundPath(RectangleF r, int radius)

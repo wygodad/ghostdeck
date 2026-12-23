@@ -10,8 +10,19 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   game, a spike with a red dot is one stutter, and a line that moved up and stayed there is a game that got slower. The FPS
   number is an average over three seconds, so a single long frame hardly moves it. No extra readings: the chart uses the
   frames the FPS counter already collects ([TECHNICAL.md §29.4](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+- **A monitor for the gaming overlay** (roadmap #20): *Monitor* under Settings → Gaming → *Gaming overlay* lists the connected monitors, and
+  dragging the overlay to another one changes the same setting. While that monitor is not connected the overlay shows on
+  the main one, and it goes back by itself when the monitor is connected again. *Corners* now means the corners of the
+  monitor the overlay is on ([TECHNICAL.md §20.7](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+- **A monitor for the crosshair** (roadmap #120): Settings → Gaming → *Crosshair* has a *Monitor* list of its own, the
+  main monitor by default. It no longer follows the overlay's saved place, so the overlay can sit on a second monitor
+  while the crosshair stays over the game.
 
 ### Fixed
+- **The gaming overlay stays on the monitor you left it on** - its place was saved, but every time the overlay was shown
+  or one of its settings changed it was pushed back onto the main monitor. A monitor to the left of or above the main one
+  was not remembered at all. On monitors with different scaling the panel is now also measured at the scale of the
+  monitor it is on.
 - **The gaming overlay no longer pauses when it refreshes the drive temperatures** - the overlay
   asked Windows for the drive list on the window thread once every ten seconds (twenty with the
   GhostDeck window closed), and that query takes about half a second on a busy desktop. Unless the

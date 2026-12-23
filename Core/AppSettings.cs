@@ -254,6 +254,12 @@ public sealed class AppSettings
     public bool OverlayAccentFromProfile { get; set; } = true;         // akcent = kolor aktywnego profilu
     public int OverlayX { get; set; } = -1;                            // -1 => domyslny rog
     public int OverlayY { get; set; } = -1;
+    // (#20) monitor, na ktorym zostawiono nakladke, i miejsce na nim (Core/MonitorPlacement.cs); OverlayX/Y wyzej
+    // to te same piksele na pulpicie, zapisywane dla wersji sprzed 1.51
+    public string OverlayMonitor { get; set; } = "";                   // staly identyfikator monitora z Windows; "" = nigdy nie przesunieto
+    public string OverlayMonitorName { get; set; } = "";               // nazwa do listy, gdy monitor nie jest podlaczony ("*" = ekran laptopa)
+    public int OverlayMonX { get; set; }                               // od lewego gornego rogu tego monitora
+    public int OverlayMonY { get; set; }
     public bool OverlayBgEnabled { get; set; } = true;                 // false = tlo wylaczone (czysty HUD, tylko napisy/ikony)
     public string OverlayBgColor { get; set; } = "#16181D";            // kolor tla nakladki
     public int OverlayMetrics { get; set; } = (int)(OverlayMetric.CpuTemp | OverlayMetric.GpuTemp |
@@ -266,6 +272,9 @@ public sealed class AppSettings
     public CrosshairStyle Crosshair { get; set; } = new();              // the live look
     public List<CrosshairStyle> CrosshairPresets { get; set; } = new(); // named copies of the look, no limit
     public string? CrosshairActivePreset { get; set; }                  // the preset the look came from (kept while edited; Save writes back)
+    // (#120) monitor celownika, niezalezny od nakladki; "" = glowny. Nie nalezy do wygladu: nie ma go w presetach ani w kodzie
+    public string CrosshairMonitor { get; set; } = "";
+    public string CrosshairMonitorName { get; set; } = "";              // nazwa do listy, gdy monitor nie jest podlaczony ("*" = ekran laptopa)
     // The custom picture travels inside an EXPORTED settings file only: the export fills this
     // from crosshair\custom.png, the import writes it back and clears it. Never saved to
     // settings.json (null is skipped), so the picture is not duplicated on every save.
@@ -372,6 +381,7 @@ public sealed class AppSettings
         OverlayLayout = d.OverlayLayout; OverlayOpacity = d.OverlayOpacity; OverlayBgOpacity = d.OverlayBgOpacity; OverlayScale = d.OverlayScale;
         OverlayClickThrough = d.OverlayClickThrough; OverlayAlwaysTop = d.OverlayAlwaysTop;
         OverlayAccentFromProfile = d.OverlayAccentFromProfile; OverlayX = d.OverlayX; OverlayY = d.OverlayY;
+        OverlayMonitor = d.OverlayMonitor; OverlayMonitorName = d.OverlayMonitorName; OverlayMonX = d.OverlayMonX; OverlayMonY = d.OverlayMonY;
         OverlayBgEnabled = d.OverlayBgEnabled; OverlayBgColor = d.OverlayBgColor; OverlayMetrics = d.OverlayMetrics;
         OverlayBoldText = d.OverlayBoldText;
     }
@@ -926,6 +936,7 @@ public sealed class AppSettings
         OverlayAlwaysTop = src.OverlayAlwaysTop;
         OverlayAccentFromProfile = src.OverlayAccentFromProfile;
         OverlayX = src.OverlayX; OverlayY = src.OverlayY; OverlayMetrics = src.OverlayMetrics;
+        OverlayMonitor = src.OverlayMonitor; OverlayMonitorName = src.OverlayMonitorName; OverlayMonX = src.OverlayMonX; OverlayMonY = src.OverlayMonY;
         OverlayBgEnabled = src.OverlayBgEnabled; OverlayBgColor = src.OverlayBgColor;
         OverlayBoldText = src.OverlayBoldText;
         FpsMetricSeeded = src.FpsMetricSeeded || FpsMetricSeeded;
@@ -985,6 +996,7 @@ public sealed class AppSettings
         CrosshairPresets.Clear();
         foreach (var p in src.CrosshairPresets) CrosshairPresets.Add(p.Clone());
         CrosshairActivePreset = src.CrosshairActivePreset;
+        CrosshairMonitor = src.CrosshairMonitor; CrosshairMonitorName = src.CrosshairMonitorName;
         // The picture the file may carry is NOT written here: this method also runs as a rehearsal
         // on a copy (TryImportFrom), and a file write has no place in it. The caller stores it
         // through CrosshairPainter.ImportImageBytes, with the same size limits as a normal import.
@@ -1075,6 +1087,7 @@ public sealed class AppSettings
             OverlayAlwaysTop = OverlayAlwaysTop,
             OverlayAccentFromProfile = OverlayAccentFromProfile,
             OverlayX = OverlayX, OverlayY = OverlayY, OverlayMetrics = OverlayMetrics,
+            OverlayMonitor = OverlayMonitor, OverlayMonitorName = OverlayMonitorName, OverlayMonX = OverlayMonX, OverlayMonY = OverlayMonY,
             OverlayBgEnabled = OverlayBgEnabled, OverlayBgColor = OverlayBgColor,
             OverlayBoldText = OverlayBoldText,
             FpsMetricSeeded = FpsMetricSeeded,
@@ -1132,6 +1145,7 @@ public sealed class AppSettings
         c.Crosshair = Crosshair.Clone();
         foreach (var p in CrosshairPresets) c.CrosshairPresets.Add(p.Clone());
         c.CrosshairActivePreset = CrosshairActivePreset;
+        c.CrosshairMonitor = CrosshairMonitor; c.CrosshairMonitorName = CrosshairMonitorName;
         c.SettingsGamingSub = SettingsGamingSub;
         c.TrueColorEnabled = TrueColorEnabled; c.TrueColorConfirmed = TrueColorConfirmed;
         c.TrueColorUserVerified = TrueColorUserVerified; c.TrueColorLast = TrueColorLast; c.TrueColorLastUtc = TrueColorLastUtc;

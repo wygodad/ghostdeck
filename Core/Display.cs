@@ -132,6 +132,36 @@ public static class Display
                 string.IsNullOrWhiteSpace(tgt.MonitorDevicePath) ? null : tgt.MonitorDevicePath.Trim());
     }
 
+    /// <summary>What Windows knows about a monitor: its EDID name (often empty on laptop panels),
+    /// the monitorDevicePath and whether it is built in.</summary>
+    public readonly record struct MonitorIdentity(string? Name, string? Path, bool Internal);
+
+    /// <summary>
+    /// The active monitors by GDI name ("\\.\DISPLAY1", the same as Screen.DeviceName). Empty when
+    /// Windows does not answer. Mirrored monitors share one GDI name; the first one names it.
+    /// </summary>
+    public static Dictionary<string, MonitorIdentity> MonitorIdentities()
+    {
+        var res = new Dictionary<string, MonitorIdentity>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint np, out uint nm) != 0 || np == 0) return res;
+            var paths = new PathInfo[np];
+            var modes = new ModeInfo[Math.Max(1u, nm)];
+            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return res;
+            for (int i = 0; i < np; i++)
+            {
+                if (SourceGdiName(paths[i].Source.AdapterId, paths[i].Source.Id) is not { } gdi || res.ContainsKey(gdi)) continue;
+                var (name, path) = TargetInfo(paths[i].Target.AdapterId, paths[i].Target.Id);
+                res[gdi] = new MonitorIdentity(name, path, BuiltIn(paths[i].Target.OutputTechnology));
+            }
+        }
+        catch { }
+        return res;
+    }
+
+    private static bool BuiltIn(uint technology) => technology is OT_INTERNAL or OT_DP_EMBEDDED or OT_UDI_EMBEDDED or OT_LVDS;
+
     /// <summary>
     /// The display the controls act on. Device = the panel's GDI name ("\\.\DISPLAY1"), or
     /// null in the primary-display fallback (no active internal panel - user32 then targets
@@ -150,8 +180,7 @@ public static class Display
             if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return (null, null, null, false);
             for (int i = 0; i < np; i++)
             {
-                uint ot = paths[i].Target.OutputTechnology;
-                if (ot != OT_INTERNAL && ot != OT_DP_EMBEDDED && ot != OT_UDI_EMBEDDED && ot != OT_LVDS) continue;
+                if (!BuiltIn(paths[i].Target.OutputTechnology)) continue;
                 if (SourceGdiName(paths[i].Source.AdapterId, paths[i].Source.Id) is not { } gdi) continue;
                 var (name, path) = TargetInfo(paths[i].Target.AdapterId, paths[i].Target.Id);
                 return (gdi, name, path, true);

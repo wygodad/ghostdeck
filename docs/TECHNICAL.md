@@ -769,7 +769,7 @@ options (always-on-top, lock/click-through, accent = profile colour). All layout
   and the panel can't be dragged. Note the window opacity is capped at `0.99` so WinForms keeps
   `WS_EX_LAYERED` — without it, at 100 % opacity click-through is silently ignored.
 - **Background off** uses the form `TransparencyKey` (colour-key the fill) so only text/icons show.
-- **Position is remembered** (`OverlayX/Y`); drag or snap to a corner.
+- **Position is remembered**, together with the monitor (§20.7); drag, snap to a corner or pick the monitor.
 
 ### 20.2 Where each metric comes from (and the "no kernel driver" rule)
 
@@ -833,7 +833,7 @@ The overlay renders **per-pixel** via `UpdateLayeredWindow` onto a 32-bpp premul
   lock (`WS_EX_TRANSPARENT`) additionally makes the whole window transparent to the mouse.
 
 Compositing order per frame: background (rounded, `bgAlpha`) → shadow → content (`contentAlpha`) →
-frame + drag grip. Layout is measured on a screen-DPI `Graphics` and the content/final bitmaps get
+frame + drag grip. Layout is measured on a 1x1 bitmap at the window's DPI and the content/final bitmaps get
 `SetResolution(dpi, dpi)`, so point-size fonts render identically to the measured size at any scaling.
 
 **Move vs display mode:** while unlocked (draggable) the panel forces a visible, grabbable surface
@@ -861,6 +861,52 @@ the processor model as `CPU model`, so it is not a second `CPU` row next to the 
 User-defined labels were considered and not built (roadmap #115): an editor with a field per
 metric, a length limit, more translated texts, screenshots in reports that no longer match what
 support expects, and settings an older version would drop, for a cosmetic gain.
+
+### 20.7 The monitor of the overlay and of the crosshair (roadmap #20 and #120, v1.51)
+
+`Core/MonitorPlacement.cs` decides which monitor the overlay is on and where, and which one the crosshair is on. It has no window of its own
+and takes the list of monitors as an argument, so every case below is checked without plugging anything in.
+
+**What was wrong before.** `OverlayX/Y` were saved correctly after a drag, but `OverlayForm.RestorePosition`
+clamped them into `Screen.PrimaryScreen`, and `ApplySettings` runs on every show and every changed option. A
+negative coordinate (a monitor to the left of or above the main one) counted as "never moved".
+
+**What is saved.** `OverlayMonitor` is the monitor's `monitorDevicePath` from DisplayConfig, the identity the
+scene guard for refresh rates already uses (§28); `OverlayMonX/Y` is the place on that monitor. The GDI name
+`\\.\DISPLAY2` is not used: Windows hands those numbers out again when monitors change. `OverlayMonitorName`
+is only for the list while the monitor is away. `OverlayX/Y` are still written, for versions before 1.51.
+
+| Situation | Where the overlay goes |
+|---|---|
+| The remembered monitor is connected | Exactly where it was left, over the taskbar too |
+| The same model on another socket (the path contains the port) | There, when exactly one monitor of that model is connected |
+| It is not connected | The main monitor, the same offset, kept inside the working area. **Nothing is saved** |
+| It is connected again | Back to its place |
+| Dragged, snapped to a corner or picked in the list meanwhile | That is the new remembered place |
+| Settings from before 1.51 | The monitor that contains the saved point, else the main one |
+
+**The crosshair chooses separately.** `CrosshairMonitor` is a setting of its own, "" = the main monitor. Until 1.50 the
+crosshair took the monitor that contained the overlay's saved point. Now that the overlay really stays on a second
+monitor, that would pull the crosshair off the game. The monitor is not part of `CrosshairStyle`: presets, share
+codes and *Restore defaults* describe the look and leave it alone. In the follow-the-pointer mode it is not used.
+
+**Monitors coming and going.** `TrayContext.OnMonitorsChanged` listens to `SystemEvents.DisplaySettingsChanged`.
+It drops the cached identities at once and places the overlay and the crosshair 700 ms after the last event,
+because Windows reports one cable as several changes and moves windows around in between. The cache matters
+for the crosshair, which asks for its monitor on every frame of the click effect: 0.001 ms with the
+identities kept (measured on the owner's laptop with two monitors).
+
+**Different scaling.** The panel used to be measured on `CreateGraphics()`, which reports the main monitor's
+DPI even for a window on another one, and drawn at the window's DPI. Both now use `RenderDpi`. The size
+Windows suggests in `WM_DPICHANGED` is declined, because the panel is measured from its own text. During a
+drag the panel keeps the scale it started with and changes only on the drop: a panel that shrank under the
+pointer could tip back over the edge between two monitors, grow, tip again, and never settle.
+
+**The lists in Settings** (`UI/Controls/MonitorPicker.cs`, one per window) are refreshed by the page's live refresh, but the
+field is touched only when the monitors or the choice changed. Two monitors with the same name are numbered
+left to right.
+
+![The Monitor lists of the overlay and of the crosshair, and a list whose monitor is unplugged](images/overlay_monitor.png)
 
 ## 21. Sub-tabs and the report/verify flows
 
@@ -4177,14 +4223,12 @@ overlay works. This chapter is the record of how.
 `WS_EX_TOOLWINDOW`, `WS_EX_TOPMOST` and, permanently, `WS_EX_TRANSPARENT`: it never takes
 the focus and every click passes to the game. It is its own window, not a part of the gaming
 overlay, because it has to work with the overlay off. It sits at the centre of the full
-bounds (not the working area: a borderless game covers the taskbar) of the screen the overlay
-uses - the one holding the overlay's saved position, else the main screen - shifted by the
+bounds (not the working area: a borderless game covers the taskbar) of the monitor chosen
+for it (§20.7) - shifted by the
 style's X / Y offset in logical pixels times the window's DPI scale. In the follow-the-pointer
 mode a 16 ms timer reads the cursor and moves the window (an accessibility-style use, like
 PowerToys' mouse crosshair). A 2 s timer re-asserts the topmost order quietly, because a game
-that comes up after the crosshair can land above it. When a future monitor choice for the
-overlay arrives (roadmap #20) the crosshair follows the same choice: `TargetScreen` is the one
-place to change.
+that comes up after the crosshair can land above it.
 
 ![Settings → Gaming → Crosshair: the shape tiles, the preview on a dark and a light half, and the look card](images/settings_crosshair.png)
 

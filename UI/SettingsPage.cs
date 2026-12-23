@@ -244,6 +244,8 @@ public sealed partial class SettingsPage : ThemedPage
     // card follows when its refresh-rate row has to appear or go.
     public override void OnDisplayChanged()
     {
+        _overlayPanel?.SyncMonitors();
+        _chMonitor?.Sync();
         if (Display.SupportedRates().SequenceEqual(_dispRates) && Display.Target() == _dispTarget)
         {
             SyncExternal();

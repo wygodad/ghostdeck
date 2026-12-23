@@ -78,6 +78,7 @@ public sealed class MainDeps
     public required Func<bool> OverlayOn { get; init; }
     public required Action<bool> SetOverlay { get; init; }
     public required Action ApplyOverlaySettings { get; init; }   // re-read overlay options after a settings edit
+    public required Action<MonitorSpot> SetOverlayMonitor { get; init; }   // move the overlay to a monitor
     public required Action<int> SnapOverlay { get; init; }       // 0=TL 1=TR 2=BL 3=BR — snap overlay to a screen corner
     public required Func<bool> CrosshairOn { get; init; }        // the crosshair window is shown (roadmap #118)
     public required Action<bool> SetCrosshair { get; init; }
