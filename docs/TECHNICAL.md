@@ -808,11 +808,11 @@ Options considered for the "full" set (GPU core clock, exact CPU per-core clock,
   GPU load/VRAM driver-free, and NVAPI/ADLX would be the cleaner route for clocks if needed.
 - **FPS / frametime** — there is no simple API for another process's FPS. Realistic routes: read
   **RTSS shared memory** (needs the user to run RivaTuner/Afterburner) or **PresentMon/ETW**
-  (system-wide Present capture, admin only, no injection). Both are a separate, larger effort;
-  **not implemented**. Own Present-hooking is rejected (fragile, anti-cheat risk).
+  (system-wide Present capture, admin only, no injection). The second one is **implemented since v1.23**
+  (§29); RTSS is not used. Own Present-hooking is rejected (fragile, anti-cheat risk).
 
 **Implemented now:** GPU load %, VRAM used, CPU clock (approx.), battery — all driver-free (PDH +
-Windows APIs). **Planned/optional:** FPS+frametime (RTSS or PresentMon), exact GPU clock (NVAPI/ADLX).
+Windows APIs). FPS and frametime followed in v1.23 (§29), the graphics card's clock on Status in v1.31 (§61).
 
 ### 20.4 Per-pixel layered rendering (independent background vs content alpha)
 
@@ -1645,12 +1645,30 @@ overlay's background switched off.
 
 **What a refresh costs.** Measuring, drawing, composing and handing the whole overlay to Windows takes a
 median of 12 ms at 100 % display scaling and 23 ms at 140 % with eight items and the chart (10 and 17 ms
-without it), on the window thread of the reference GE78HX. Once a second that is one to two percent of one
-core. A chart that moves ten times a second would need a cheaper way to redraw than the whole overlay.
+without it), on the window thread of the reference GE78HX. At one refresh a second that is one to two
+percent of one core.
 
-**What it does not do.** It moves in one-second steps and shows a stutter one to two seconds after it
-happened. Overlays that hook the game (RivaTuner, Steam, MangoHud) draw inside the game's own frame and can
-move with every frame; GhostDeck draws in a window of its own and injects nothing (§29).
+#### LIMITS of the overlay's charts: what could lift them, and what not to do
+
+> [!IMPORTANT]
+> Read this before adding a chart to the overlay or making this one move faster. "Not tried" means exactly
+> that: the way exists in the Windows documentation, nobody has measured it in GhostDeck yet.
+
+| Limit | What the player sees | What could lift it | Do NOT |
+|---|---|---|---|
+| **A window of our own.** Nothing is injected into the game (§29), so the chart is drawn over the game, not inside its frame as RivaTuner, Steam and MangoHud do. | The chart cannot move with every frame. A game in exclusive full-screen may hide it. | Nothing, by design. Play in windowed or borderless mode, and leave Windows' full-screen optimizations on for the game (see below). | Hook the game's rendering, load a library into its process, or require another overlay to be installed. |
+| **Frame times arrive once a second.** Windows hands over a real-time ETW buffer when it is full or when `FlushTimer` expires, and [one second is its minimum](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/ns-evntrace-event_trace_properties). Every frame carries its exact time, so the chart is late, not inexact. | A stutter shows one to two seconds after it happened. | Not tried: slide the chart smoothly about 1.5 s behind the clock, when the data is already there. Not tried: an explicit [`EVENT_TRACE_CONTROL_FLUSH`](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-controltracew), with its cost measured at 300 FPS. | Extrapolate frames that have not arrived. Build on `EVENT_TRACE_USE_MS_FLUSH_TIMER`, which is missing from Microsoft's [list of logging modes](https://learn.microsoft.com/en-us/windows/win32/etw/logging-mode-constants). |
+| **A refresh redraws the whole overlay**, on the window thread: 12 ms at 100 % and 23 ms at 140 % (measured above). Ten a second would be 12 to 23 % of one core (calculated). | The chart moves in one-second steps. | Not tried: redraw only the chart and pass its rectangle as [`prcDirty`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-updatelayeredwindowinfo) to `UpdateLayeredWindowIndirect`. Not tried: a small window for the chart alone, as the crosshair has (§79). | Shorten the overlay's 1 s timer. Move the same drawing to another thread and call it solved: the processor does the same work. |
+| **Temperatures and fan speeds are not read more often.** On Windows 11 every read of the controller through WMI also makes Windows change a value in the registry. | A temperature chart would have a point every three seconds. | Use the samples `HwHistory` keeps anyway (one hour) and a window of 5 to 10 minutes. | Add a sensor read for a chart. |
+| **Space.** A bigger overlay covers more of the game. | | Two or three charts at most, new ones off by default. | Draw a chart of every number. |
+
+**Full-screen optimizations.** With them on, Windows runs many games that ask for exclusive full-screen as
+an optimized borderless window, and overlays stay visible; Microsoft describes this, and why intercepting
+a game's rendering can cost performance, stability and trouble with anti-cheat, in
+[Demystifying Fullscreen Optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/).
+The switch is per game: Properties of the game's `.exe` → Compatibility → *Disable fullscreen
+optimizations*, which has to be unticked. This is Microsoft's description; it has not been tested with
+GhostDeck's overlay.
 
 ## 30. Profile restore around sleep / startup (v1.23, opt-in)
 

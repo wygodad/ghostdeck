@@ -100,6 +100,9 @@ half-transparent black panel, the line and the stutter dots, all sized from the 
 itself comes from the label font. It therefore follows the display scaling and the overlay's size setting
 without a scale factor of its own.
 
+**Do not shorten the 1 s timer to make the chart move faster:** every tick redraws and hands over the whole
+overlay. The limits, the ways that could lift them and what not to do are in TECHNICAL.md §29.4.
+
 Why it looks great: correct-DPI bitmap + GDI+ text + 1 : 1 layered blit + a drop-shadow.
 
 The **crosshair** ([`CrosshairForm.cs`](../Forms/CrosshairForm.cs), v1.39) is a second window of

@@ -579,9 +579,16 @@ with *Frametime chart (10 s)*; it is off by default.
   moves when a single frame hangs, although you feel it.
 - **A line that moved up and stayed there**: the game got slower, for example in a heavier scene.
 
-A stutter appears on the chart one to two seconds after it happened. Windows hands the frame times over
-with a short delay, and the overlay refreshes once a second. Overlays built into the game's own picture
-can be faster, but they do it by loading their code into the game; GhostDeck does not touch the game.
+**What it cannot do, and what you can do about it:**
+
+- **It is one to two seconds late and moves once a second.** Windows hands the frame times over with a
+  short delay, and the overlay refreshes once a second. Overlays built into the game's own picture can be
+  faster, but they do it by loading their code into the game; GhostDeck does not touch the game.
+- **A game in exclusive full-screen mode may hide it**, like any window over the screen. Switch the game to
+  *windowed* or *borderless* mode. If the game only offers full-screen, look at the Properties of its
+  `.exe` file → Compatibility and leave *Disable fullscreen optimizations* unticked. According to
+  [Microsoft](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/), Windows then
+  runs many full-screen games as a borderless window, and overlays stay visible.
 
 ![A smooth game, one stutter, a game that slowed down, and the chart in the bar](images/overlay_frametime_chart.png)
 
