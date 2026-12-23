@@ -373,6 +373,8 @@ folder that lead somewhere else are not followed.
 ![Where to look, the games of all stores in one list, and the search](images/games-find-installed.png)
 
 The search field does not care about capital letters, accents or dots: *stalker* finds *S.T.A.L.K.E.R. 2*.
+The whole card also works from the keyboard: the up and down arrows walk the list, Enter picks the marked game, and
+Ctrl+Tab goes to the next of the four places.
 
 The list stays on your computer, in `settings.json`. It is not in the weekly statistics, and the diagnostic package
 leaves it out, together with the lines about games in the change history and every file path in the error log. A

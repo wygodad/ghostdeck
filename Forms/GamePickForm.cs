@@ -26,6 +26,9 @@ public sealed class GamePickForm : ScrollCardForm
     private List<Row>? _played, _open;                // read once per view, by a worker
     private readonly HashSet<string> _stores;         // the ticks of the consent view; saved with the agreement
     private readonly List<string> _folders;
+    private int _kb = -1;                             // what the keyboard is on: a game on the list, or a button of the view; -1 = nothing yet
+    private bool _kbMoved;                            // the next paint brings it into sight
+    private int _kbCount, _rowH, _rowStep;            // from the last paint
     private bool _wholeDisk;                          // a whole disk was picked as the folder: the card says why it was not added
 
     /// <summary>The game picked: a rule already on the list, or a new one that is not on it yet. Null = the card was closed.</summary>
@@ -40,6 +43,7 @@ public sealed class GamePickForm : ScrollCardForm
         _folders = new List<string>(s.GameScanFolders);
         // nothing was played yet: the first view would be empty, the second one has something to do
         _view = GameSessions.All().Count > 0 ? View.Played : View.Installed;
+        foreach (var r in s.GameRules) if (r.Path is { Length: > 0 } p) GameFiles.There(p);   // asked now, known by the time a game is picked
     }
 
     protected override int CardWidth => 660;
@@ -62,17 +66,53 @@ public sealed class GamePickForm : ScrollCardForm
             // what is typed is looked for in the installed games as well, from any view - once the owner agreed
             if (Query.Length > 0 && _s.GameScanAllowed && GameLibrary.Last == null && !GameLibrary.Busy) StartSearch();
             _scroll.Reset();
+            _kb = Query.Length > 0 ? 0 : -1;   // Enter takes the first game found, so it is marked
             Rerender();
         };
         _search.Wheel += WheelBy;
+        _search.ListKey = CardKey;
     }
 
-    // The only button closes the card. Enter in the search field takes the first game found.
-    protected override bool Acknowledge()
+    // The only button closes the card. Enter in the search field picks a game (CardKey) and never closes it.
+    protected override bool Acknowledge() => !IsFocused(_search);
+
+    // ---------------- the keyboard ----------------
+
+    private bool ListView => !Consent && _view != View.File;
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData) => CardKey(keyData) || base.ProcessCmdKey(ref msg, keyData);
+
+    // Up and down walk the games, or the buttons of a view without a list; Enter picks. Ctrl+Tab changes the
+    // view, and so do left and right while there is no text for the caret to move in.
+    private bool CardKey(Keys key)
     {
-        if (!IsFocused(_search)) return true;
-        if (_search!.Box.Text.Trim().Length > 0 && Rows() is { Count: > 0 } rows) Take(rows[0].Game);
-        return false;
+        bool typing = IsFocused(_search), text = typing && _search!.Box.TextLength > 0;
+        switch (key)
+        {
+            case Keys.Down: Step(1); return true;
+            case Keys.Up: Step(-1); return true;
+            case Keys.PageDown when ListView: Step(Math.Max(1, _scroll.View.Height / Math.Max(1, _rowStep))); return true;
+            case Keys.PageUp when ListView: Step(-Math.Max(1, _scroll.View.Height / Math.Max(1, _rowStep))); return true;
+            case Keys.Control | Keys.Tab: case Keys.Right when !text: OpenView((View)(((int)_view + 1) % 4)); return true;
+            case Keys.Control | Keys.Shift | Keys.Tab: case Keys.Left when !text: OpenView((View)(((int)_view + 3) % 4)); return true;
+            case Keys.Enter when _kb >= 0: case Keys.Space when _kb >= 0 && !typing: Choose(); return true;
+            default: return false;
+        }
+    }
+
+    private void Step(int by)
+    {
+        int n = ListView ? Rows()?.Count ?? 0 : _kbCount;
+        if (n == 0) return;
+        _kb = _kb < 0 ? by > 0 ? 0 : n - 1 : Math.Clamp(_kb + by, 0, n - 1);
+        _kbMoved = true;
+        Rerender();
+    }
+
+    private void Choose()
+    {
+        if (!ListView) { if (_kb < _kbCount) _zones[_zones.Count - _kbCount + _kb].Run(); }
+        else if (Rows() is { } rows && _kb < rows.Count) Take(rows[_kb].Game);
     }
 
     // ---------------- the views ----------------
@@ -81,6 +121,7 @@ public sealed class GamePickForm : ScrollCardForm
     {
         _view = v;
         _scroll.Reset();
+        _kb = -1;
         if (_search is { IsDisposed: false }) _search.Box.Text = "";
         if (v == View.Installed && _s.GameScanAllowed && !_asking && GameLibrary.Last == null) StartSearch();
         if (v == View.Played && _played == null) ReadRows(() => PlayedRows(), r => _played = r);
@@ -154,7 +195,7 @@ public sealed class GamePickForm : ScrollCardForm
 
     /// <summary>The rule on the list that already covers this game.</summary>
     private GameRule? Listed(GameRule g) =>
-        GameMatcher.Find(_s.GameRules, g.Process, g.Path) ??
+        GameMatcher.Find(_s.GameRules, g.Process, g.Path, p => GameFiles.There(p, _iconReady ??= IconReady)) ??
         (g.Folder is { Length: > 0 } f ? _s.GameRules.FirstOrDefault(r => f.Equals(r.Folder, StringComparison.OrdinalIgnoreCase)) : null);
 
     private void Take(GameRule game)
@@ -168,8 +209,15 @@ public sealed class GamePickForm : ScrollCardForm
     {
         using var dlg = new OpenFileDialog { Filter = Lang.T("gr_file_filter") + " (*.exe)|*.exe", CheckFileExists = true, Title = Lang.T("gr_pick_title") };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        string p = GameRule.ProcessOf(dlg.FileName);
-        Take(New(GameLibrary.NameOf(dlg.FileName, p), p, dlg.FileName, null));
+        string file = dlg.FileName, p = GameRule.ProcessOf(file);
+        // the name is read out of the file, and that can be on a disk that takes its time
+        var ui = GameLibrary.WindowThread();
+        Task.Run(() =>
+        {
+            string name = GameLibrary.NameOf(file, p);
+            void Done() { if (!IsDisposed && DialogResult == DialogResult.None) Take(New(name, p, file, null)); }
+            if (ui != null) ui.Post(_ => Done(), null); else Done();
+        });
     }
 
     private void AddFolder()
@@ -188,6 +236,7 @@ public sealed class GamePickForm : ScrollCardForm
         _s.GameScanFolders = new List<string>(_folders);
         _save();
         _asking = false;
+        _kb = -1;
         _store = "";
         _scroll.Reset();
         StartSearch();
@@ -265,10 +314,10 @@ public sealed class GamePickForm : ScrollCardForm
             }
             var stores = GameLibrary.Stores.Where(s => _s.GameScanStores.Contains(s.Key, StringComparer.OrdinalIgnoreCase)).ToList();
             if (_s.GameScanFolders.Count > 0) stores.Add((GameLibrary.FolderStore, Lang.T("gr_src_folder")));
-            Chip(Lang.T("gr_all"), _store.Length == 0, false, () => { _store = ""; _scroll.Reset(); Rerender(); });
-            foreach (var (key, name) in stores) Chip(name, _store == key, false, () => { _store = key; _scroll.Reset(); Rerender(); });
-            Chip(Lang.T("gr_again"), false, true, () => { _scroll.Reset(); StartSearch(); Rerender(); });
-            Chip(Lang.T("gr_where"), false, true, () => { _asking = true; _scroll.Reset(); Rerender(); });
+            Chip(Lang.T("gr_all"), _store.Length == 0, false, () => { _store = ""; _kb = -1; _scroll.Reset(); Rerender(); });
+            foreach (var (key, name) in stores) Chip(name, _store == key, false, () => { _store = key; _kb = -1; _scroll.Reset(); Rerender(); });
+            Chip(Lang.T("gr_again"), false, true, () => { _kb = -1; _scroll.Reset(); StartSearch(); Rerender(); });
+            Chip(Lang.T("gr_where"), false, true, () => { _asking = true; _kb = -1; _scroll.Reset(); Rerender(); });
             y += ch + Ce(10 * k);
         }
         else if (_view is View.Played or View.Open)
@@ -287,12 +336,29 @@ public sealed class GamePickForm : ScrollCardForm
         if (Consent) total = PaintConsent(g, k, view, Zone, noteF, nameF);
         else if (_view == View.File) total = PaintFile(g, k, view, Zone, noteF);
         else total = PaintRows(g, k, view, Zone, noteF, nameF);
+        // the button the keyboard is on; the games mark theirs themselves
+        Rectangle at = Rectangle.Empty;
+        _kbCount = ListView ? 0 : _zones.Count - first;
+        if (!ListView && _kb >= 0 && _kbCount > 0)
+        {
+            _kb = Math.Min(_kb, _kbCount - 1);
+            at = _zones[first + _kb].R;
+            at.Offset(-origin.X, -origin.Y);
+            var ring = Rectangle.Inflate(at, Ce(2 * k), Ce(2 * k));
+            ring.X = Math.Max(ring.X, view.X); ring.Width = Math.Min(ring.Width, view.Right - ring.X - 1);
+            using var pen = new Pen(Cyan, Math.Max(1.5f, 1.5f * k));
+            using var rp = RoundPath(ring, Ce(8 * k));
+            g.DrawPath(pen, rp);
+        }
+        else if (ListView && _kb >= 0) at = new Rectangle(view.X, view.Y - _scroll.Offset + _kb * _rowStep, 1, _rowH);
         g.Restore(state);
         // a part scrolled out of sight cannot be clicked
         var seen = Win(view);
         for (int i = first; i < _zones.Count; i++) _zones[i] = (Rectangle.Intersect(_zones[i].R, seen), _zones[i].Run);
         int was = _scroll.Offset;
         _scroll.Set(view, origin, total, k);
+        if (_kbMoved && !at.IsEmpty) _scroll.Show(at.Top - view.Y + was, at.Bottom - view.Y + was);
+        _kbMoved = false;
         _scroll.Paint(g);
         if (_scroll.Offset != was && IsHandleCreated) BeginInvoke(Rerender);   // the content got shorter than the scroll position
     }
@@ -312,6 +378,7 @@ public sealed class GamePickForm : ScrollCardForm
         int icon = Ce(38 * k), pad = Ce(8 * k), gap = Ce(6 * k);
         int nameH = Ce(nameF.GetHeight(g)), subH = Ce(noteF.GetHeight(g));
         int h = Math.Max(icon, nameH + subH + Ce(1 * k)) + pad * 2;
+        (_rowH, _rowStep) = (h, h + gap);
         int width = view.Width - CardScroll.BarRoom(k);
         string pick = Lang.T("gr_pick"), listed = Lang.T("gr_onlist");
         int rightW = Ce(Math.Max(g.MeasureString(pick, noteF).Width, g.MeasureString(listed, noteF).Width) + 4 * k);
@@ -321,10 +388,10 @@ public sealed class GamePickForm : ScrollCardForm
             if (y > view.Bottom || y + h < view.Y) continue;
             var row = rows[i];
             var rc = new Rectangle(view.X, y, width, h);
-            bool hot = zone(rc, () => Take(row.Game));
+            bool hot = zone(rc, () => Take(row.Game)), at = i == _kb;
             using (var p = RoundPath(new RectangleF(rc.X + 0.5f, rc.Y + 0.5f, rc.Width - 1, rc.Height - 1), Ce(7 * k)))
-            using (var b = new SolidBrush(hot ? Color.FromArgb(0x20, 0x29, 0x3C) : Color.FromArgb(0x15, 0x1B, 0x28)))
-            using (var pen = new Pen(hot ? Color.FromArgb(170, Cyan) : Color.FromArgb(0x29, 0x33, 0x47), 1f))
+            using (var b = new SolidBrush(hot || at ? Color.FromArgb(0x20, 0x29, 0x3C) : Color.FromArgb(0x15, 0x1B, 0x28)))
+            using (var pen = new Pen(at ? Cyan : hot ? Color.FromArgb(170, Cyan) : Color.FromArgb(0x29, 0x33, 0x47), at ? Math.Max(1.5f, 1.5f * k) : 1f))
             { g.FillPath(b, p); g.DrawPath(pen, p); }
             GameArt.PaintIcon(g, new Rectangle(rc.X + pad + Ce(2 * k), rc.Y + (h - icon) / 2, icon, icon), row.Name, row.Exe, IconReady);
             int tx = rc.X + pad + Ce(2 * k) + icon + Ce(12 * k), room = rc.Right - pad - rightW - Ce(10 * k) - tx;
@@ -332,13 +399,14 @@ public sealed class GamePickForm : ScrollCardForm
             g.DrawString(row.Name, nameF, whiteB, new RectangleF(tx, ty, room, nameH), LeftText);   // dpi-ok: a game's own name; one longer than the card ends in dots
             g.DrawString(row.Sub, noteF, mutedB, new RectangleF(tx, ty + nameH + Ce(1 * k), room, subH), LeftText);
             bool on = Listed(row.Game) != null;
-            using var rb = new SolidBrush(on ? Muted : hot ? White : Cyan);
+            using var rb = new SolidBrush(on ? Muted : hot || at ? White : Cyan);
             using var rf = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
             g.DrawString(on ? listed : pick, noteF, rb, new RectangleF(rc.Right - pad - rightW - Ce(2 * k), rc.Y, rightW, h), rf);
         }
         return rows.Count * (h + gap) - gap;
     }
 
+    private Action? _iconReady;
     private void IconReady() { if (!IsDisposed && IsHandleCreated) Rerender(); }
 
     private int PaintFile(Graphics g, float k, Rectangle view, Func<Rectangle, Action, bool> zone, Font noteF)

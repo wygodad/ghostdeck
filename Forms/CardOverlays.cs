@@ -18,6 +18,9 @@ internal sealed class CardTextHost : Form
     /// <summary>Enter, Escape or Tab was pressed in the box - the card decides what they mean.</summary>
     public event Action<Keys>? CommandKey;
 
+    /// <summary>A key goes to the card first: a card with a list moves in it while the caret stays in the box. True = taken.</summary>
+    public Func<Keys, bool>? ListKey { get; set; }
+
     /// <summary>The wheel was turned with the caret in the box: a card with a list scrolls it.</summary>
     public event Action<int>? Wheel;
 
@@ -83,6 +86,7 @@ internal sealed class CardTextHost : Form
 
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (ListKey?.Invoke(keyData) == true) return true;
         var key = keyData & ~Keys.Shift;
         if (key is Keys.Enter or Keys.Escape or Keys.Tab) { CommandKey?.Invoke(key); return true; }
         return base.ProcessCmdKey(ref msg, keyData);

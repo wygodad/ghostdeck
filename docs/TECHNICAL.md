@@ -6169,6 +6169,14 @@ or name, or only by the folder. The game goes on while one of the surest is open
 only programs known by the folder are left, the game has ended, unless one of them is in front: then it is the game
 itself, and the program that has gone was its starter.
 
+**A disk that does not answer.** Whether a rule's file is still there decides between "the game has moved" and
+"another game with a program of the same name". A network share that is off, or a disk that sleeps, can hold that
+question for many seconds, so nobody waits for it: `GameFiles` asks on a worker of its own per file, keeps the answer
+for half a minute and tells the window when it has changed. Until the first answer the file counts as being there.
+The watcher gives the disk half a second, outside its lock, and looks at the same program again two seconds later when
+there is no answer yet; other games start and end meanwhile, and the list can be changed. The game's name, which can
+come out of the file, is read on a worker too (*Point to a file*, the report after a game).
+
 ### 92.3 A crosshair during a game
 
 The game's crosshair is a copy held by `TrayContext` and handed to the window (`CrosshairForm.GameStyle`). The user's
@@ -6255,6 +6263,12 @@ shown (only after the consent), then the games played recently; the line under a
 comes from.
 
 ![Where to look, the games of all stores in one list, and the search](images/games-find-installed.png)
+
+**The keyboard.** The up and down arrows and Page Up / Page Down walk the list, also with the caret in the search field
+(`CardTextHost.ListKey` hands a key to the card first); Enter picks the marked game. With something typed the first
+game found is marked from the start. Ctrl+Tab and Ctrl+Shift+Tab change the view, and so do left and right while the
+search field is empty. In the views without a list (the consent, *Point to a file*) the arrows walk the ticks and
+buttons, and Enter or Space presses the one with the ring.
 
 ### 92.6 The button in the report after a game
 

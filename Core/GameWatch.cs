@@ -41,6 +41,7 @@ public sealed class GameWatch : IDisposable
     private GameRule[] _rules = Array.Empty<GameRule>();
     private System.Threading.Timer? _timer;
     private bool _disposed;
+    private int _looking;                             // 1 while a look runs
     private int _seen;                                // the last program looked at that is no game: not asked about again
     private GameRule? _active;
     // Every program of that game seen in front and still running: its starter, the game itself, a tool from its folder.
@@ -85,45 +86,69 @@ public sealed class GameWatch : IDisposable
         }
     }
 
-    /// <summary>One look at the program in front. Runs on a worker; a look that takes long is not doubled.</summary>
+    private const int FileWaitMs = 500;
+
+    /// <summary>
+    /// One look at the program in front. Runs on a worker; a look that takes long is not doubled.
+    /// Windows and the disks are asked outside the lock: the window thread takes the same lock after
+    /// every change to the list, and a network share may answer late or not at all.
+    /// </summary>
     public void Tick()
     {
-        if (!Monitor.TryEnter(_gate)) return;
+        if (Interlocked.Exchange(ref _looking, 1) == 1) return;
         try
         {
-            if (_disposed) return;
             int pid = _probe.Foreground();
-            var gone = _programs.Where(p => !p.Run.Alive).ToList();
-            if (_active is { } was && gone.Count > 0)
+            GameRule[] rules;
+            bool unknown;
+            lock (_gate)
             {
-                var surest = _programs.Max(p => p.Match);
-                foreach (var p in gone) { p.Run.Dispose(); _programs.Remove(p); }
-                // The game's own program has exited and only programs from its folder are left. The one in
-                // front is the game itself, started by the program that has just gone; one in the
-                // background is a tool that outlived the game.
-                bool over = _programs.Count == 0 || _programs.Max(p => p.Match) < surest && !_programs.Any(p => p.Pid == pid);
-                if (over) { End(was); _seen = 0; }
+                if (_disposed) return;
+                rules = _rules;
+                unknown = rules.Length > 0 && pid > 0 && pid != _own && !_programs.Any(p => p.Pid == pid)
+                          && (pid != _seen || _programs.Any(p => !p.Run.Alive));
             }
-            if (_rules.Length == 0) return;
-            // the window of a program that has just gone can still be the one in front
-            if (pid <= 0 || pid == _own || pid == _seen || _programs.Any(p => p.Pid == pid) || gone.Any(p => p.Pid == pid)) return;
-            if (_probe.Identify(pid) is not { } program) return;
-            var rule = GameMatcher.Find(_rules, program.Process, program.Path, out var match);
-            if (rule == null) { _seen = pid; return; }
-            if (_active is { } cur)
-            {
-                if (cur.Id == rule.Id)
-                {
-                    // two programs of one game (its launcher and the game, the game and a mod manager)
-                    _programs.Add(new(pid, program.Process, program.Path, match, _probe.Open(pid)));
-                    return;
-                }
-                End(cur);
-            }
-            Start(rule, pid, program, match);
+            var program = unknown ? _probe.Identify(pid) : null;
+            // no answer from the disk yet: this program is looked at again in the next round
+            if (program is { } ask && !GameMatcher.Doubts(rules, ask.Process, ask.Path).All(f => GameFiles.Settled(f, FileWaitMs))) program = null;
+            lock (_gate) Look(pid, program, rules);
         }
         catch (Exception ex) { AppLifecycle.Report(ex, "game-watch"); }
-        finally { Monitor.Exit(_gate); }
+        finally { Volatile.Write(ref _looking, 0); }
+    }
+
+    // Inside the lock. program = the one in front when it has to be judged, null when there is nothing new about it.
+    private void Look(int pid, (string Process, string? Path)? front, GameRule[] rules)
+    {
+        if (_disposed) return;
+        var gone = _programs.Where(p => !p.Run.Alive).ToList();
+        if (_active is { } was && gone.Count > 0)
+        {
+            var surest = _programs.Max(p => p.Match);
+            foreach (var p in gone) { p.Run.Dispose(); _programs.Remove(p); }
+            // The game's own program has exited and only programs from its folder are left. The one in
+            // front is the game itself, started by the program that has just gone; one in the
+            // background is a tool that outlived the game.
+            bool over = _programs.Count == 0 || _programs.Max(p => p.Match) < surest && !_programs.Any(p => p.Pid == pid);
+            if (over) { End(was); _seen = 0; }
+        }
+        // the list changed while the program was looked at: the next round judges it by the new one
+        if (front is not { } program || !ReferenceEquals(rules, _rules)) return;
+        // the window of a program that has just gone can still be the one in front
+        if (pid == _seen || _programs.Any(p => p.Pid == pid) || gone.Any(p => p.Pid == pid)) return;
+        var rule = GameMatcher.Find(_rules, program.Process, program.Path, out var match);
+        if (rule == null) { _seen = pid; return; }
+        if (_active is { } cur)
+        {
+            if (cur.Id == rule.Id)
+            {
+                // two programs of one game (its launcher and the game, the game and a mod manager)
+                _programs.Add(new(pid, program.Process, program.Path, match, _probe.Open(pid)));
+                return;
+            }
+            End(cur);
+        }
+        Start(rule, pid, program, match);
     }
 
     private void Start(GameRule rule, int pid, (string Process, string? Path) program, GameMatcher.Match match)

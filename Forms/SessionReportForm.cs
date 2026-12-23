@@ -73,6 +73,7 @@ public sealed class SessionReportForm : Form
         _settings = settings;
         _changed = changed;
         ReadChoice();
+        if (_settings != null) ReadName();
         _openGaming = openGaming;
         _autoCloseMs = Math.Max(0, autoCloseSeconds) * 1000;
         _remainingMs = _autoCloseMs;
@@ -217,10 +218,15 @@ public sealed class SessionReportForm : Form
     private bool _moved;
     private const int MoveMs = 30_000;       // the button stops asking by itself: a card left open costs nothing
 
+    // this game on the list; when a slow disk says later that a game has moved, the card asks again
+    private GameRule? OnList() => GameMatcher.Find(_settings!.GameRules, _s.Process, _s.Exe, p => GameFiles.There(p, _again ??= Again));
+    private Action? _again;
+    private void Again() { if (!IsDisposed) { ReadChoice(); Render(); } }
+
     private void ReadChoice()
     {
         if (_settings == null) return;
-        _rule = GameMatcher.Find(_settings.GameRules, _s.Process, _s.Exe);
+        _rule = OnList();
         _look = _rule == null ? null : GameChoice.Of(_rule, _settings).Cross;
         // a scene that switches the crosshair off is an answer too
         bool off = _rule?.SceneId is { } id && _settings.Scenes.Any(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && x.Crosshair == false);
@@ -245,8 +251,19 @@ public sealed class SessionReportForm : Form
         Render();
     }
 
-    private string GameName => _rule?.Name ?? (_gameName ??= GameLibrary.NameOf(_s.Exe, _s.Process));
-    private string? _gameName;
+    private string GameName => _rule?.Name ?? _gameName ?? GameLibrary.Pretty(_s.Process);
+    private volatile string? _gameName;
+
+    // The name can come out of the game's file, and that can be on a disk that takes its time.
+    private void ReadName()
+    {
+        var ui = GameLibrary.WindowThread();
+        Task.Run(() =>
+        {
+            _gameName = GameLibrary.NameOf(_s.Exe, _s.Process);
+            ui?.Post(_ => { if (!IsDisposed && _mini) Render(); }, null);
+        });
+    }
 
     // The crosshair takes the place of whatever the game had, a scene included: one or the other.
     private void PickCrosshair(int i)
@@ -255,7 +272,7 @@ public sealed class SessionReportForm : Form
         // the card can stand for minutes with the app's window open behind it: the list of games and the
         // presets are asked now, not as they were when the card came up
         if (!_looks[i].ReadyMade && _settings.FindCrosshairPreset(_looks[i].Name) == null) { _mini = false; ToggleCrosshairs(); return; }
-        _rule = GameMatcher.Find(_settings.GameRules, _s.Process, _s.Exe);
+        _rule = OnList();
         if (_rule == null) _settings.GameRules.Add(_rule = new GameRule { Name = GameName, Process = _s.Process, Path = _s.Exe });
         _rule.CrosshairPreset = CrosshairChoices.Take(_settings, _looks[i]);
         _rule.SceneId = null;
