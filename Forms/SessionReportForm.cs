@@ -252,6 +252,10 @@ public sealed class SessionReportForm : Form
     private void PickCrosshair(int i)
     {
         if (_settings == null || i < 0 || i >= _looks.Count) return;
+        // the card can stand for minutes with the app's window open behind it: the list of games and the
+        // presets are asked now, not as they were when the card came up
+        if (!_looks[i].ReadyMade && _settings.FindCrosshairPreset(_looks[i].Name) == null) { _mini = false; ToggleCrosshairs(); return; }
+        _rule = GameMatcher.Find(_settings.GameRules, _s.Process, _s.Exe);
         if (_rule == null) _settings.GameRules.Add(_rule = new GameRule { Name = GameName, Process = _s.Process, Path = _s.Exe });
         _rule.CrosshairPreset = CrosshairChoices.Take(_settings, _looks[i]);
         _rule.SceneId = null;

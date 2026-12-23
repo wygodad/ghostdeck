@@ -35,6 +35,7 @@ public static class GameLibrary
     private static readonly object Gate = new();
     private static List<Found>? _last;
     private static bool _busy;
+    private static (List<string> Stores, List<string> Folders)? _next;   // asked for while a search was running
     private static readonly List<Action> Waiting = new();
 
     /// <summary>The games of the last search, null before the first one.</summary>
@@ -43,29 +44,45 @@ public static class GameLibrary
 
     /// <summary>
     /// Searches on a worker and hands the result over on the caller's window thread. Does nothing
-    /// without the consent, and one search at a time.
+    /// without the consent, and one search at a time: other stores or folders picked while one runs are
+    /// searched right after it, and only that result is shown.
     /// </summary>
     public static void Search(AppSettings s, Action done)
     {
         if (!s.GameScanAllowed) return;
         var ui = WindowThread();
+        var ask = (Stores: new List<string>(s.GameScanStores), Folders: new List<string>(s.GameScanFolders));
         lock (Gate)
         {
             Waiting.Add(ui == null ? done : () => ui.Post(_ => done(), null));
-            if (_busy) return;   // the search that runs answers everybody
+            if (_busy) { _next = ask; return; }
             _busy = true;
+            _next = null;
         }
-        var stores = new List<string>(s.GameScanStores);
-        var folders = new List<string>(s.GameScanFolders);
-        Task.Run(() =>
+        Task.Run(() => Work(ask, Scan));
+    }
+
+    private static void Work((List<string> Stores, List<string> Folders) ask, Func<IReadOnlyCollection<string>, IReadOnlyCollection<string>, List<Found>> scan)
+    {
+        while (true)
         {
             List<Found> found;
-            try { found = Scan(stores, folders); }
-            catch (Exception ex) { AppLifecycle.Report(ex, "game-library"); found = new(); }
+            try { found = scan(ask.Stores, ask.Folders); }
+            catch (Exception ex) { AppLifecycle.Report(ex, "game-library", paths: false); found = new(); }
             Action[] calls;
-            lock (Gate) { _last = found; _busy = false; calls = Waiting.ToArray(); Waiting.Clear(); }
+            lock (Gate)
+            {
+                var next = _next;
+                _next = null;
+                if (next is { } n && !(n.Stores.SequenceEqual(ask.Stores) && n.Folders.SequenceEqual(ask.Folders))) { ask = n; continue; }
+                _last = found;
+                _busy = false;
+                calls = Waiting.ToArray();
+                Waiting.Clear();
+            }
             foreach (var c in calls) try { c(); } catch { }   // the window that asked has gone
-        });
+            return;
+        }
     }
 
     /// <summary>
@@ -90,7 +107,7 @@ public static class GameLibrary
             if (!On(key)) return;
             // each store on its own: one with a broken list must not hide the others
             // Several entries can share one folder (a game and its episodes): the shortest name stands for all of them.
-            try { raw.AddRange(read().OrderBy(g => g.Name.Length)); } catch (Exception ex) { AppLifecycle.Report(ex, "game-library:" + key); }
+            try { raw.AddRange(read().OrderBy(g => g.Name.Length)); } catch (Exception ex) { AppLifecycle.Report(ex, "game-library:" + key, paths: false); }
         }
         Add("steam", () => Steam(SteamRoot()));
         Add("gog", () => Gog(Registry.LocalMachine));
@@ -100,7 +117,7 @@ public static class GameLibrary
         Add("ea", () => Ea(Registry.LocalMachine));
         Add("battlenet", () => BattleNet(Registry.LocalMachine));
         foreach (var f in folders)
-            try { raw.AddRange(FromFolder(f)); } catch (Exception ex) { AppLifecycle.Report(ex, "game-library:folder"); }
+            try { raw.AddRange(FromFolder(f)); } catch (Exception ex) { AppLifecycle.Report(ex, "game-library:folder", paths: false); }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<Found>();
@@ -116,11 +133,29 @@ public static class GameLibrary
     }
 
     // A store that is open right now may be writing its list: share the file with it.
+    private static string[] FilesIn(string folder, string pattern)
+    {
+        try { return Directory.Exists(folder) ? Directory.GetFiles(folder, pattern) : Array.Empty<string>(); }
+        catch (Exception ex) when (NoAccess(ex)) { return Array.Empty<string>(); }
+    }
+
     private static string ReadShared(string file)
     {
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(fs);
         return reader.ReadToEnd();
+    }
+
+    // A file or a folder this Windows user may not open, or one that a store is changing right now: that
+    // one is left out, the rest of the list is not.
+    private static bool NoAccess(Exception ex) => ex is IOException or UnauthorizedAccessException or System.Security.SecurityException;
+
+    /// <summary>A drive by itself ("D:\"). Whole disks are never searched; a folder on one is.</summary>
+    public static bool IsWholeDisk(string path)
+    {
+        static bool Drive(string p) => p.Length == 2 && p[1] == ':';
+        // "D:" without the backslash would mean the folder this program stands in on that disk, so the text is judged first
+        return Drive(path.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\')) || Drive(Full(path));
     }
 
     private static string Full(string path)
@@ -212,19 +247,18 @@ public static class GameLibrary
     {
         if (string.IsNullOrEmpty(root)) yield break;
         var libs = new List<string> { root };
-        string vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf");
-        if (File.Exists(vdf))
-            foreach (Match m in VdfPair.Matches(ReadShared(vdf)))
-                if (m.Groups[1].Value.Equals("path", StringComparison.OrdinalIgnoreCase))
-                    libs.Add(m.Groups[2].Value.Replace(@"\\", @"\"));
+        string vdf = Path.Combine(root, "steamapps", "libraryfolders.vdf"), listed = "";
+        try { if (File.Exists(vdf)) listed = ReadShared(vdf); } catch (Exception ex) when (NoAccess(ex)) { }   // the first library is still there
+        foreach (Match m in VdfPair.Matches(listed))
+            if (m.Groups[1].Value.Equals("path", StringComparison.OrdinalIgnoreCase))
+                libs.Add(m.Groups[2].Value.Replace(@"\\", @"\"));
         foreach (var lib in libs.Select(Full).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string apps = Path.Combine(lib, "steamapps");
-            if (!Directory.Exists(apps)) continue;
-            foreach (var file in Directory.EnumerateFiles(apps, "appmanifest_*.acf"))
+            foreach (var file in FilesIn(apps, "appmanifest_*.acf"))
             {
                 string text;
-                try { text = ReadShared(file); } catch (IOException) { continue; }   // removed or locked just now
+                try { text = ReadShared(file); } catch (Exception ex) when (NoAccess(ex)) { continue; }   // removed or locked just now
                 string id = "", name = "", dir = "";
                 foreach (Match m in VdfPair.Matches(text))
                 {
@@ -259,8 +293,7 @@ public static class GameLibrary
 
     public static IEnumerable<Found> Epic(string manifests)
     {
-        if (!Directory.Exists(manifests)) yield break;
-        foreach (var file in Directory.EnumerateFiles(manifests, "*.item"))
+        foreach (var file in FilesIn(manifests, "*.item"))
         {
             Found? g = null;
             try
@@ -276,7 +309,7 @@ public static class GameLibrary
                     g = EpicGame(name, dir, Text(o, "LaunchExecutable"));
             }
             catch (JsonException) { }
-            catch (IOException) { }
+            catch (Exception ex) when (NoAccess(ex)) { }
             if (g != null) yield return g;
         }
     }
@@ -329,7 +362,7 @@ public static class GameLibrary
             }
         }
         catch (JsonException) { }   // without the catalogue a game has the name of its folder
-        catch (IOException) { }
+        catch (Exception ex) when (NoAccess(ex)) { }
 
         var list = new List<Found>();
         foreach (var (dir, item, exe) in now.Values)
@@ -423,10 +456,12 @@ public static class GameLibrary
 
     /// <summary>
     /// A folder of games: every subfolder with a program is one game, named after the folder. A
-    /// folder that holds a program itself is one game.
+    /// folder that holds a program itself is one game. A whole disk is not a folder of games, and a
+    /// link to somewhere else is not followed.
     /// </summary>
     public static IEnumerable<Found> FromFolder(string folder)
     {
+        if (IsWholeDisk(folder)) yield break;
         string dir = Full(folder);
         if (dir.Length == 0 || !Directory.Exists(dir)) yield break;
         var top = new DirectoryInfo(dir);
@@ -438,6 +473,7 @@ public static class GameLibrary
         foreach (var d in top.EnumerateDirectories())
         {
             if ((d.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+            if ((d.Attributes & FileAttributes.ReparsePoint) != 0 && d.LinkTarget != null) continue;   // a synced folder (OneDrive) is not a link
             yield return new Found(d.Name, FolderStore, d.FullName, null);
         }
     }
@@ -459,7 +495,7 @@ public static class GameLibrary
         foreach (var name in parent.GetSubKeyNames())
         {
             RegistryKey? k = null;
-            try { k = parent.OpenSubKey(name); } catch (System.Security.SecurityException) { }
+            try { k = parent.OpenSubKey(name); } catch (Exception ex) when (NoAccess(ex)) { }
             if (k != null) yield return (k, name);
         }
     }

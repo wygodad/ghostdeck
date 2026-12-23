@@ -26,6 +26,7 @@ public static class Microphone
     {
         [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IntPtr devices);
         [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice? endpoint);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice? device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -60,7 +61,9 @@ public static class Microphone
     /// (ordinary role first, then the call role when it is a different device). Returns how
     /// many devices were visited.
     /// </summary>
-    private static int ForEachDefault(Action<IAudioEndpointVolume> use)
+    private static int ForEachDefault(Action<IAudioEndpointVolume> use) => ForEachDefault((_, v) => use(v));
+
+    private static int ForEachDefault(Action<string?, IAudioEndpointVolume> use)
     {
         IMMDeviceEnumerator? en = null;
         int visited = 0;
@@ -80,7 +83,7 @@ public static class Microphone
                     firstId ??= id;
                     var iid = IidEndpointVolume;
                     if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) continue;
-                    use(v);
+                    use(id, v);
                     visited++;
                 }
                 finally
@@ -121,5 +124,67 @@ public static class Microphone
         });
         if (n == 0) throw new InvalidOperationException("no recording device found");
         if (failed > 0) throw new InvalidOperationException("Windows refused the microphone mute change");
+    }
+
+    // ---------------- each device on its own (a game's scene and the way back) ----------------
+
+    /// <summary>One of the default recording devices and whether it is on (not muted).</summary>
+    public sealed record Device(string Id, bool On);
+
+    /// <summary>The default recording devices, the ordinary one first. Empty = there is none; null = one of them did not say.</summary>
+    public static List<Device>? States()
+    {
+        var list = new List<Device>();
+        bool unread = false;
+        ForEachDefault((id, v) =>
+        {
+            if (id != null && v.GetMute(out bool muted) == 0) list.Add(new Device(id, !muted));
+            else unread = true;
+        });
+        return unread ? null : list;
+    }
+
+    /// <summary>
+    /// Whether <see cref="Set"/> has something to do. "Off" has to hold for calls too, so one device
+    /// that is still on is enough; "on" is judged by the ordinary device, the one <see cref="State"/> shows.
+    /// </summary>
+    public static bool Differs(bool on) => States() is { } now ? Differs(now, on) : State() is >= 0 and var s && (s == 1) != on;
+    internal static bool Differs(IReadOnlyList<Device> now, bool on) => on ? now.Count > 0 && !now[0].On : now.Any(d => d.On);
+
+    /// <summary>
+    /// Every device back to its own state. A device that is not there any more is left out, one that
+    /// came in the meantime is left as it is. True = something was changed. Throws when Windows refuses.
+    /// </summary>
+    public static bool PutBack(IReadOnlyList<Device> before)
+    {
+        IMMDeviceEnumerator? en = null;
+        bool changed = false;
+        int failed = 0;
+        try
+        {
+            en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
+            foreach (var d in before)
+            {
+                IMMDevice? dev = null;
+                object? vol = null;
+                try
+                {
+                    var iid = IidEndpointVolume;
+                    if (en.GetDevice(d.Id, out dev) != 0 || dev == null) continue;   // unplugged
+                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) continue;
+                    if (v.GetMute(out bool muted) == 0 && muted != d.On) continue;   // as it was already
+                    var ctx = Guid.Empty;
+                    if (v.SetMute(!d.On, ref ctx) < 0) failed++; else changed = true;
+                }
+                finally
+                {
+                    if (vol != null) Marshal.ReleaseComObject(vol);
+                    if (dev != null) Marshal.ReleaseComObject(dev);
+                }
+            }
+        }
+        finally { if (en != null) Marshal.ReleaseComObject(en); }
+        if (failed > 0) throw new InvalidOperationException("Windows refused the microphone mute change");
+        return changed;
     }
 }

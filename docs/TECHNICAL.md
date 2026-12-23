@@ -770,6 +770,7 @@ options (always-on-top, lock/click-through, accent = profile colour). All layout
   `WS_EX_LAYERED` — without it, at 100 % opacity click-through is silently ignored.
 - **Background off** uses the form `TransparencyKey` (colour-key the fill) so only text/icons show.
 - **Position is remembered**, together with the monitor (§20.7); drag, snap to a corner or pick the monitor.
+  A click that moves the mouse by less than Windows' own drag distance is not a drag and saves nothing.
 
 ### 20.2 Where each metric comes from (and the "no kernel driver" rule)
 
@@ -1675,8 +1676,9 @@ while the item is on; the item also counts as an FPS item for starting the ETW s
 **The scale.** The full height is `max(33.3 ms, 2 x median, 1.15 x longest frame)`, capped at
 `max(100 ms, 4 x median)` (`OverlayForm.TraceCeiling`). The lower bound keeps a smooth game a low, level
 line instead of blowing up differences of a tenth of a millisecond; the cap keeps one loading pause from
-flattening everything else, and a longer frame then ends at the top edge. A red dot marks a frame over
-`max(25 ms, 2 x median)`, the rule of the stutter counter and with the same 30 s median.
+flattening everything else, and a longer frame then ends at the top edge. A red dot marks a slice of the
+chart (about 83 ms) with at least one frame over `max(25 ms, 2 x median)`, the rule of the stutter counter and
+with the same 30 s median: two stutters inside one slice share a dot, so the dots are not a count.
 
 ![A loading pause, a steady 30 FPS, a game that has just started, and no game](images/overlay_frametime_cases.png)
 
@@ -2021,8 +2023,9 @@ Settings → System → Diagnostics → "Save diagnostic package…" builds one 
 - copies of `settings.json`, `changelog.json` and `errors.log` (only when present) from
   `%AppData%\GhostDeck`.
 
-`settings.json` and `changelog.json` go in as cleaned copies, without the programs, games, folders
-and file paths they can hold (§91, §92.7). Half of issue triage used to be requesting exactly these pieces one by one.
+All three go in as cleaned copies: `settings.json` and `changelog.json` without the programs, games, folders
+and file paths they can hold (§91, §92.7), `errors.log` with every file and folder path replaced by `(path)`
+(`AppLifecycle.WithoutPaths`; the line numbers of the program's own code stay). Half of issue triage used to be requesting exactly these pieces one by one.
 
 ## 38. Battery health, battery-time estimate, SSD temperature (v1.24.x, roadmap #14/#15/#17)
 
@@ -2035,7 +2038,8 @@ All three stay inside the project's "no kernel driver" rule - plain WMI, admin o
   values change too slowly to poll.
 - **Estimated battery time** (`Perf.BatteryMinutesLeft`): `Win32_Battery.EstimatedRunTime`
   (minutes), only queried while discharging; sentinel/garbage values (charging returns huge
-  numbers) are filtered by a 0 < m < 6000 window; cached 15 s. Shown in the tray tooltip
+  numbers) are filtered by a 0 < m < 6000 window; cached 15 s. On the charger both forms answer -1 at
+  once and drop the cached estimate. Shown in the tray tooltip
   (`TrayContext.UpdateTrayText`, refreshed by the 3 s poll, defensively capped at the 127-char
   NotifyIcon limit), on Status → Charts row 3, and as the `BatteryTime` overlay metric.
 - **Storage panel** (`Perf.Disks`, cached 5 s): one entry per physical disk, ordered by the
@@ -5205,7 +5209,9 @@ so the rule has nothing to act on there.
 **Switching off and the fan mode.** `Ec.SetCoolerBoost` says whether it changed the bit. Clearing
 the bit does not always bring the fans down: the firmware keeps them at full speed until the fan
 mode is written again, so a switch-off that did clear the bit writes the fan mode back (the app:
-the mode it read before the boost; the one-shot command line, which has no such memory: the mode
+the mode it read before the boost, unless a profile or a curve was set while the boost ran, then that
+one: `_fanBoostMark` holds the register's write count at the start of the boost, and when
+`Ec.WritesTo` has moved since, `Ec.LastWriteTo` is the mode that counts; the one-shot command line, which has no such memory: the mode
 the controller holds at that moment, so a custom curve stays a custom curve). A switch-off that
 finds Fan Boost off already writes nothing. When the mode could not be written, it stays owed
 (`_fanRestoreDue`) and is tried again by the timer and by the samples above, up to six times,
@@ -6152,35 +6158,57 @@ touched.
 install folder. The name alone does not count when the rule knows a path, that file still exists and the running
 program is a different file: two games can both be called `game.exe`. A path that no longer exists (the game was moved,
 the settings came from another computer) falls back to the name. By the folder, programs that live beside a game
-(crash reporters, installers, launchers, anti-cheat) do not count.
+(crash reporters, installers, launchers, anti-cheat) do not count. `GameMatcher.IsHelper` knows them by their name:
+words that mean one thing only are looked for anywhere in it (`crashreport`, `unins`, `launcher`), short ones that
+also sit inside the names of games only as a word of their own (`server`, `editor`, `eac`), so *Observer* and
+*CrashBandicoot* are games.
+
+One game can be several programs: a starter and the game, the game and a mod manager from its folder. `GameWatch`
+keeps every program of the running game it has seen in front, each with how surely it belongs to the rule: by its path
+or name, or only by the folder. The game goes on while one of the surest is open. When the last of those exits and
+only programs known by the folder are left, the game has ended, unless one of them is in front: then it is the game
+itself, and the program that has gone was its starter.
 
 ### 92.3 A crosshair during a game
 
 The game's crosshair is a copy held by `TrayContext` and handed to the window (`CrosshairForm.GameStyle`). The user's
 own look and the on/off switch in the settings are **not written**, so a crash or a power cut in the middle of a game
-leaves nothing to repair. The shortcut (and the tile, the menu, the CLI) hides and shows the game's crosshair for this
-game. Another look picked in Settings while the game runs replaces it on the screen at once.
+leaves nothing to repair. The shortcut, the tile, the menu and the CLI (`SwitchCrosshair`) hide and show the game's
+crosshair for this game. Another look picked in Settings while the game runs replaces it on the screen at once.
 
 ### 92.4 A scene, and the way back
 
 `TakeReturn` reads the present state of the settings **this scene** changes, and only those; then the scene is applied
-the normal way (§44) with `ChangeSource.Game`. After the game `PutBack` returns them in the same order and by the same
-paths as a scene: every write goes through the usual guards (the model's tier, the firmware guard for automatic
-writes), and each step runs on its own, so one that fails does not stop the others. What could not go back is named in
-the change history and counted in the on-screen message.
+the normal way (§44) with `ChangeSource.Game`. Whether a fan curve of its own ran is asked of the controller, not of
+the settings, whose record of the last curve stays also after a profile has switched it off. A setting that cannot be
+read is taken out of the scene and named in the history: without its old value there would be no way back. Microphones,
+HDR displays and Windows' two power modes (charger and battery) are remembered one by one. With *After the game, go
+back* switched off the scene is applied whole.
+
+After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
+(the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
+stop the others. What could not go back is named in the change history and counted in the on-screen message; a curve
+the controller refuses is tried once more first. The order is the scene's with one exception: Fan Boost that has to go
+off goes first and Fan Boost that has to come on goes last, because switching it off writes the fan mode (§90), and
+the profile and the curve have the last word on that one.
 
 What changed by itself in the meantime has priority where it has a rule of its own:
 
 | During the game | After it |
 |---|---|
-| The charger was plugged in or out, and the AC / battery switch is on | The profile of the present power source |
+| The charger was plugged in or out, and the AC / battery switch is on | The profile of the present power source, with the turbo mode and the Windows power mode it brings |
 | The same, with the refresh-rate switch on | The refresh rate of the present power source |
 | A schedule window began | The schedule's scene |
-| Travel mode is on | The charge limit is left to travel mode |
+| Travel mode was on before the game | The scene leaves the charge limit alone, so there is nothing to put back |
+| Travel mode began | It keeps its limit, and goes back to the user's own limit later, not to the scene's |
+| The panic reset was used | What it reset (profile, fans, camera, touchpad, Windows key lock) stays reset, the rest goes back |
+| *After the game, go back* was switched off for this game | Everything stays as the scene left it |
 | A fan curve ran before the game | The profile first, then that curve again |
 
-A power test or a path test owns the controller while it runs; the game's scene, and the way back, wait for it. When
-GhostDeck is closed during a game, the settings go back at that moment, because there is nobody left to do it later.
+A power test, a path test or a fan test owns the controller while it runs; the game's scene, and the way back, wait
+for it (`RunGameSteps`). The way back goes first: when the next game starts before the test is over, its scene has to
+find the laptop as it was before any game. When GhostDeck is closed during a game, the settings go back at that moment,
+because there is nobody left to do it later; a running test is stopped first and puts its own changes back.
 After a crash or a power cut they are not put back: the scene's settings stay, like those of a scene run by hand.
 
 ### 92.5 Where the games on the list come from
@@ -6204,7 +6232,9 @@ After a crash or a power cut they are not put back: the scene's settings stay, l
 | EA | `Install Dir` under `HKLM\SOFTWARE\[WOW6432Node\]EA Games` and `Electronic Arts`, and Windows' uninstall list, where `Common Files\EAInstaller\<game>\Cleanup.exe` removes a game; the title from `__Installer\installerdata.xml`. The EA app's own list is encrypted and is left alone |
 | Battle.net | Windows' uninstall list, the entries of `Blizzard Uninstaller.exe` |
 
-A folder the user added is read one level deep, one game per subfolder. Whole disks are never searched. Entries that
+A folder the user added is read one level deep, one game per subfolder; a link to another place is skipped. Whole
+disks are never searched: the card does not take one and says to pick a folder on it (`GameLibrary.IsWholeDisk`). A
+store's file that is in use or may not be opened hides its own game only. Entries that
 share one folder (a game and its episodes) are one line, under the shortest name. The files are opened shared, so a
 launcher that is open can go on writing them.
 
@@ -6213,7 +6243,8 @@ program: helpers and the engine's own tools are left out, an Unreal `…-Shippin
 it, then a name close to the game's, then the largest file. A wrong choice still finds the game: a rule also knows the
 folder (§92.1).
 
-The search runs on a worker, one at a time, and its result is kept until GhostDeck is closed. The consent and the
+The search runs on a worker, one at a time, and its result is kept until GhostDeck is closed. When the stores or the
+folders are changed while it runs, it starts again with the new choice before it shows anything. The consent and the
 folders belong to this computer: a settings import does not carry them over.
 
 **The search field** of the card (`GameLibrary.Matches`) compares small letters without accents, dots and
@@ -6245,7 +6276,9 @@ switched off.
 `settings.json` holds the games list (names, programs, paths), the consent and the added folders; `sessions.json` holds
 the program's path beside each session, for its icon. None of it is in the weekly statistics or in the JSON / CSV export
 of a session. The diagnostic package gets the number of entries instead of the list and of the folders
-(`Diagnostics.CleanSettings`). The change history names the game that started or ended, as it already did for sessions.
+(`Diagnostics.CleanSettings`). The change history names the game that started or ended, as it already did for sessions;
+in the package those entries keep their time and lose their text (`CleanChangeLog`), and errors of the search are
+written to `errors.log` without paths.
 An exported settings file contains the games list, like every other setting.
 
 ### 92.8 The colour of a scene

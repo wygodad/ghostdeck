@@ -388,6 +388,8 @@ internal static class Perf
     /// <summary>Battery time left for the window thread - same rule as <see cref="DisksCached"/>.</summary>
     public static int BatteryMinutesLeftCached()
     {
+        // on the charger there is no time left to show, and the last estimate is not kept for the next unplugging
+        if (SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online) { _battMin = -1; _battMinAt = default; return -1; }
         if ((DateTime.UtcNow - _battMinAt).TotalSeconds >= 15 && Interlocked.Exchange(ref _battBusy, 1) == 0)
             Task.Run(() => { try { BatteryMinutesLeft(); } catch { } finally { _battBusy = 0; } });
         return _battMin;
@@ -610,6 +612,7 @@ internal static class Perf
 
     public static int BatteryMinutesLeft()
     {
+        if (SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online) { _battMin = -1; _battMinAt = default; return -1; }
         if ((DateTime.UtcNow - _battMinAt).TotalSeconds < 15) return _battMin;
         _battMinAt = DateTime.UtcNow;
         int min = -1;

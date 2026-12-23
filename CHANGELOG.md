@@ -7,7 +7,7 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 - **A frametime chart in the gaming overlay** (roadmap #8): a new item *Frametime chart (10 s)* under Settings → Gaming, off by
   default, in the card and in the bar. It draws the last ten seconds of the game's frametimes: a low, level line is a smooth
-  game, a spike with a red dot is one stutter, and a line that moved up and stayed there is a game that got slower. The FPS
+  game, a spike with a red dot is a stutter, and a line that moved up and stayed there is a game that got slower. The FPS
   number is an average over three seconds, so a single long frame hardly moves it. No extra readings: the chart uses the
   frames the FPS counter already collects ([TECHNICAL.md §29.4](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **A crosshair or a scene for each game** (roadmap #1 and #120): Settings → Gaming → *Games*. Add a game, pick a crosshair
@@ -42,9 +42,20 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 - **Letters with a tail are no longer cut in the text boxes of GhostDeck's cards and in the scene names** on the Scenarios tab.
 
+- **A profile or a fan curve picked while Fan Boost runs now stays after it.** Switching Fan Boost off put back the fan
+  mode from before it, so Silent picked in the meantime lost its quiet fans and its power limit, although GhostDeck still
+  showed Silent. The same happened with a curve switched on during Fan Boost.
+- **Closing GhostDeck during a fan test waits until the fans are back.** The measurement on the *Fan curve* page and the
+  check of the second fan table put the fan curve back when they end; the program could be gone before they did.
+- **The battery time disappears as soon as you plug in the charger**, in the overlay, on Status and in the tray icon's
+  text. It stayed for up to 15 seconds.
+- **The overlay opens also when the laptop does not answer at that moment.** It then shows dashes and fills in with the
+  next reading.
+
 ### Changed
-- **The diagnostic package leaves the games list out**: `settings.json` in the package says how many games there are, not
-  which ones or where they are installed.
+- **The diagnostic package leaves out the games and the paths**: `settings.json` in the package says how many games there
+  are, not which ones or where they are installed. The lines about games in the change history lose their text, and the
+  error log goes in without file and folder paths.
 - **Ten more owners in the model credits** (model database 20270127) - their captures or power tests confirmed how
   GhostDeck's profiles work on their laptops: @Sheidy007 (Stealth 17 Studio A13VI, [#82](../../issues/82) /
   [#83](../../issues/83)), @remi-scarlet-1 and @robynny169 (Stealth 16 AI Studio A1VFG, [#96](../../issues/96) /
@@ -57,8 +68,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   ([#464](../../issues/464)): every profile read back as written, Silent ran the processor at 53 W against Balanced's
   91 W on slower fans, Extreme at 122 W.
 - **Venture 16 AI A2HMG recognised** (experimental, model database 20270128) - a new firmware, `2612EMS1`, from
-  @a4havi-lab's capture ([#435](../../issues/435)): Balanced, Extreme and Super Battery as GhostDeck writes them. The
-  laptop has one fan, so the curve editor shows one curve.
+  @a4havi-lab's capture ([#435](../../issues/435)): the power modes of Balanced, Extreme and Super Battery are the ones
+  GhostDeck writes. MSI Center's ECO-Silent also sets a quieter fan mode there; GhostDeck's Super Battery leaves the fans
+  on automatic. The laptop has one fan, so the curve editor shows one curve.
 - **Bravo 15 B5DD: the backup path test passed and the fan-curve editor is on** (model database 20270128) - @merdow's
   test ([#453](../../issues/453)): every profile read back as written, Super Battery at 61 % of Extreme's work, and the
   fan followed the raised table (about 2300 to 5100 rpm).

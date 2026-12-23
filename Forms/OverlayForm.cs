@@ -40,7 +40,7 @@ public sealed class OverlayForm : Form
     private readonly Func<OverlaySample?> _sampler;   // null = EC read refused; keep the previous sample
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private OverlaySample _s;
-    private bool _dragging;
+    private bool _dragging, _dragMoved;   // moved = the press has become a drag
     private Point _dragOffset;
     private int _dragDpi;      // the scale the drag began at, see RenderDpi
 
@@ -208,7 +208,7 @@ public sealed class OverlayForm : Form
         Add(OverlayMetric.Fps, IconKind.Fps, "FPS", _s.Fps >= 0 ? _s.Fps.ToString() : "--");
         Add(OverlayMetric.FrameTime, IconKind.Fps, "Frametime", _s.FrameMs > 0 ? $"{_s.FrameMs:0.0} ms" : "--");
         // the processor's model heads the CPU readings (discussion #150)
-        Add(OverlayMetric.CpuName, IconKind.Cpu, "CPU model", _s.CpuName.Length > 0 ? _s.CpuName : "--");
+        Add(OverlayMetric.CpuName, IconKind.Cpu, "CPU model", _s.CpuName is { Length: > 0 } cpu ? cpu : "--");
         // temps are also valid in telemetry-only mode (#48), where Known is false
         Add(OverlayMetric.CpuTemp, IconKind.Cpu, "CPU", _s.CpuTemp > 0 ? $"{_s.CpuTemp}°" : "--");
         Add(OverlayMetric.GpuTemp, IconKind.Gpu, "GPU", _s.GpuTemp > 0 ? $"{_s.GpuTemp}°" : "--");
@@ -680,20 +680,26 @@ public sealed class OverlayForm : Form
     {
         base.OnMouseDown(e);
         if (Locked) return;   // locked = not draggable (belt-and-suspenders on top of click-through)
-        if (e.Button == MouseButtons.Left) { _dragDpi = Dpi.Of(this); _dragging = true; _dragOffset = e.Location; }
+        if (e.Button == MouseButtons.Left) { _dragDpi = Dpi.Of(this); _dragging = true; _dragMoved = false; _dragOffset = e.Location; }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (_dragging)
-            Location = new Point(Location.X + e.X - _dragOffset.X, Location.Y + e.Y - _dragOffset.Y);
+        if (!_dragging) return;
+        int dx = e.X - _dragOffset.X, dy = e.Y - _dragOffset.Y;
+        if (!_dragMoved && Math.Abs(dx) < SystemInformation.DragSize.Width && Math.Abs(dy) < SystemInformation.DragSize.Height) return;
+        _dragMoved = true;
+        Location = new Point(Location.X + dx, Location.Y + dy);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (!_dragging) return;
+        // a click is not a move: the overlay may stand on another screen only because its own is unplugged,
+        // and that must not become its new place
+        if (!_dragMoved) { _dragging = false; return; }
         MonitorPlacement.Remember(_settings, Bounds);
         _dragging = false;
         _settings.Save();

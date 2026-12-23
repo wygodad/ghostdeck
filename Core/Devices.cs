@@ -1523,9 +1523,9 @@ public static class Devices
         //   Observations: 0xD6 reads 03 only under the vendor's Extreme (the #52
         //   observation, thirteenth board); 0x34 reads 01 only in Extreme - the inverse of
         //   the GE78 canon - and we do not write it here. Tachometers 0xC8-0xCB read 00 in
-        //   every capture - RPM stays off. The factory fan tables sit at 0x73-0x78 /
-        //   0x8B-0x90, one byte past the shipped map (looks like the 1594-style shifted
-        //   layout - unverified), so the curve wizard should run before the curve editor.
+        //   every capture - RPM stays off. The fan tables are laid out as on the GE78HX: the
+        //   first speed (0x72 / 0x8A) is the one below the first threshold, the six others
+        //   follow at 0x73-0x78 / 0x8B-0x90. No wizard run here yet, so the map stays unverified.
         //   Tested via the hardware-checks path (issue #199): the numeric power test is
         //   unreadable on this Strix Point platform - two runs ended 38% and 15% faster
         //   than they started, with clean byte readbacks both times (TECHNICAL 60.6, the
@@ -2195,9 +2195,11 @@ public static class Devices
         //   RPM: the second report (Extreme with Cooler Boost, 0x98 07 -> 87) holds live
         //   tachometers at 0xC9 / 0xCB (59 = ~5390 rpm, high bytes 00); the A3XWHG owner's
         //   capture in the same issue reads AD / 93 there (~2770 / ~3270 rpm).
-        //   The factory fan tables sit at 0x73-0x79 / 0x8B-0x91, one byte past the shipped map,
-        //   as on the Stealth A16 AI+ (15FLIMS1) - unverified, so the curve wizard should run
-        //   before the curve editor.
+        //   The fan tables are laid out as on the GE78HX: six thresholds at 0x6A-0x6F / 0x82-0x87,
+        //   the first speed (0x72 / 0x8A) below the first of them, the six others at 0x73-0x78 /
+        //   0x8B-0x90; 0x79 / 0x91 hold one more value past the table. The per-second samples of
+        //   issue #464 follow this map: the GPU fan in 481 of 484, the CPU fan in 397 of 484. No
+        //   wizard run here yet, so the map stays unverified.
         //   TESTED on the same owner's two power tests (issue #464, app 1.48.0, extended runs,
         //   23 Dec 2026): every phase's bytes read back, Balanced 100/101/100 and 100/100/100.
         //   With graphics load Silent ran at 53 W / 3371 MHz / ~2430 rpm / 63 C against

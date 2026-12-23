@@ -104,20 +104,51 @@ public static class Hdr
         if (Sim) { _simState = on; return true; }
         bool any = false;
         foreach (var p in Paths().Where(p => p.Supported))
-        {
-            var s = new SetAdvancedColor
-            {
-                Header = new DeviceInfoHeader
-                {
-                    Type = SET_ADVANCED_COLOR,
-                    Size = Marshal.SizeOf<SetAdvancedColor>(),
-                    AdapterId = p.Adapter,
-                    Id = p.Id,
-                },
-                EnableAdvancedColor = on ? 1u : 0u,
-            };
-            if (DisplayConfigSetDeviceInfo(ref s) == 0) any = true;
-        }
+            if (SetOne(p.Adapter, p.Id, on)) any = true;
         return any;
+    }
+
+    private static bool SetOne(LUID adapter, uint id, bool on)
+    {
+        var s = new SetAdvancedColor
+        {
+            Header = new DeviceInfoHeader
+            {
+                Type = SET_ADVANCED_COLOR,
+                Size = Marshal.SizeOf<SetAdvancedColor>(),
+                AdapterId = adapter,
+                Id = id,
+            },
+            EnableAdvancedColor = on ? 1u : 0u,
+        };
+        return DisplayConfigSetDeviceInfo(ref s) == 0;
+    }
+
+    // ---------------- each display on its own (a game's scene and the way back) ----------------
+
+    /// <summary>One HDR-capable display and whether HDR is on.</summary>
+    public readonly record struct Screen(uint AdapterLow, int AdapterHigh, uint Id, bool On);
+
+    /// <summary>The HDR-capable displays connected now. Empty = none.</summary>
+    public static List<Screen> States() =>
+        Sim ? new() { new Screen(0, 0, 0, _simState) }
+            : Paths().Where(p => p.Supported).Select(p => new Screen(p.Adapter.LowPart, p.Adapter.HighPart, p.Id, p.Enabled)).ToList();
+
+    /// <summary>What has to be written to bring the displays back. One that is not connected now, or was not then, is left out.</summary>
+    internal static List<Screen> Changes(IReadOnlyList<Screen> before, IReadOnlyList<Screen> now) =>
+        before.Where(b => now.Any(n => n == b with { On = !b.On })).ToList();
+
+    /// <summary>Every display back to its own state. False = a display refused; <paramref name="changed"/> = something was written.</summary>
+    public static bool PutBack(IReadOnlyList<Screen> before, out bool changed)
+    {
+        changed = false;
+        bool all = true;
+        foreach (var s in Changes(before, States()))
+        {
+            if (Sim) { _simState = s.On; changed = true; }
+            else if (SetOne(new LUID { LowPart = s.AdapterLow, HighPart = s.AdapterHigh }, s.Id, s.On)) changed = true;
+            else all = false;
+        }
+        return all;
     }
 }

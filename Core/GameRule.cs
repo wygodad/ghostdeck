@@ -45,19 +45,48 @@ public static class GameMatcher
 {
     // Programs that sit in a game's folder and are not the game: they come up beside it, and a
     // game found by its folder must not count as started because of one of them.
-    private static readonly string[] HelperWords =
+    // Anywhere in the name: words that mean one thing only.
+    private static readonly string[] HelperParts =
     {
-        "crash", "unins", "setup", "install", "redist", "vcredist", "dxsetup", "dotnet", "report", "updater",
-        "easyanticheat", "eac", "battleye", "beservice", "beclient", "launcher", "helper", "overlay", "cefprocess",
-        "webhelper", "touchup", "activation", "cleanup", "config", "settings", "benchmark", "server", "editor",
-        "createdump", "vconsole", "resourcecompiler", "resourceinfo",
+        "crashreport", "crashhandler", "crashpad", "crashsend", "crashdump", "crashclient", "crashupload", "crashmonitor", "createdump",
+        "bugreport", "errorreport", "sendreport", "unins", "setup", "installer", "redist", "dotnet", "updater", "easyanticheat", "battleye", "beservice", "beclient",
+        "launcher", "helper", "overlay", "cefprocess", "touchup", "vconsole", "resourcecompiler", "resourceinfo",
+        "gameserver", "dedicatedserver", "gameconfig", "gamesettings", "leveleditor", "mapeditor", "worldeditor",
     };
+    // As a word of its own: these also sit inside the names of games ("Observer", "CrashBandicoot", "Peace").
+    private static readonly string[] HelperWords = { "eac", "server", "editor", "settings", "benchmark", "activation" };
+    // As the beginning of a word: Install64, Reporter, Configurator.
+    private static readonly string[] HelperStarts = { "install", "report", "config" };
+    // As the whole name.
+    private static readonly string[] HelperNames = { "crash", "cleanup" };
 
     /// <summary>A program that lives beside a game (an installer, a crash reporter, a launcher), judged by its name.</summary>
-    public static bool IsHelper(string process) =>
-        HelperWords.Any(w => w == "eac"
-            ? process.StartsWith("eac", StringComparison.OrdinalIgnoreCase)   // "peace", "beach" and the like are games
-            : process.Contains(w, StringComparison.OrdinalIgnoreCase));
+    public static bool IsHelper(string process)
+    {
+        if (HelperNames.Contains(process, StringComparer.OrdinalIgnoreCase)) return true;
+        if (HelperParts.Any(p => process.Contains(p, StringComparison.OrdinalIgnoreCase))) return true;
+        return Words(process).Any(w => HelperWords.Contains(w, StringComparer.OrdinalIgnoreCase) ||
+                                       HelperStarts.Any(s => w.StartsWith(s, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>The words of a program's name: "ShooterGame_EACServer64" → Shooter, Game, EAC, Server.</summary>
+    internal static List<string> Words(string name)
+    {
+        var words = new List<string>();
+        int start = 0;
+        for (int i = 0; i <= name.Length; i++)
+        {
+            bool cut = i == name.Length || !char.IsLetter(name[i])
+                       || i > start && char.IsUpper(name[i]) && (!char.IsUpper(name[i - 1]) || i + 1 < name.Length && char.IsLower(name[i + 1]));
+            if (!cut) continue;
+            if (i > start) words.Add(name[start..i]);
+            start = i < name.Length && char.IsLetter(name[i]) ? i : i + 1;
+        }
+        return words;
+    }
+
+    /// <summary>How surely a program belongs to a rule: it is the game's own program, or only sits in its folder.</summary>
+    public enum Match { None, Folder, Program }
 
     /// <summary>
     /// The rule of a running program, or null. The full path wins over the name, the name over the
@@ -66,8 +95,12 @@ public static class GameMatcher
     /// A path that is gone (the game was moved, the settings came from another computer) falls
     /// back to the name.
     /// </summary>
-    public static GameRule? Find(IEnumerable<GameRule> rules, string process, string? path, Func<string, bool>? fileExists = null)
+    public static GameRule? Find(IEnumerable<GameRule> rules, string process, string? path, Func<string, bool>? fileExists = null) =>
+        Find(rules, process, path, out _, fileExists);
+
+    public static GameRule? Find(IEnumerable<GameRule> rules, string process, string? path, out Match match, Func<string, bool>? fileExists = null)
     {
+        match = Match.Program;
         fileExists ??= System.IO.File.Exists;
         var list = rules as IReadOnlyCollection<GameRule> ?? rules.ToList();
         if (path != null && list.FirstOrDefault(r => r.Path is { Length: > 0 } p && p.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } byPath)
@@ -78,9 +111,9 @@ public static class GameMatcher
             if (path != null && r.Path is { Length: > 0 } rp && !InFolder(path, r.Folder) && fileExists(rp)) continue;
             return r;
         }
-        if (path != null && !IsHelper(process))
-            return list.FirstOrDefault(r => InFolder(path, r.Folder));
-        return null;
+        var byFolder = path != null && !IsHelper(process) ? list.FirstOrDefault(r => InFolder(path, r.Folder)) : null;
+        match = byFolder != null ? Match.Folder : Match.None;
+        return byFolder;
     }
 
     private static bool InFolder(string path, string? folder) =>

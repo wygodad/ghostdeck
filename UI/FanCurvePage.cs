@@ -1622,6 +1622,16 @@ public sealed class FanCurvePage : ThemedPage
     private bool _sweepOpen;
     private FanSweep.Result? _sweepResult;
     private CancellationTokenSource? _sweepCts;
+    private Task? _sweepTask;   // the sweep or the two-table test: app exit waits for its restore
+
+    /// <summary>App exit: stops the running test and gives its restore a bounded time. True = no test holds the controller any more.</summary>
+    public bool StopTest(bool wait)
+    {
+        if (_sweepTask is not { IsCompleted: false } run) return true;
+        try { _sweepCts?.Cancel(); } catch { }
+        if (wait) { try { run.Wait(6000); } catch { } }
+        return run.IsCompleted;
+    }
     private string _sweepStatus = "";
     private int _sweepStep, _sweepCount;
 
@@ -1852,7 +1862,7 @@ public sealed class FanCurvePage : ThemedPage
         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = false;
         Restyle(); LayoutButtons(); Invalidate();
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_start"));
-        Task.Run(() =>
+        _sweepTask = Task.Run(() =>
         {
             TwoTableTest.Result? r = null;
             try
@@ -1941,7 +1951,7 @@ public sealed class FanCurvePage : ThemedPage
         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = false;
         Restyle(); LayoutButtons(); Invalidate();
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_sweep_start"));
-        Task.Run(() =>
+        _sweepTask = Task.Run(() =>
         {
             FanSweep.Result? r = null;
             try

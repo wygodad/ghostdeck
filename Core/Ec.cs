@@ -52,6 +52,7 @@ public static class Ec
 
     private static (ManagementObject inst, ManagementClass pkg) SessionLocked()
     {
+        if (_madeUp != null) return (null!, null!);   // the test program's controller, see below
         if (_inst != null && _pkg != null) return (_inst, _pkg);
         using var searcher = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM MSI_ACPI");
         foreach (ManagementObject mo in searcher.Get()) { _inst = mo; break; }
@@ -59,6 +60,11 @@ public static class Ec
         _pkg = new ManagementClass(@"root\wmi", "Package_32", null);
         return (_inst, _pkg);
     }
+
+    // Set only by the test program (reflection): a controller made of two functions instead of the
+    // laptop's one, so everything above the single byte (retries, refusals, a profile, a curve, Fan
+    // Boost) runs as it is without touching the hardware. Never assigned by the app.
+    private static (Func<byte, byte> Read, Action<byte, byte> Write)? _madeUp = null;
 
     private static void DropLocked()
     {
@@ -204,6 +210,7 @@ public static class Ec
             }
             else WithSession((inst, pkg) => WriteWith(inst, pkg, addr, val));
             _writesTo[addr]++;
+            _lastWrite[addr] = val;
         }
     }
 
@@ -212,6 +219,10 @@ public static class Ec
     // fan mode after Fan Boost) is out of date once this number has moved: something set it since.
     private static readonly int[] _writesTo = new int[256];
     public static int WritesTo(byte addr) { lock (_wmiLock) return _writesTo[addr]; }
+
+    // The value of the newest of those writes. Means something only when WritesTo has moved.
+    private static readonly byte[] _lastWrite = new byte[256];
+    public static byte LastWriteTo(byte addr) { lock (_wmiLock) return _lastWrite[addr]; }
 
     /// <summary>
     /// Writes a fan mode that was owed, but only when nothing has written the fan mode register
@@ -413,6 +424,12 @@ public static class Ec
 
     private static void WriteWith(ManagementObject inst, ManagementClass pkg, byte addr, byte val)
     {
+        if (_madeUp is { } made)
+        {
+            ForgetLocked();
+            try { made.Write(addr, val); } finally { ForgetLocked(); }
+            return;
+        }
         using var p = pkg.CreateInstance();   // COM-backed, dispose instead of leaving it to the finalizer
         var bytes = new byte[32];
         bytes[0] = addr;
@@ -429,6 +446,14 @@ public static class Ec
 
     private static byte ReadWith(ManagementObject inst, ManagementClass pkg, byte addr)
     {
+        if (_madeUp is { } made)
+        {
+            _sent++;
+            byte got = made.Read(addr);
+            _seenVal[addr] = got;
+            _seenAt[addr] = Environment.TickCount64;
+            return got;
+        }
         using var p = pkg.CreateInstance();   // COM-backed, dispose instead of leaving it to the finalizer
         var bytes = new byte[32];
         bytes[0] = addr;

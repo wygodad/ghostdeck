@@ -58,6 +58,7 @@ public sealed partial class TrayContext : ApplicationContext
     private bool _fwDialogShown;               // the guard dialog opens at most once per run
     private bool _coolerBoost;                 // Cooler Boost (max fans) currently on
     private byte? _fanBeforeBoost;             // fan-mode byte captured before boost, restored on off
+    private int _fanBoostMark;                 // Ec.WritesTo(fan mode) when the boost began: moved = a profile or a curve was set during it, and that one counts
     private DateTime? _tempOverSince;          // when CPU/GPU first crossed the thermal-alert threshold
     private DateTime _lastTempAlert = DateTime.MinValue;
     private int _thermalBusy;                  // 1 while a background EC temperature read is in flight
@@ -445,16 +446,16 @@ public sealed partial class TrayContext : ApplicationContext
                     if (cmd.Arg == "preset")
                     {
                         if (!LoadCrosshairPreset(cmd.Arg2)) return "1|crosshair preset not found: " + cmd.Arg2;
-                        SetCrosshair(true, osd: false);
+                        SwitchCrosshair(true, osd: false);
                         return CliDone("crosshair: on (preset " + cmd.Arg2 + ")");
                     }
                     if (cmd.Arg == "code")
                     {
                         if (!ApplyCrosshairCode(cmd.Arg2)) return "1|not a GhostDeck crosshair code";
-                        SetCrosshair(true, osd: false);
+                        SwitchCrosshair(true, osd: false);
                         return CliDone("crosshair: on (code applied)");
                     }
-                    SetCrosshair(cmd.Arg == "on", osd: false);
+                    SwitchCrosshair(cmd.Arg == "on", osd: false);
                     return CliDone("crosshair: " + cmd.Arg);
                 }
                 case CliKind.TrueColor:
@@ -1057,7 +1058,7 @@ public sealed partial class TrayContext : ApplicationContext
                     var preset = p;
                     var it = new ToolStripMenuItem(preset.Name) { CheckOnClick = false };
                     SetDot(it, string.Equals(_settings.CrosshairActivePreset, preset.Name, StringComparison.OrdinalIgnoreCase));
-                    it.Click += (_, _) => { LoadCrosshairPreset(preset.Name); SetCrosshair(true, osd: true); };
+                    it.Click += (_, _) => { LoadCrosshairPreset(preset.Name); SwitchCrosshair(true, osd: true); };
                     sub.DropDownItems.Add(it);
                     _crosshairPresetItems.Add((preset.Name, it));
                 }
@@ -1717,7 +1718,8 @@ public sealed partial class TrayContext : ApplicationContext
     // One click applies every field the scene defines, in a deliberate order: profile first
     // (its recipe rewrites the fan byte), then the curve, then everything independent of the
     // EC fan state. Sub-steps run with osd: false - the scene shows ONE toast at the end.
-    private void ApplyScene(SceneDef s, ChangeSource source)
+    // skipped = settings the caller took out of the scene, each with the reason: named with the steps that failed.
+    private void ApplyScene(SceneDef s, ChangeSource source, IReadOnlyList<string>? skipped = null)
     {
         if (!Writable) { ShowState(); return; }
         Stats.CountUse(_settings, "scenes");
@@ -1725,7 +1727,7 @@ public sealed partial class TrayContext : ApplicationContext
         // Every step runs on its own: one that fails (a refused write, a display that will not
         // switch) is recorded by name and the next steps still run, so the scene applies what it
         // can. The toast, the log and the CLI then say which steps failed instead of "applied".
-        var failed = new List<string>();
+        var failed = new List<string>(skipped ?? Array.Empty<string>());
         void Step(string name, Action a)
         {
             _opError = null;
@@ -1796,7 +1798,7 @@ public sealed partial class TrayContext : ApplicationContext
                 if (!RefreshWebcamState(out string? why)) { _opError = why ?? Lang.T("log_read_fail"); return; }
                 if (wc != _webcamOn) SetWebcamState(wc, source, osd: false);
             });
-        if (s.Mic is { } mc && Microphone.State() is >= 0 and var mst && (mst == 1) != mc)
+        if (s.Mic is { } mc && Microphone.Differs(mc))
             Step("microphone", () => SetMicState(mc, source, osd: false));
         if (s.WinLock is { } wl) Step("Windows key lock", () => SetWinLockState(wl, source, osd: false));
         if (s.Touchpad is { } tp && Touchpad.State() is >= 0 and var tst && (tst == 1) != tp)
@@ -1947,10 +1949,26 @@ public sealed partial class TrayContext : ApplicationContext
     {
         if (cb == _coolerBoost) return;
         _coolerBoost = cb;
-        if (!cb) _fanBeforeBoost = null;
-        else _fanRestoreDue = null;   // a new boost: a fan mode still owed from the last one is not this one's
+        _fanBeforeBoost = null;       // off: it belonged to the boost that is over; on: started elsewhere, what was set before it is not known
+        if (cb)
+        {
+            _fanRestoreDue = null;    // a new boost: a fan mode still owed from the last one is not this one's
+            if (_device != null) _fanBoostMark = Ec.WritesTo(_device.FanMode);
+        }
         ArmBoostTimer(cb);
         UpdateCoolerBoostMenu();
+    }
+
+    /// <summary>
+    /// The fan mode that counts: the one the controller holds, and while Fan Boost runs the one it
+    /// gives way to. A profile or a curve set during the boost is newer than what was remembered
+    /// before it. Throws when the controller does not answer.
+    /// </summary>
+    private byte FanModeInForce()
+    {
+        if (_coolerBoost && Ec.WritesTo(_device!.FanMode) != _fanBoostMark) return Ec.LastWriteTo(_device.FanMode);
+        if (_coolerBoost && _fanBeforeBoost is { } before) return before;
+        using (Ec.Fresh()) return Ec.ReadByte(_device!.FanMode);
     }
 
     private void ShowReadFailed(string? why)
@@ -2131,6 +2149,7 @@ public sealed partial class TrayContext : ApplicationContext
                 {
                     // Remember the active fan mode (Silent 0x1D / auto 0x0D / curve 0x8D) so we can
                     // restore it precisely when boost is turned off.
+                    _fanBoostMark = Ec.WritesTo(_device!.FanMode);
                     try { _fanBeforeBoost = Ec.ReadByte(_device!.FanMode); } catch { _fanBeforeBoost = null; }
                     _fanRestoreDue = null;
                     wrote = Ec.SetCoolerBoost(_device!, true);
@@ -2147,9 +2166,11 @@ public sealed partial class TrayContext : ApplicationContext
                         // Clearing the boost bit alone does not always spin the fans back down on this EC —
                         // the firmware keeps them at max until the fan mode is re-asserted. Re-write the fan
                         // byte that was active before boost to hand control back to the profile / curve.
+                        // A profile or a curve set while the boost ran took that byte's place: Silent
+                        // picked during the boost has to be Silent after it, not the mode from before.
                         byte fallback = 0x0D;   // auto fan, if the recipe somehow lacks the fan byte
                         foreach (var (a, v) in _device!.Recipes[_current]) if (a == _device!.FanMode) { fallback = v; break; }
-                        byte restore = _fanBeforeBoost ?? fallback;
+                        byte restore = Ec.WritesTo(_device!.FanMode) != _fanBoostMark ? Ec.LastWriteTo(_device!.FanMode) : _fanBeforeBoost ?? fallback;
                         // noted before the attempt: a setting made by something else while this write was failing counts as "since"
                         int mark = Ec.WritesTo(_device!.FanMode);
                         try { Ec.SetFanMode(_device!, restore); _fanRestoreDue = null; }
@@ -2245,12 +2266,21 @@ public sealed partial class TrayContext : ApplicationContext
 
     private void ToggleCrosshair()
     {
-        if (_gameCrosshair == null) { SetCrosshair(!CrosshairVisible, osd: true); return; }
         // the game's own crosshair: the shortcut hides and shows it for this game only, the
         // user's switch for the rest of the time stays as it is
-        _gameCrosshairHidden = CrosshairVisible;
+        SwitchCrosshair(!CrosshairVisible, osd: true);
+    }
+
+    /// <summary>
+    /// The switch in the app (tiles, Settings, the tray menu) and the command line. While a game shows
+    /// a crosshair of its own it does what the shortcut does: hides or shows that one, for this game only.
+    /// </summary>
+    private void SwitchCrosshair(bool on, bool osd)
+    {
+        if (_gameCrosshair == null) { SetCrosshair(on, osd); return; }
+        _gameCrosshairHidden = !on;
         SyncGameCrosshair();
-        _osd.ShowProfile(OsdPrefix + Lang.T("ch_title"), Lang.T(_gameCrosshairHidden ? "st_off" : "st_on"), _gameCrosshair.ColorValue);
+        if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("ch_title"), Lang.T(on ? "st_on" : "st_off"), _gameCrosshair.ColorValue);
     }
 
     private void SetCrosshair(bool on, bool osd)
@@ -2318,6 +2348,8 @@ public sealed partial class TrayContext : ApplicationContext
     // bookkeeping (settings, history, menu dots, the Settings card) comes back to the UI thread.
     // A manual request gets a card on failure; an automatic one (a scene) only a history line.
 
+    private Task? _trueColorWork;   // the last request, so that leaving the app can wait for it
+
     /// <summary>A profile request from the UI thread; returns at once.</summary>
     private void ApplyTrueColor(int id, ChangeSource source, bool manual)
     {
@@ -2328,7 +2360,7 @@ public sealed partial class TrayContext : ApplicationContext
             if (manual) TrueColorCard(Lang.T("tc_err_disabled"));
             return;
         }
-        Task.Run(() =>
+        _trueColorWork = Task.Run(() =>
         {
             var (r, detail) = TrueColorApplyCore(id, source);
             if (manual && r is not (TrueColor.Result.Ok or TrueColor.Result.AlreadySet))
@@ -2517,18 +2549,22 @@ public sealed partial class TrayContext : ApplicationContext
         if (_current == ProfileId.Silent) return;   // a curve would drop Silent's power cap (shared byte)
         var s = _settings;
         if (s.CurveCpuTemp.Length != fc.Points || s.CurveCpuSpeed.Length != fc.Points) return;
-        using var _ec = EcBusy();
         if (!fc.SingleFan && (s.CurveGpuTemp.Length != fc.Points || s.CurveGpuSpeed.Length != fc.Points)) return;
-        try
-        {
-            Ec.WriteFanCurve(_device!, s.CurveCpuTemp, s.CurveCpuSpeed, s.CurveGpuTemp, s.CurveGpuSpeed);
-            Ec.SetFanMode(_device!, fc.AdvancedModeValue); _fanRestoreDue = null;   // a curve set on purpose: a fan mode still owed from a boost that ended is out of date
-            Ec.VerifyBackupCurveLater(_device!);
-            ChangeLog.Add(ChangeSource.Restore,
-                string.Format(Lang.T("log_curve_restore"), s.CurveName.Length > 0 ? s.CurveName : Lang.T("fc_custom")),
-                $"{_device!.FanMode:X2}={fc.AdvancedModeValue:X2}");
-        }
+        try { WriteCurveBack(s.CurveCpuTemp, s.CurveCpuSpeed, s.CurveGpuTemp, s.CurveGpuSpeed, s.CurveName, ChangeSource.Restore); }
         catch { }   // best-effort: a refused write must not disturb startup/resume
+    }
+
+    /// <summary>Puts a curve and the curve fan mode back on the controller, with a line in the history. Throws when the controller refuses.</summary>
+    private void WriteCurveBack(int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed, string name, ChangeSource source)
+    {
+        var fc = _device!.FanCurve!;
+        using var _ec = EcBusy();
+        Ec.WriteFanCurve(_device!, cpuTemp, cpuSpeed, gpuTemp, gpuSpeed);
+        Ec.SetFanMode(_device!, fc.AdvancedModeValue); _fanRestoreDue = null;   // a curve set on purpose: a fan mode still owed from a boost that ended is out of date
+        Ec.VerifyBackupCurveLater(_device!);
+        ChangeLog.Add(source,
+            string.Format(Lang.T("log_curve_restore"), name.Length > 0 ? name : Lang.T("fc_custom")),
+            $"{_device!.FanMode:X2}={fc.AdvancedModeValue:X2}");
     }
 
     // The custom borderless report popup replaced the plain tray balloon (user request).
@@ -2591,13 +2627,14 @@ public sealed partial class TrayContext : ApplicationContext
         MonitorPlacement.Forget();
         _ui?.Post(_ =>
         {
-            if (AppLifecycle.ShuttingDown) return;
+            if (AppLifecycle.ShuttingDown || _closing) return;
             if (_monitorTimer == null)
             {
                 _monitorTimer = new System.Windows.Forms.Timer { Interval = 700 };
                 _monitorTimer.Tick += (_, _) =>
                 {
                     _monitorTimer.Stop();
+                    if (_closing) return;
                     if (_overlay is { IsDisposed: false }) _overlay.OnMonitorsChanged();
                     _crosshair?.ApplySettings();
                 };
@@ -2842,6 +2879,7 @@ public sealed partial class TrayContext : ApplicationContext
             try { a(); } catch (Exception ex) { _opError = ex.Message; }
             if (_opError != null) failed.Add(name + ": " + _opError);
         }
+        ForgetGameReturn();   // during a game: what is reset here must not come back when the game ends
         // Software locks lift first - they must release even on hardware where EC writes are off.
         Step("Windows key lock", () => SetWinLockState(false, ChangeSource.Hotkey, osd: false));
         Step("touchpad", () => { if (Touchpad.State() == 0) Touchpad.Set(true); });   // keyboard-only escape hatch
@@ -2982,7 +3020,7 @@ public sealed partial class TrayContext : ApplicationContext
         SnapOverlay = SnapOverlayCorner,
         SetOverlayMonitor = SetOverlayMonitor,
         CrosshairOn = () => CrosshairVisible,
-        SetCrosshair = on => SetCrosshair(on, osd: false),
+        SetCrosshair = on => SwitchCrosshair(on, osd: false),
         ApplyCrosshairSettings = ApplyCrosshairSettings,
         SetTrueColor = id => ApplyTrueColor(id, ChangeSource.Panel, manual: true),
         SetFpsViewer = on => { _statusWantsFps = on; UpdateFpsActive(); },
@@ -4116,25 +4154,35 @@ public sealed partial class TrayContext : ApplicationContext
                 string.Format(Lang.T("log_external"), Profiles.Get(_current).Label, Profiles.Get(actual).Label));
             _current = actual;
             _profileSince = DateTime.Now;
+            _fanBeforeBoost = null;   // another program changed the profile during a boost: the fans go to that profile after it
             UpdateUi(actual);
         }
     }
 
+    private ProfileId? ProfileForPower(PowerLineStatus power) =>
+        Enum.TryParse<ProfileId>(power == PowerLineStatus.Online ? _settings.ProfileOnAC : _settings.ProfileOnBattery, out var id) ? id : null;
+
     private void ApplyForPower(PowerLineStatus power, bool osd)
     {
-        var key = power == PowerLineStatus.Online ? _settings.ProfileOnAC : _settings.ProfileOnBattery;
-        if (Enum.TryParse<ProfileId>(key, out var id))
-            SetProfile(id, osd, ChangeSource.AutoAc);
+        if (ProfileForPower(power) is { } id) SetProfile(id, osd, ChangeSource.AutoAc);
     }
 
     private void ExitApp()
     {
         // from here on a failed save opens no card: the listener is gone and a message already posted is dropped
         _closing = true;
-        EndGamesForExit();   // a scene that came on with a game goes back now: nobody is left to do it later
         if (_onSaveFailed != null) { AppSettings.SaveFailed -= _onSaveFailed; _onSaveFailed = null; }
         if (_saveCard is { IsDisposed: false } saveCard) { _saveCard = null; saveCard.Close(); }
         _poll.Stop();
+        _monitorTimer?.Stop();
+        // A power test and the two fan tests restore the controller on a background thread; ExitThread
+        // would kill it mid-sequence, so give that restore a bounded chance to finish first.
+        bool free = _main is not { IsDisposed: false } open || open.StopTests(wait: true);
+        // Same for a path test: cancel it and let its restore run before the process goes.
+        if (_bptTask is { IsCompleted: false }) { try { _bptCts?.Cancel(); free &= _bptTask.Wait(8000); } catch { } }
+        // A scene that came on with a game goes back now: nobody is left to do it later. After the
+        // tests, so that their restore does not land on top of it.
+        EndGamesForExit(free);
         DisarmProbeRetry();
         _wheelTimer?.Stop();
         _wheel?.Dispose();
@@ -4145,11 +4193,6 @@ public sealed partial class TrayContext : ApplicationContext
         DiskWrites.Stop();       // its kernel session must not outlive the app; the history file is written here
         _tray.Visible = false;
         _hotkeys.Dispose();
-        // A power test restores the controller on a background thread; ExitThread would kill it
-        // mid-sequence, so give that restore a bounded chance to finish before the window goes.
-        if (_main is { IsDisposed: false }) _main.StopPowerTest(wait: true);
-        // Same for a path test: cancel it and let its restore run before the process goes.
-        if (_bptTask is { IsCompleted: false }) { try { _bptCts?.Cancel(); _bptTask.Wait(8000); } catch { } }
         _main?.Close();
         _overlay?.Close();
         _crosshair?.Close();

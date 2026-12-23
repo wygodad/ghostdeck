@@ -463,6 +463,15 @@ public sealed class MainForm : Form
         if (_pages.TryGetValue(MainTab.Report, out var p) && p is ReportPage rp) rp.StopPowerTest(wait);
     }
 
+    /// <summary>App exit: stop every test that holds the controller, on both tabs. True = none of them runs any more.</summary>
+    public bool StopTests(bool wait)
+    {
+        StopPowerTest(wait);
+        bool free = !(_pages.TryGetValue(MainTab.Report, out var p) && p is ReportPage { TestRuns: true });
+        if (_pages.TryGetValue(MainTab.FanCurve, out var f) && f is FanCurvePage fp) free &= fp.StopTest(wait);
+        return free;
+    }
+
     /// <summary>Open Status on the Gaming sub-tab. Deep-linked from the session-report popup.</summary>
     public void ShowStatusGaming()
     {

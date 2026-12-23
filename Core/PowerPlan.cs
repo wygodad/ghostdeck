@@ -376,6 +376,17 @@ public static class PowerPlan
     public static string PutBack(AppSettings s, Guid scheme, uint ac, uint dc, out bool changed) =>
         SetModes(s, scheme, (int)ac, (int)dc, out changed);
 
+    /// <summary>
+    /// The pair to put back after a game when the laptop is on another power source by now and that
+    /// source's profile has just been set: a turbo mode the profile brings with it stays, a source
+    /// the profile says nothing about gets back what it had before the game.
+    /// </summary>
+    internal static (uint Ac, uint Dc) AfterGame((int Ac, int Dc) profile, IEnumerable<uint> offered, uint acBefore, uint dcBefore)
+    {
+        bool Brings(int mode) => mode >= 0 && offered.Contains((uint)mode);
+        return (Brings(profile.Ac) ? (uint)profile.Ac : acBefore, Brings(profile.Dc) ? (uint)profile.Dc : dcBefore);
+    }
+
     private static string SetModes(AppSettings s, Guid scheme, int acMode, int dcMode, out bool changed)
     {
         changed = false;
@@ -600,6 +611,13 @@ public static class PowerPlan
             // Pre-Win11 fallback: the (undocumented, long-lived) overlay call.
             return _setOverlay != null && _setOverlay(mode) == 0;
         }
+        catch { return false; }
+    }
+
+    /// <summary>The two power modes, each for its own source: Windows keeps one for the charger and one for the battery.</summary>
+    public static bool TrySetPowerModes(Guid ac, Guid dc)
+    {
+        try { return _setAcMode != null && _setDcMode != null && _setAcMode(ref ac) == 0 & _setDcMode(ref dc) == 0; }
         catch { return false; }
     }
 

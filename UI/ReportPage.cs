@@ -1293,6 +1293,9 @@ public sealed class ReportPage : ThemedPage
         _ptSecondary.Text = _ptRunning ? Lang.T("pt_cancel") : Lang.T("rep_restart");
     }
 
+    /// <summary>A test's worker still holds the controller (its restore included).</summary>
+    public bool TestRuns => _ptTask is { IsCompleted: false } || _ttTask is { IsCompleted: false };
+
     /// <summary>
     /// Stop a run from outside the page. The window is only ever hidden, not closed, so Dispose is
     /// not a reliable place for this. On app exit the caller waits: PowerTest's restore runs on a

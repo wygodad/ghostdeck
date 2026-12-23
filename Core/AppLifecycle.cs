@@ -93,8 +93,16 @@ public static class AppLifecycle
         catch { }
     }
 
+    /// <summary>
+    /// The text without the places it names: a file's or a folder's path carries the Windows
+    /// account's name, and in the search for games the games themselves.
+    /// </summary>
+    internal static string WithoutPaths(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text, @"(?:\b[A-Za-z]:[\\/]|\\\\)(?:[^'""<>|?*\r\n]|'(?=\w))*?(?='(?!\w)|[""<>|?*\r\n]|:line \d|$)", "(path)");
+
     /// <summary>Swallow a transient failure, record anything else. Never throws.</summary>
-    public static void Report(Exception? ex, string where)
+    /// <param name="paths">False = the entry is written without file and folder paths.</param>
+    public static void Report(Exception? ex, string where, bool paths = true)
     {
         if (ex == null || IsTransient(ex)) return;
         try
@@ -102,7 +110,7 @@ public static class AppLifecycle
             Directory.CreateDirectory(AppSettings.Dir);
             if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath);
             File.AppendAllText(LogPath,
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {ex}{Environment.NewLine}{Environment.NewLine}");
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {(paths ? ex.ToString() : WithoutPaths(ex.ToString()))}{Environment.NewLine}{Environment.NewLine}");
         }
         catch { }
     }

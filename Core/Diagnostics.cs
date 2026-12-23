@@ -29,9 +29,10 @@ public static class Diagnostics
         sb.AppendLine("Contents: ec-dump.txt (read-only EC snapshot, or the exact error it produced),");
         sb.AppendLine("wmi-interface.txt (schema registration and its source file), settings.json,");
         sb.AppendLine("changelog.json, errors.log (only when it exists).");
-        sb.AppendLine("settings.json and changelog.json are cleaned copies: the disk write alert's list of");
-        sb.AppendLine("exceptions and the text of its entries (program names, folders, file paths) are left out,");
-        sb.AppendLine("and so are the list of games and the folders with games.");
+        sb.AppendLine("settings.json, changelog.json and errors.log are cleaned copies. Left out: the disk write");
+        sb.AppendLine("alert's list of exceptions and the text of its entries (program names, folders, file paths),");
+        sb.AppendLine("the list of games, the folders with games and the text of the entries about games, and every");
+        sb.AppendLine("file and folder path in errors.log.");
         AddText(zip, "report.txt", sb.ToString());
 
         string dump;
@@ -55,12 +56,13 @@ public static class Diagnostics
         AddText(zip, "msi-wmi-blocks.txt", MsiTelemetry.Dump());   // (#48) telemetry-mode triage
         AddText(zip, "wmi-interface.txt", WmiInterfaceInfo());     // (#56) schema/plumbing triage
 
-        // settings.json and changelog.json go in as cleaned copies, never as the files themselves: the
-        // package is made to be attached to a report, and the disk write alert leaves folder paths
-        // (with the Windows account's name in them), program names and file paths in both, the games
-        // list paths and names in the first. A file
-        // that cannot be cleaned is left out, and the package says so, rather than sent as it is.
-        foreach (var (name, clean) in new (string, Func<string, string>)[] { ("settings.json", CleanSettings), ("changelog.json", CleanChangeLog) })
+        // settings.json, changelog.json and errors.log go in as cleaned copies, never as the files
+        // themselves: the package is made to be attached to a report. The disk write alert leaves folder
+        // paths (with the Windows account's name in them), program names and file paths in the first two,
+        // the games list leaves names and paths there, and an error's text can name a file. A file that
+        // cannot be cleaned is left out, and the package says so, rather than sent as it is.
+        foreach (var (name, clean) in new (string, Func<string, string>)[]
+                 { ("settings.json", CleanSettings), ("changelog.json", CleanChangeLog), ("errors.log", AppLifecycle.WithoutPaths) })
         {
             var p = Path.Combine(AppSettings.Dir, name);
             if (!File.Exists(p)) continue;
@@ -68,11 +70,8 @@ public static class Diagnostics
             // the kind of error only: an error's own text can carry the file's path, with the Windows account's name in it
             catch (Exception ex) { AddText(zip, name + ".left-out.txt", name + " was left out of this package: it could not be read and cleaned (" + ex.GetType().Name + ")."); }
         }
-        foreach (var name in new[] { "errors.log", "backup-path-test.txt" })
-        {
-            var p = Path.Combine(AppSettings.Dir, name);
-            if (File.Exists(p)) zip.CreateEntryFromFile(p, name);
-        }
+        var pathTest = Path.Combine(AppSettings.Dir, "backup-path-test.txt");
+        if (File.Exists(pathTest)) zip.CreateEntryFromFile(pathTest, "backup-path-test.txt");
     }
 
     /// <summary>
@@ -101,8 +100,12 @@ public static class Diagnostics
     {
         var entries = System.Text.Json.JsonSerializer.Deserialize<List<LogEntry>>(json) ?? throw new InvalidDataException("not a list of entries");
         for (int i = 0; i < entries.Count; i++)
-            if (entries[i].Source == ChangeSource.Disk)
-                entries[i] = entries[i] with { Detail = "(disk write alert: details left out of the diagnostic package)", Result = "" };
+            entries[i] = entries[i].Source switch
+            {
+                ChangeSource.Disk => entries[i] with { Detail = "(disk write alert: details left out of the diagnostic package)", Result = "" },
+                ChangeSource.Game => entries[i] with { Detail = "(game: details left out of the diagnostic package)", Result = "" },
+                _ => entries[i],
+            };
         return System.Text.Json.JsonSerializer.Serialize(entries);
     }
 

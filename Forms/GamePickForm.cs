@@ -26,6 +26,7 @@ public sealed class GamePickForm : ScrollCardForm
     private List<Row>? _played, _open;                // read once per view, by a worker
     private readonly HashSet<string> _stores;         // the ticks of the consent view; saved with the agreement
     private readonly List<string> _folders;
+    private bool _wholeDisk;                          // a whole disk was picked as the folder: the card says why it was not added
 
     /// <summary>The game picked: a rule already on the list, or a new one that is not on it yet. Null = the card was closed.</summary>
     public GameRule? Picked { get; private set; }
@@ -175,7 +176,8 @@ public sealed class GamePickForm : ScrollCardForm
     {
         using var dlg = new FolderBrowserDialog { ShowNewFolderButton = false };
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.SelectedPath.Length == 0) return;
-        if (!_folders.Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase)) _folders.Add(dlg.SelectedPath);
+        _wholeDisk = GameLibrary.IsWholeDisk(dlg.SelectedPath);
+        if (!_wholeDisk && !_folders.Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase)) _folders.Add(dlg.SelectedPath);
         Rerender();
     }
 
@@ -391,8 +393,13 @@ public sealed class GamePickForm : ScrollCardForm
         var addR = new Rectangle(view.X + width - addW, y, addW, btnH);
         PaintButton(g, addR, add, zone(addR, AddFolder));
         y += btnH + Ce(6 * k);
-        if (_folders.Count == 0) Text(Lang.T("gr_folders_note"), noteF, mutedB, 0);
-        else
+        if (_wholeDisk)
+        {
+            using var warnB = new SolidBrush(Theme.Amber);
+            Text(Lang.T("gr_folder_disk"), noteF, warnB, _folders.Count == 0 ? 0 : Ce(6 * k));
+        }
+        else if (_folders.Count == 0) Text(Lang.T("gr_folders_note"), noteF, mutedB, 0);
+        if (_folders.Count > 0)
         {
             string rem = Lang.T("scene_delete");
             int remW = ButtonW(g, rem), n = 0;
@@ -402,7 +409,7 @@ public sealed class GamePickForm : ScrollCardForm
                 var rr = new Rectangle(view.X + width - remW, y, remW, btnH);
                 int fw = width - remW - Ce(12 * k), fh = Ce(g.MeasureString(f, noteF, fw).Height);
                 g.DrawString(f, noteF, inkB, new RectangleF(view.X, y + Math.Max(0, (btnH - fh) / 2), fw, fh + k));
-                PaintButton(g, rr, rem, zone(rr, () => { _folders.Remove(f); Rerender(); }), tint: SoftRed);
+                PaintButton(g, rr, rem, zone(rr, () => { _folders.Remove(f); _wholeDisk = false; Rerender(); }), tint: SoftRed);
                 y += Math.Max(btnH, fh);
             }
         }
