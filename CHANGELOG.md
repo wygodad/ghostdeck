@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+### Fixed
+- **The gaming overlay no longer pauses when it refreshes the drive temperatures** - the overlay
+  asked Windows for the drive list on the window thread once every ten seconds (twenty with the
+  GhostDeck window closed), and that query takes about half a second on a busy desktop. Unless the
+  SSD alert or the SSD tray icon happened to refresh the list first, the overlay and the GhostDeck
+  window froze for that long. The overlay, and the battery-time text of the tray icon, now show
+  the last known values and refresh them in the background, as the Status tab already did.
+
 ## [1.50.0] - 2026-12-23
 
 > **Updating from 1.46 or earlier?** Download this version by hand from the Releases page. From this version the release

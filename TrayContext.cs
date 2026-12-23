@@ -2611,7 +2611,7 @@ public sealed class TrayContext : ApplicationContext
             load, ramPct, ramUsed, AppSettings.ChargeManaged(_settings.ChargeLimit) ? _settings.ChargeLimit : 0, batt, charging,
             Perf.GpuUsage(), Perf.VramUsedMb(), Perf.CpuClockMhz(),
             FpsMonitor.Current?.Fps ?? -1, FpsMonitor.Current?.FrameTimeMs ?? -1,
-            Perf.DiskTemps2().First, Perf.BatteryMinutesLeft(), Perf.DiskTemps2().Second,
+            Perf.DiskTemps2().First, Perf.BatteryMinutesLeftCached(), Perf.DiskTemps2().Second,
             Perf.IgpuUsage(), SysInfo.CpuShortName(), lost, Perf.CpuWatts(),
             _settings.HasMetric(OverlayMetric.DiskWrite) ? DiskWrites.WritingNow() : -1);
     }
@@ -3833,7 +3833,8 @@ public sealed class TrayContext : ApplicationContext
     private void UpdateTrayText()
     {
         string text = _trayBase;
-        if (Perf.BatteryMinutesLeft() is int m and > 0)
+        // runs on the window thread from every poll: the cached estimate, refreshed on a worker
+        if (Perf.BatteryMinutesLeftCached() is int m and > 0)
         {
             string t = $"{text} · ~{m / 60} h {m % 60:00} min";
             if (t.Length <= 127) text = t;

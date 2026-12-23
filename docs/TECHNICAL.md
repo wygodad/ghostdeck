@@ -3895,6 +3895,19 @@ Measured on the live app, medians of three runs, the switch itself without the r
 entering Fan curve 144 -> 26 ms, entering Status 62 -> 23 ms (first entry 273 -> 43 ms),
 entering Settings 19 -> 8 ms, Scenarios 22 -> 11 ms.
 
+**The overlay and the tray tooltip (v1.51).** Two readers had kept the blocking form on the
+window thread: the overlay's sample, built once a second by a `System.Windows.Forms.Timer`
+(`TrayContext.BuildOverlaySample`), read the drive temperatures through `Perf.DiskTemps2()`
+(= `Disks()`) and the battery estimate through `BatteryMinutesLeft()`; the tray tooltip
+(`UpdateTrayText`, every poll) read the battery estimate the same way. Whenever the disk cache
+was older than its 10 s (20 s with nothing on screen) and no worker had refreshed it in the
+meantime - the SSD alert and the SSD tray icon do, when they are on - the overlay's tick waited
+for the storage query. Measured in the preview tool with an empty cache: `DiskTemps2()` 460-550 ms
+before, 2-3 ms after; the background refresh it starts has the list ready about a second later.
+`DiskTemps2()` now reads `DisksCached()`, and both callers use `BatteryMinutesLeftCached()`. The
+cached readers start their own refresh when stale, so the overlay keeps its values fresh without
+depending on the other two features; what it shows is at most one cache period old, as before.
+
 ## 76. The fan rings show the curve target, not the fan speed (v1.38)
 
 The two percentage rings on Status (and the history chart "Fan curve target (%)", the overlay item

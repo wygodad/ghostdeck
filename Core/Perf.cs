@@ -591,10 +591,14 @@ internal static class Perf
         return -1;
     }
 
-    /// <summary>Temperatures of the first two disks in Windows order (-1 = not reporting) - the overlay's SSD metric.</summary>
+    /// <summary>
+    /// Temperatures of the first two disks in Windows order (-1 = not reporting) - the overlay's
+    /// SSD metric. The overlay samples on the window thread once a second, so this reads the
+    /// cached list (<see cref="DisksCached"/>) and never waits for the storage query.
+    /// </summary>
     public static (int First, int Second) DiskTemps2()
     {
-        var d = Disks();
+        var d = DisksCached();
         return (d.Count > 0 ? d[0].TempC : -1, d.Count > 1 ? d[1].TempC : -1);
     }
 
