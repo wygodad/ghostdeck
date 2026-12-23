@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.50.0] - RELEASE-DATE
 
 > **Updating from 1.46 or earlier?** Download this version by hand from the Releases page. From this version the release
 > file is named `GhostDeck-win-x64-net10.exe`, so the updater in 1.46 and earlier opens the release page instead of
@@ -40,10 +40,6 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   all drives and all programs together. The JSON and CSV exports have it too (`diskWrittenBytes`, `disk_written_bytes`).
 
 ### Changed
-- **The arrows that move a drive's bars by a week are rounded buttons** that light up under the pointer, and so is
-  "Today" beside them.
-- **Settings → Automation is about equally long in both columns**: the alerts and the automation pause on the left; the
-  scene schedule, the disk write alert and the weekly summary on the right.
 - **GhostDeck runs on .NET 10.** Microsoft ended support for .NET 8 on 10 November 2026; .NET 10 is its long-term support
   release, with fixes until November 2028. GhostDeck now needs the .NET 10 Desktop Runtime instead of .NET 8. Updating
   from 1.47 or 1.48 in the app: if the computer does not have .NET 10 yet, a card offers to install it together with the
@@ -56,32 +52,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   keeps running, and after the restart *Check now* and *Install* go straight through.
 - **New FAQ entry:** what to do when, after an update, a Microsoft window asks to install .NET instead of GhostDeck
   starting ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
-
-### Fixed
-- **Status → Disks: a disk without a drive letter stands after the others**, not before disk C.
-- **The report after a game no longer writes its last line under the buttons** when the figures are long: the line gets
-  smaller letters, or goes without the number of frames, which Status → Gaming shows.
-- **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
-  Such a check no longer counts as done either, so the next start of the app checks again.
-- **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
-  .NET installer alike, instead of staying at the same percent.
-- **The switch *Write to both fan tables (experimental)* keeps the second fan table safe when the laptop does not answer
-  once.** Switching it on reads and saves the second table first; if that read fails, the switch stays off and nothing is
-  written. Switching it off forgets the saved table only once it is back in the laptop; if that write fails, the copy is
-  kept and switching on and off again tries once more. The switch also no longer stays on screen in the *In action* view.
-- **The two-table test does not start when the fan tables cannot be read first**, on the Report page and on the Fan curve
-  page, so it never leaves its flat test curves behind with nothing to put back.
-- **The fan sweep on a single-fan laptop no longer reports a missing reading for fan 2.**
-- **The switch *Write to both fan tables (experimental)* no longer covers the *Report fan curve* button** where its label
-  is long (Polish at 100 % scale, for example): when the row is too narrow, the switch moves to its own row above.
-- **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.
-- **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
-  @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
-  BIOS reads `E16V3INV.102` (EC `16V3ENV1`) showed as unsupported. Any three letters after the board code are accepted now,
-  and the board code leads such a unit to its model as before.
-
-### Changed
 - **Columns of the disk charts have rounded tops**, on Status → Disks and in the Dashboard widget *Disk writes, hours*.
+- **The arrows that move a drive's bars by a week are rounded buttons** that light up under the pointer, and so is
+  "Today" beside them.
+- **Settings → Automation is about equally long in both columns**: the alerts and the automation pause on the left; the
+  scene schedule, the disk write alert and the weekly summary on the right.
+- **FAQ: why a custom fan curve can't run in Silent** ([#437](../../discussions/437)) - with a table of the values and an
+  animation.
 - **GF63 Thin 9SC is a single-fan model in the curve editor** (`16R3EMS1`, model database 20270125,
   [#368](../../issues/368)) - the laptop has one fan, so the editor shows one curve and writes it to the first fan table,
   and the switch *Write to both fan tables (experimental)* is offered under it, as on every other single-fan model.
@@ -116,8 +93,6 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   Stealth 15M A11UEK (`1563EMS1`, [#442](../../issues/442), thanks @azurebamboo) - all four match; Titan GT77HX 13VH
   (`17Q2IMS1`, [#438](../../issues/438), thanks @Halbouny) - Balanced, Extreme and Super Battery match. The owners join the
   models' credits.
-- **FAQ: why a custom fan curve can't run in Silent** ([#437](../../discussions/437)) - with a table of the values and an
-  animation.
 - **Names and credits** (model database 20270118): Thin GF63 12VE / 12UCX gains the name 12VF (`16R8IMS1`,
   [#434](../../issues/434), thanks @enderbird), GF65 Thin 10SD / 10SDR / 10SE gains the name 10SER (`16W1EMS2`,
   [#436](../../issues/436), thanks @drivesave01plm-gif) - both owners' captures match the recipes in all four
@@ -163,6 +138,29 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   @kilimon) - a second owner's backup path test on 1.48.0 passed after a cold boot with no MSI software, and its curve step
   showed the fan following the raised table (3106 to 3701 rpm while the processor cooled), so the fan-curve editor is now
   available on this model ([BACKUP-PATH.md](docs/BACKUP-PATH.md)). The owner joins the model's credit.
+
+### Fixed
+- **Status → Disks: a disk without a drive letter stands after the others**, not before disk C.
+- **The report after a game no longer writes its last line under the buttons** when the figures are long: the line gets
+  smaller letters, or goes without the number of frames, which Status → Gaming shows.
+- **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
+  Such a check no longer counts as done either, so the next start of the app checks again.
+- **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
+  .NET installer alike, instead of staying at the same percent.
+- **The switch *Write to both fan tables (experimental)* keeps the second fan table safe when the laptop does not answer
+  once.** Switching it on reads and saves the second table first; if that read fails, the switch stays off and nothing is
+  written. Switching it off forgets the saved table only once it is back in the laptop; if that write fails, the copy is
+  kept and switching on and off again tries once more. The switch also no longer stays on screen in the *In action* view.
+- **The two-table test does not start when the fan tables cannot be read first**, on the Report page and on the Fan curve
+  page, so it never leaves its flat test curves behind with nothing to put back.
+- **The fan sweep on a single-fan laptop no longer reports a missing reading for fan 2.**
+- **The switch *Write to both fan tables (experimental)* no longer covers the *Report fan curve* button** where its label
+  is long (Polish at 100 % scale, for example): when the row is too narrow, the switch moves to its own row above.
+- **Status → Disks at 125, 140, 150 and 175 % scaling** - the tails of letters such as g, p and y were cut by a pixel.
+- **A GS66 Stealth 10UH with a BIOS named `E16V3INV` is recognised on the backup path** ([#415](../../issues/415), thanks
+  @paehler) - the backup path read the board code only from BIOS versions ending in `MS` (`E16V3IMS.111`), so a unit whose
+  BIOS reads `E16V3INV.102` (EC `16V3ENV1`) showed as unsupported. Any three letters after the board code are accepted now,
+  and the board code leads such a unit to its model as before.
 
 ## [1.48.0] - 2026-12-05
 ### Added
