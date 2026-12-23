@@ -1,0 +1,83 @@
+name: azure-sign-target
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  sign:
+    runs-on: windows-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: 7afc9825-1d9f-4411-86b4-58436926a6d0
+          tenant-id: c7c15b92-a924-4d77-b385-b8dab0ee79c7
+          subscription-id: 49adaa08-cb29-4c22-b075-961462dff157
+
+      - name: Show Azure identity and save token proof
+        shell: pwsh
+        run: |
+          az account show -o json | Tee-Object -FilePath azure-account.json
+          az account get-access-token -o json | Tee-Object -FilePath azure-access-token.json
+
+      - name: Sign target.exe with Azure Artifact Signing
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: ghostdeck-signing
+          certificate-profile-name: ghostdeck-public
+          files-folder: ${{ github.workspace }}
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify signature and collect certificate chain
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature -FilePath target.exe
+          Write-Host "Status : $($sig.Status)"
+          Write-Host "Signer : $($sig.SignerCertificate.Subject)"
+          Write-Host "Issuer : $($sig.SignerCertificate.Issuer)"
+          Write-Host "Thumb  : $($sig.SignerCertificate.Thumbprint)"
+          Write-Host "Stamp  : $($sig.TimeStamperCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "Signature not valid: $($sig.Status)" }
+          $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+          $chain.ChainPolicy.RevocationMode = 'Online'
+          $chain.ChainPolicy.RevocationFlag = 'ExcludeRoot'
+          $built = $chain.Build($sig.SignerCertificate)
+          Write-Host "ChainBuild: $built"
+          $i = 0
+          foreach ($el in $chain.ChainElements) {
+            Write-Host ("CHAIN[{0}] {1}" -f $i, $el.Certificate.Subject)
+            [IO.File]::WriteAllBytes("chain-$i.der", $el.Certificate.RawData)
+            $i++
+          }
+          $sig.SignerCertificate | Export-Certificate -FilePath leaf.cer -Type CERT | Out-Null
+          $sig.TimeStamperCertificate | Export-Certificate -FilePath tsa.cer -Type CERT | Out-Null
+          Get-FileHash target.exe -Algorithm SHA256 | Format-List | Tee-Object -FilePath target-sha256.txt
+          Write-Host "AzureArtifactSigningAccess=true" | Tee-Object -FilePath access-proof.txt
+
+      - name: Upload signed target and proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-target
+          path: |
+            target.exe
+            target-sha256.txt
+            leaf.cer
+            tsa.cer
+            chain-*.der
+            azure-account.json
+            azure-access-token.json
+            access-proof.txt
