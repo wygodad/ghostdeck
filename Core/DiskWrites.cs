@@ -2065,7 +2065,7 @@ internal static unsafe class DiskWrites
         var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         lock (_lock)
         {
-            disks = _disks.Where(d => d.Number < DetachedFrom).OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).Select(d => (d.Number, d.Letters, d.Model)).ToList();
+            disks = _disks.Where(d => d.Number < DetachedFrom).OrderBy(d => d.Letters.Length == 0).ThenBy(d => d.Letters, StringComparer.Ordinal).ThenBy(d => d.Number).Select(d => (d.Number, d.Letters, d.Model)).ToList();
             foreach (var f in _files.Values)
             {
                 if (f.System || f.Program.Length == 0) continue;

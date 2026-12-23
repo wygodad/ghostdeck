@@ -985,7 +985,7 @@ public sealed partial class StatusPage
 
     // The disks in the order people know them by: C, D, ... then those without a letter; only = one disk's number, -1 = all.
     private static List<DiskWrites.DiskStat> DisksInOrder(int only = -1) =>
-        DiskWrites.Disks().Where(d => only < 0 || d.Number == only).OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).ToList();
+        DiskWrites.Disks().Where(d => only < 0 || d.Number == only).OrderBy(d => d.Letters.Length == 0).ThenBy(d => d.Letters, StringComparer.Ordinal).ThenBy(d => d.Number).ToList();
 
     private static string DiskTitle(DiskWrites.DiskStat d) =>
         string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString());

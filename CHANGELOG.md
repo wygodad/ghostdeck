@@ -58,6 +58,7 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   starting ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 
 ### Fixed
+- **Status → Disks: a disk without a drive letter stands after the others**, not before disk C.
 - **The report after a game no longer writes its last line under the buttons** when the figures are long: the line gets
   smaller letters, or goes without the number of frames, which Status → Gaming shows.
 - **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
