@@ -15,29 +15,32 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Status → Disks answers six more questions.** Under a drive's bars: how the week compares with the one before it, in
   percent, and the day the drive was written to most, with its date. New cards show at what hour of the day the most is
   written (the average of the last seven days) and who writes to each drive (programs, Windows itself, program not
-  identified). In the list for the last hour and for today, a program that was not among yesterday's ten is marked "new".
+  identified). In the list for the last hour and for today, a program that was not among yesterday's ten, although it has
+  written enough to be, is marked "new".
   A card under the list names the eight single files written to most in seven days, each with its program and folder. All
   of it is read from the history the app already keeps; "who writes", the mark and the files need *Track files and
   programs*.
 - **Status → Disks: the last seven days hour by hour.** A card per drive with one square for every hour of the last seven
   days: the more was written, the brighter the square, in fixed steps from under 100 MB to over 20 GB. Pointing at a
   square names its day, hour and amount.
-- **Each drive's temperature** on its card in Status → Disks, beside the rate of writing; amber from 70 °C.
+- **Each drive's temperature** on its card in Status → Disks, beside the rate of writing, when the drive reports it; amber
+  from 70 °C.
 - **Save or copy this view**, a button in Status → Disks: the drives, their days and hours and the programs as a picture
-  (PNG), or the same figures as text in the clipboard, for a report or a forum post. Your Windows user name is replaced
-  by "…" in the folder paths; other folder names are shown as they are. A camera in the corner of each drive's card does
-  the same for that one card.
+  (PNG), or the main figures (totals, days, records, programs) as text in the clipboard, for a report or a forum post.
+  Your Windows user name is replaced by "…" in the folder paths; other folder names are shown as they are. A camera in the
+  corner of each drive's card does the same for that one card.
 - **The disk write alert can watch a whole disk.** A third limit in Settings → Automation, for everything written to one
   disk since midnight by all programs together: 30, 50, 100, 200, 500 or 1000 GB, off by default. It needs no file
   tracking; with tracking on, the card also names the three programs that wrote most. Each disk is reported once a day.
 - **A weekly disk summary**, a card for the calendar week that ended: what was written to each disk, the change against
   the week before, the seven days as bars and the three programs that wrote most. Off by default (Settings → Automation →
-  *Weekly disk summary*); it waits while a game or another full-screen program is open. *Last week's summary* in Status →
+  *Weekly disk summary*); it waits while a game or another program fills the whole screen. *Last week's summary* in Status →
   Disks opens it at any time, and the camera on the card saves it as a picture (PNG).
 - **What is written to the disks, in the gaming overlay**: a new row *Disk write* in MB/s, all drives together (Settings →
   Gaming, off by default).
 - **What was written to the disks during a game**, in the report after the game: the amount and the average per second,
-  all drives and all programs together. The JSON and CSV exports have it too (`diskWrittenBytes`, `disk_written_bytes`).
+  all drives and all programs together. The JSON and CSV exports have the amount too (`diskWrittenBytes`,
+  `disk_written_bytes`).
 
 ### Changed
 - **GhostDeck runs on .NET 10.** Microsoft ended support for .NET 8 on 10 November 2026; .NET 10 is its long-term support
@@ -149,15 +152,24 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **The report after a game no longer writes its last line under the buttons** when the figures are long: the line gets
   smaller letters, or goes without the number of frames, which Status → Gaming shows.
 - **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
-  Such a check no longer counts as done either, so the next start of the app checks again.
+  Such a check no longer counts as the day's check either: when one is due, the next start of the app tries again.
 - **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
   .NET installer alike, instead of staying at the same percent.
 - **The switch *Write to both fan tables (experimental)* keeps the second fan table safe when the laptop does not answer
   once.** Switching it on reads and saves the second table first; if that read fails, the switch stays off and nothing is
   written. Switching it off forgets the saved table only once it is back in the laptop; if that write fails, the copy is
   kept and switching on and off again tries once more. The switch also no longer stays on screen in the *In action* view.
-- **The two-table test does not start when the fan tables cannot be read first**, on the Report page and on the Fan curve
-  page, so it never leaves its flat test curves behind with nothing to put back.
+- **The two-table test and the fan sweep give the fans back even when the laptop refuses a write.** The fan tables and the
+  fan mode go back separately, in up to three tries. If the tables cannot be written at all, the fan goes back to its
+  automatic mode, in which the laptop does not use the test's flat curves. If something could not be put back, a message
+  says so and what to do.
+- **Both tests put back what the laptop held.** With the fan-curve switch off, the curves read from the laptop before the
+  test come back, not the points drawn in the editor. The two-table test does not start when the fan tables or the
+  temperatures cannot be read first, and neither test starts when the switch from Silent to Balanced did not go through.
+- **Status → Disks: the dates over an earlier week's bars are no longer cut in a narrow window** when they carry the year,
+  as they do from 1 January.
+- **A disk write alert's card that waited behind another card past midnight says the date**, not only the time, so its
+  "today" is not taken for the day it is read on.
 - **The fan sweep on a single-fan laptop no longer reports a missing reading for fan 2.**
 - **The switch *Write to both fan tables (experimental)* no longer covers the *Report fan curve* button** where its label
   is long (Polish at 100 % scale, for example): when the row is too narrow, the switch moves to its own row above.

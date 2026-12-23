@@ -743,7 +743,7 @@ The card is as wide as its three buttons need in the current language (`NetRunti
 How it works (v1.47.0, `Core/Updater.cs`, `Core/DotNetRuntime.cs`, `Forms/NetRuntimeCard.cs`):
 
 - **How a release says which .NET it needs.** The asset name. `GhostDeck-win-x64.exe` runs on the .NET this build runs on; `GhostDeck-win-x64-net{N}.exe` needs the .NET {N} Desktop Runtime. When a release carries both, the plain one wins. Versions up to 1.46 know only the plain name: for a release without it they find no asset, replace nothing and open the release page, as at the 1.35 migration.
-- **Whether the computer has it.** The answer the .NET host in the new exe would give at launch (from 1.50.0, `DotNetRuntime.HasDesktop`). The host uses one install location, chosen in its own order: the `DOTNET_ROOT_X64` or `DOTNET_ROOT` environment variable, when its folder exists (the host passes over one whose folder is missing); else `InstallLocation` under `HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64`, read from the 32-bit registry view, where the installers write it, and taken as it is even when that folder is gone; else `Program Files\dotnet` (`Program Files\dotnet\x64` for an x64 app on ARM64). In that one place `shared\Microsoft.WindowsDesktop.App` must hold a released `{N}.x.y`, and `shared\Microsoft.NETCore.App` the version that desktop runtime asks for in its own `Microsoft.WindowsDesktop.App.runtimeconfig.json` (the same major.minor, that patch or a later one). A preview or release candidate such as `10.0.0-rc.1` does not count (the host does not take it for a release), and only folders that contain the framework's `.deps.json` count, so a folder left half-written by a failed install does not either. 1.47 and 1.48 checked the `Microsoft.WindowsDesktop.App` folder only, in the registry location or Program Files.
+- **Whether the computer has it.** The answer the .NET host in the new exe would give at launch (from 1.50.0, `DotNetRuntime.HasDesktop`). The host uses one install location, chosen in its own order: the `DOTNET_ROOT_X64` or `DOTNET_ROOT` environment variable, when its folder exists (the host passes over one whose folder is missing); else `InstallLocation` under `HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64`, read from the 32-bit registry view, where the installers write it, and taken as it is even when that folder is gone; else `Program Files\dotnet` (`Program Files\dotnet\x64` for an x64 app on ARM64). In that one place `shared\Microsoft.WindowsDesktop.App` must hold a released `{N}.x.y`; of several the host takes the lowest minor version with its highest patch and starts no older one instead, so only that one is judged. `shared\Microsoft.NETCore.App` must hold the version that desktop runtime asks for in its own `Microsoft.WindowsDesktop.App.runtimeconfig.json` (the same major.minor, that patch or a later one). A preview or release candidate such as `10.0.0-rc.1` does not count (the host does not take it for a release), and only folders that contain the framework's `.deps.json` count, so a folder left half-written by a failed install does not either. 1.47 and 1.48 checked the `Microsoft.WindowsDesktop.App` folder only, in the registry location or Program Files.
 - **Which installer.** Microsoft's release metadata of the channel, `https://builds.dotnet.microsoft.com/dotnet/release-metadata/{N}.0/releases.json`: the newest release's `windowsdesktop` file `windowsdesktop-runtime-win-x64.exe` (rid `win-x64`), with its URL and SHA-512. The channel in the file must be `{N}.0`, the URL must be https on a `microsoft.com` host. No version or address is compiled in, so a later patch is picked up as Microsoft publishes it.
 - **A download that stops.** Both downloads, the update and the .NET installer, read the body in parts with a 60-second limit per read (from 1.50.0, `Updater.ReadOrStall`): a connection that sends nothing for a minute without closing ends the download with an error, and the page says so, instead of staying at the same percent for good. The client's overall timeout covers only the time until the headers arrive.
 - **What is checked before it runs.** The file is downloaded next to the GhostDeck exe and held open for reading (writers locked out) from the check until the installer has finished, as the update file is. It runs only when its SHA-512 equals the metadata's and its Authenticode signature verifies (WinVerifyTrust, as for the update itself, §23) with `Microsoft Corporation` as the organization (`O=`) of both the signer certificate and its issuer. Not the signer's common name: the .NET installers are signed as `CN=.NET, O=Microsoft Corporation` by `Microsoft Code Signing PCA 2011` / `2024` (checked on the 6.0, 8.0, 9.0 and 10.0 desktop runtime installers); only old ones, such as 3.1, carried `CN=Microsoft Corporation`.
@@ -4600,19 +4600,32 @@ and the composition of the findings are in FAN-CURVE.md §7a. Mains only; refuse
 85 °C CPU or 75 °C GPU and stops itself at 92 °C: a hot machine holds its fans up on its own and
 the pairs then read alike, while a gaming laptop idles at 70-85 °C with nothing running, so the gate
 sits above that and the run is kept short (about 2.5 min) instead of asking for a temperature such
-a laptop never reaches. On the Fan curve page the restore puts table 1 back as the page has it and
-table 2 as the controller held it just before the run. Runs share the sweep's history file and
-picker (`Kind` = 1, marked 2×).
+a laptop never reaches. No reading means no start: a failed read is not taken for a cold machine. On
+the Fan curve page the restore puts both tables back as the controller held them just before the run;
+only while the fan-curve switch is on does table 1 come from the page, which is what that curve is.
+Runs share the sweep's history file and picker (`Kind` = 1, marked 2×).
+
+**Giving the fans back** (`Core/FanRestore.cs`; both pages' two-table test and the fan sweep). The
+tables and the fan-mode byte are two steps, each tried up to three times, half a second apart; what
+has gone through is not written again. The firmware reads the tables only in Advanced fan mode, so
+once the byte is back the fan is out of the test even while a table is not. When the mode found
+before the run was Advanced itself, the byte waits for the tables, and if they never go through it is
+set to the automatic mode (`0x0D`): the test's flat curves are not left in force. The three tries fit
+into the six seconds the closing app waits for a run. When not all of it went back, the page
+re-applies the curve the settings record as live (`RestoreActiveCurve`), shows a card
+(`tt_restore_fail`: switch to another profile and back, or restart the laptop) and the change history
+says so. From Silent both tests switch to Balanced first and start only when that went through
+(`tt_start_fail`).
 
 **The Report sub-tab** (`UI/ReportPage.cs`, `_sub` = 3, `MainForm.ShowReport(3)`) wraps the same
 `TwoTableTest.Run` the way the power test is wrapped: intro, warning card, the six pairs as step
 rows with what each one separates, a consent box, Start / Cancel / Start over, a bar that follows
 the clock between the per-pair callbacks, then the outcome line, the findings, the table of pairs
 and where the report went. The run restores on its worker: both tables and the mode byte are read
-before the first write and written back in the worker's `finally` (`Ec.WriteFanCurve(...,
-bothTables: true)` + `Ec.SetFanMode`), so closing the window or the app - which waits for it through
-`StopPowerTest` - cannot leave a flat curve behind; Silent is switched to Balanced for the run and
-returned afterwards, and a failed pre-read falls back to the profile path (`RestoreActiveCurve`).
+before the first write - when that fails, the run does not start - and written back in the worker's
+`finally` through `FanRestore` (above), so closing the window does not end the run's cleanup, and the
+app waits for it through `StopPowerTest`. Silent is switched to Balanced for the run and returned
+afterwards.
 The result goes to `fan-sweeps.json` through `FanSweepHistory.AddTwoTable` (the Fan curve picker
 re-reads it, `ReloadSweepHistory`), the report to the clipboard and to
 `ghostdeck-two-table-test-<fw>-<stamp>.txt` on the Desktop, and *Finish & open GitHub* opens
@@ -5484,10 +5497,11 @@ drive that reports none has nothing there. Where the word "temperature" would ru
 narrow card, a long language), the figure stands alone.
 
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
-seven days at a time; the caption then names the days ("16.11 - 22.11"), and "Today" brings the
-window back in one click. The last thirty days come from the current file, older days from the
-archive (`DiskWrites.Daily` with `back`); the left arrow stops at the first day ever counted
-(`FirstDay`).
+seven days at a time; the caption then names the days ("16.11 - 22.11", with the year when it is not
+this one: "23.12 - 29.12.2026"), and "Today" brings the window back in one click. Where the buttons
+leave too little room for the words, the days stand there alone. The last thirty days come from the
+current file, older days from the archive (`DiskWrites.Daily` with `back`); the left arrow stops at the
+first day ever counted (`FirstDay`).
 
 The arrows, "Today" and the camera in the card's corner (below) are painted buttons
 (`UI/StatusDisksButtons.cs`): a rounded frame with an open arrow with round ends in it. They are part
@@ -5648,13 +5662,15 @@ small files whose names are not kept. The menu behind "···" is the one of a f
 menu of two lines:
 
 - *Save as a picture (PNG)*: the drives' cards, the average day, the week map, who writes, and the
-  programs of the range picked above the list. It is drawn by the page's own `LayoutDisks`, told to
+  programs of the range picked above the list (with "not identified" as the only row when no program is
+  known yet, as on the page). It is drawn by the page's own `LayoutDisks`, told to
   start lower and to leave out what can be clicked (`_diskShotTop`), so the picture cannot drift from
   the page. The theme and the width are the page's. The drawing goes to a memory surface of the
   screen's kind and is copied from there: text drawn straight on a bitmap has its edges mixed with
   black, which shows in the light theme.
-- *Copy as text*: the same figures as lines beginning with "- ", a list on GitHub and readable
-  anywhere else.
+- *Copy as text*: the main figures as lines beginning with "- ", a list on GitHub and readable
+  anywhere else: each drive's totals, days, record and wear, and the programs. The average day, the
+  week map and who writes are in the picture only.
 
 Both begin with a line that lets them stand on their own: GhostDeck's version, the laptop, the
 firmware, the date and time. In folder paths the folder under `Users` becomes "…", and so does the
@@ -5742,7 +5758,8 @@ says was written to it since midnight, by everything together (`CheckDiskLimit`,
 pass). It therefore works with file tracking off and knows no exceptions. A disk is reported once a
 day, remembered by its identity and not by its number (`"D|…"` in `_alerted`, kept in the history file
 like the other reports), so neither a restart nor a drive that comes back under another number repeats
-it; at midnight it is forgotten. The report (`WriteAlert.DiskLimit` above 0) names the disk, the amount
+it; at midnight it is forgotten. An identity without a serial number fits every drive of the same model
+and size, so there the number is remembered with it: two equal USB sticks are reported one each. The report (`WriteAlert.DiskLimit` above 0) names the disk, the amount
 and the limit, and with tracking on the three programs that wrote most to that disk today
 (`WriteAlert.Top`). It takes the same three ways: the on-screen message, the card, the line in the
 change history. The card's second button is "Alert settings", since there is no program to leave out.
@@ -5769,7 +5786,8 @@ the list of exceptions. The corner cross only closes it. One card is open at a t
 (`TrayContext.ShowNextDiskAlertCard`): alerts can follow each other a minute apart, and cards
 opened at the same spot would hide each other. The next card opens when the one before it is
 closed; a card that waited two minutes or more starts with the time of its alert, because "the
-last hour" in its sentence is the hour as it was then. A subject put on the list of exceptions
+last hour" in its sentence is the hour as it was then, and one that waited past midnight with the date
+as well, because of the "today" in it. A subject put on the list of exceptions
 while its card waited gets no card.
 
 **Exceptions** (`DiskAlertSkip`, `DiskWrites.AlertSkipped`): a program by its name, with or
@@ -5961,7 +5979,9 @@ and a week without figures gets a card that says so.
 Settings → Gaming): what is being written to all connected drives together, over the engine's last three
 seconds (`DiskWrites.WritingNow`). It is written in MB/s up to a gigabyte, so the unit does not change
 from one second to the next. The label stays in English like the other labels of the overlay. The sample
-asks for the figure only while the row is switched on.
+asks for the figure only while the row is switched on, and reads what the engine published after its last
+reading of the counters: it never waits for the engine's lock, which a save of a long history can hold for
+tens of milliseconds.
 
 ![The overlay with every item on, "Disk write" among them](images/overlay_items.png)
 

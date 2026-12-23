@@ -151,7 +151,14 @@ first; if your fan follows table 1 only, the switch changes nothing for you.
   next on and off tries again.
 - The two-table test (on the Report page and on the Fan curve page) starts only when both tables
   (and, on the Report page, the fan-mode byte) could be read first: without them there would be
-  nothing to put back, so a failed read means no run and nothing written.
+  nothing to put back, so a failed read means no run and nothing written. It does not start
+  without a reading of the temperatures either, nor when the switch from Silent to Balanced did
+  not go through.
+- After the run the tables and the fan-mode byte go back separately, in up to three tries half a
+  second apart (`Core/FanRestore.cs`). The firmware reads the tables only in Advanced fan mode, so
+  the byte alone takes the fan out of the test. If Advanced mode was on before the run and the
+  tables cannot be written, the byte goes to the automatic mode instead, never back to Advanced
+  over the test's flat curves. When not all of it went back, the app says so and what to do.
 - With the switch on, `Ec.WriteFanCurve` copies the Fan 1 temperatures and speeds into the Fan
   2 tables for every normal write. The two-table test writes its own pairs regardless of the
   switch and restores both tables afterwards.
@@ -159,7 +166,7 @@ first; if your fan follows table 1 only, the switch changes nothing for you.
   the fan tables the way the vendor's software does: on a single-fan entry the Fan 1 tables
   only. The two-table test writes both temperature tables (`0x6A`-`0x70`, `0x82`-`0x88`, with
   the board's own values), both speed tables (`0x72`-`0x78`, `0x8A`-`0x90`, flat) and the
-  fan-mode byte `0xD4`, six times, then writes all of them back as read before the run. The
+  fan-mode byte `0xD4`, six times, then writes all of them back as they were before the run. The
   switch adds the Fan 2 tables to every normal curve write and writes the saved Fan 2 tables
   back when it goes off. Both list these addresses on screen before the first write; nothing
   else is touched, and nothing is written on laptops without a curve entry.

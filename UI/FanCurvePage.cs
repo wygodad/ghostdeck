@@ -1785,8 +1785,9 @@ public sealed class FanCurvePage : ThemedPage
         if (!Editable || _dev == null || _fc == null) return;
         var dev = _dev; var fc = _fc;
         // the readings that gate the start: a warm machine holds its fans up by itself
-        if (!Ec.TryReadHw(dev, out var hw)) hw = default;
-        if (TwoTableTest.Blocked(dev, hw) is { } why)
+        // (no reading is no permission: zeros would pass the temperature limits)
+        bool read = Ec.TryReadHw(dev, out var hw);
+        if ((TwoTableTest.Blocked(dev, hw) ?? (read ? null : "tt_start_fail")) is { } why)
         {
             using var no = new GhostCardForm("//FAN CURVE", Lang.T("tt_title"), Lang.T(why), Lang.T("gen_ok"), "", () => { });
             no.ShowOver(FindForm());
@@ -1817,10 +1818,11 @@ public sealed class FanCurvePage : ThemedPage
             ask.ShowOver(FindForm());
         if (!go) return;
 
-        // what to put back: table 1 as the page has it (the editor's curve, or the profile's), and
-        // table 2 exactly as the controller holds it NOW - on a single-fan entry the page never
-        // reads or writes that table, so its own arrays would not describe it. Read before the
-        // profile changes; when it cannot be read the test does not start and nothing is written.
+        // what to put back: both tables exactly as the controller holds them NOW. Only while the
+        // custom curve is on does table 1 come from the page, which is what that curve is; with the
+        // curve off the page may hold points nobody applied. Table 2 is always the controller's: on
+        // a single-fan entry the page never reads or writes it. Read before the profile changes;
+        // when it cannot be read the test does not start and nothing is written.
         bool wasOn = _enable.Checked;
         int[] ct = (int[])_cpuT.Clone(), cs = (int[])_cpuS.Clone(), gt, gs;
         (int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed)? now = null;
@@ -1831,8 +1833,9 @@ public sealed class FanCurvePage : ThemedPage
                 no.ShowOver(FindForm());
             return;
         }
+        if (!wasOn) { ct = cur.cpuTemp; cs = cur.cpuSpeed; }
         gt = cur.gpuTemp; gs = cur.gpuSpeed;
-        if (wasSilent) D.SetProfile(ProfileId.Balanced);
+        if (wasSilent && !LeaveSilent("tt_title")) return;
         byte restoreMode = wasOn ? fc.AdvancedModeValue : ProfileFanByte();
         var session = D.EcSession();
         _sweepCts = new CancellationTokenSource();
@@ -1854,10 +1857,10 @@ public sealed class FanCurvePage : ThemedPage
             }
             finally
             {
-                // restore BOTH tables and the previous mode, whatever happened; if that write
-                // fails, the profile path re-applies the assigned curve, as on the Report page
-                bool back = false;
-                try { Ec.WriteFanCurve(dev, ct, cs, gt, gs, bothTables: true); Ec.SetFanMode(dev, restoreMode); back = true; } catch { }
+                // restore BOTH tables and the previous mode, whatever happened; if no try goes
+                // through, the profile path re-applies the live curve, as on the Report page
+                bool back = FanRestore.PutBack(() => Ec.WriteFanCurve(dev, ct, cs, gt, gs, bothTables: true), () => Ec.SetFanMode(dev, restoreMode),
+                    curveMode: wasOn, autoMode: () => Ec.SetFanMode(dev, 0x0D));
                 session.Dispose();
                 if (!back) { try { D.RestoreActiveCurve(); } catch { } }
                 try
@@ -1866,17 +1869,18 @@ public sealed class FanCurvePage : ThemedPage
                     {
                         _sweepCts?.Dispose(); _sweepCts = null; _running = 0;
                         _ttResult = r; _shown = 2;
-                        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), r == null ? "" : $"{r.Steps.Count} pairs");
+                        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), (r == null ? "" : $"{r.Steps.Count} pairs") + (back ? "" : ", the fan settings could not be put back"));
                         if (r is { Steps.Count: > 0 })
                         {
                             _sweepEntries = FanSweepHistory.AddTwoTable(r, dev.Name, D.Firmware(), D.AppVersion(), TwoTableLines(r));
                             FillSweepHistory();   // selects the run that just finished
                         }
-                        _sweepStatus = r == null ? "" : r.Aborted ? Lang.T(r.AbortReason ?? "tt_aborted") : r.Error != null ? r.Error : Lang.T("tt_done");
+                        _sweepStatus = r == null ? "" : r.Aborted ? Lang.T(r.AbortReason ?? "tt_aborted") : r.Error != null ? r.Error : back ? Lang.T("tt_done") : "";
                         if (wasSilent && !wasOn) D.SetProfile(ProfileId.Silent);
                         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = Editable;
                         RefreshMode();
                         Restyle(); LayoutButtons(); Invalidate();
+                        if (!back) TellNotRestored("tt_title");
                     });
                 }
                 catch { }
@@ -1912,11 +1916,13 @@ public sealed class FanCurvePage : ThemedPage
             $"0x{_fc.CpuSpeedBase:X2}-0x{_fc.CpuSpeedBase + _fc.Points - 1:X2}" + (Single ? "" : $", 0x{_fc.GpuSpeedBase:X2}-0x{_fc.GpuSpeedBase + _fc.Points - 1:X2}"),
             $"0x{_dev.FanMode:X2}");
         if (MessageBox.Show(FindForm(), consent, Lang.T("fc_sweep_title"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-        if (wasSilent) D.SetProfile(ProfileId.Balanced);   // only now, with both answers in hand
-
         // remember what to put back: the page's own curve if the switch is on, else the profile fans
+        // and the tables as the controller holds them (the page may hold points nobody applied)
         bool wasOn = _enable.Checked;
         int[] ct = (int[])_cpuT.Clone(), cs = (int[])_cpuS.Clone(), gt = (int[])_gpuT.Clone(), gs = (int[])_gpuS.Clone();
+        if (!wasOn)
+            try { if (Ec.ReadFanCurve(_dev) is { } cur) { ct = cur.cpuTemp; cs = cur.cpuSpeed; gt = cur.gpuTemp; gs = cur.gpuSpeed; } } catch { }
+        if (wasSilent && !LeaveSilent("fc_sweep_title")) return;   // only now, with both answers in hand
         byte restoreMode = wasOn ? _fc.AdvancedModeValue : ProfileFanByte();
         var dev = _dev; var fc = _fc;
         var session = D.EcSession();   // blocks the automatic engines and a model-DB swap while we hold the fans
@@ -1941,22 +1947,24 @@ public sealed class FanCurvePage : ThemedPage
             finally
             {
                 // restore, whatever happened: the previous curve tables and the previous mode
-                try { Ec.WriteFanCurve(dev, ct, cs, gt, gs); Ec.SetFanMode(dev, restoreMode); } catch { }
+                bool back = FanRestore.PutBack(() => Ec.WriteFanCurve(dev, ct, cs, gt, gs), () => Ec.SetFanMode(dev, restoreMode),
+                    curveMode: wasOn, autoMode: () => Ec.SetFanMode(dev, 0x0D));
                 session.Dispose();
+                if (!back) { try { D.RestoreActiveCurve(); } catch { } }
                 try
                 {
                     BeginInvoke(() =>
                     {
                         _sweepCts?.Dispose(); _sweepCts = null; _running = 0;
                         _sweepResult = r; _shown = 1;
-                        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_sweep_end"), r == null ? "" : $"{r.Steps.Count} steps");
+                        ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_sweep_end"), (r == null ? "" : $"{r.Steps.Count} steps") + (back ? "" : ", the fan settings could not be put back"));
                         if (r is { Steps.Count: > 0 })
                         {
                             _sweepEntries = FanSweepHistory.Add(r, dev.Name, D.Firmware(), D.AppVersion(), FindingLines(r));
                             FillSweepHistory();   // selects the run that just finished (and clears the status)
                         }
                         // after FillSweepHistory: selecting an entry resets the status line
-                        _sweepStatus = r == null ? "" : r.Aborted ? Lang.T("fc_sweep_aborted") : r.Error != null ? r.Error : Lang.T("fc_sweep_done");
+                        _sweepStatus = r == null ? "" : !back ? "" : r.Aborted ? Lang.T("fc_sweep_aborted") : r.Error != null ? r.Error : Lang.T("fc_sweep_done");
                         // the profile switched away for the test comes back (its recipe rewrites the
                         // fan byte, so it must run AFTER the register restore above - it does: we are
                         // on the UI thread after the worker's finally)
@@ -1964,11 +1972,32 @@ public sealed class FanCurvePage : ThemedPage
                         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = Editable;
                         RefreshMode();
                         Restyle(); LayoutButtons(); Invalidate();
+                        if (!back) TellNotRestored("fc_sweep_title");
                     });
                 }
                 catch { }
             }
         });
+    }
+
+    // Both tests need the custom-curve fan mode, which Silent cannot hold, so they run in Balanced.
+    // A switch that did not go through means no test; Silent is then written once more, in case the
+    // switch stopped half-way.
+    private bool LeaveSilent(string title)
+    {
+        D.SetProfile(ProfileId.Balanced);
+        if (D.Current() != ProfileId.Silent) return true;
+        D.SetProfile(ProfileId.Silent);
+        using var no = new GhostCardForm("//FAN CURVE", Lang.T(title), Lang.T("tt_start_fail"), Lang.T("gen_ok"), "", () => { });
+        no.ShowOver(FindForm());
+        return false;
+    }
+
+    // The fans did not go back after a test (FanRestore gave up): what that means and what to do about it.
+    private void TellNotRestored(string title)
+    {
+        using var no = new GhostCardForm("//FAN CURVE", Lang.T(title), Lang.T("tt_restore_fail"), Lang.T("gen_ok"), "", () => { });
+        no.ShowOver(FindForm());
     }
 
     private void DrawPlayground(Graphics g)

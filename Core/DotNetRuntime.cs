@@ -39,7 +39,9 @@ public static class DotNetRuntime
     /// The host uses ONE install location (<see cref="HostRoot"/>) and needs two frameworks in
     /// it: Microsoft.WindowsDesktop.App of that major, and the Microsoft.NETCore.App that this
     /// desktop runtime itself asks for in its runtimeconfig.json (the same major.minor, that patch
-    /// or a later one). Only released versions count (a preview such as 10.0.0-rc.1 is older than
+    /// or a later one). Of several desktop runtimes the host takes the lowest minor version with its
+    /// highest patch, and starts no older one when that has no matching other part, so only that one
+    /// is judged. Only released versions count (a preview such as 10.0.0-rc.1 is older than
     /// 10.0.0), and only folders holding the framework's deps.json (a folder left half-written by
     /// a failed install does not count either).
     /// </summary>
@@ -51,12 +53,11 @@ public static class DotNetRuntime
             if (root == null || !Directory.Exists(root)) return false;
             var cores = Released(root, "Microsoft.NETCore.App", major).Select(f => f.Version).ToList();
             if (cores.Count == 0) return false;
-            foreach (var (ver, dir) in Released(root, "Microsoft.WindowsDesktop.App", major))
-            {
-                var need = CoreNeeded(dir) ?? ver;
-                if (cores.Any(c => c.Major == need.Major && c.Minor == need.Minor && c >= need)) return true;
-            }
-            return false;
+            var desktops = Released(root, "Microsoft.WindowsDesktop.App", major);
+            if (desktops.Count == 0) return false;
+            var (ver, dir) = desktops.OrderBy(f => f.Version.Minor).ThenByDescending(f => f.Version).First();
+            var need = CoreNeeded(dir) ?? ver;
+            return cores.Any(c => c.Major == need.Major && c.Minor == need.Minor && c >= need);
         }
         catch { return false; }
     }

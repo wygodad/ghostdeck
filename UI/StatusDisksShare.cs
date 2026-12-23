@@ -137,7 +137,7 @@ public sealed partial class StatusPage
     private int LayoutDiskShotPrograms(Graphics? g, int top, int avail, int pad, int gap)
     {
         var (programs, unknown, total) = DiskProgramsOf(_diskRangeSel);
-        if (programs.Count == 0) return top;
+        if (programs.Count == 0 && unknown <= 0) return top;   // as on the page: no program known yet is one row, not nothing
         int x = Pad + pad, w = avail - pad * 2, y = top + pad;
         string title = Lang.T("dw_progs") + "  ·  " + DiskRangeName();
         var rows = programs.Select(p => (Name: ProgramName(p.Program), Where: DiskWhereText(p), p.Value, Dim: false)).ToList();
@@ -192,7 +192,7 @@ public sealed partial class StatusPage
         }
         if (only >= 0 || !D.Settings.DiskTrackFiles) return sb.ToString();
         var (programs, unknown, _) = DiskProgramsOf(_diskRangeSel);
-        if (programs.Count == 0) return sb.ToString();
+        if (programs.Count == 0 && unknown <= 0) return sb.ToString();
         sb.AppendLine().Append(Lang.T("dw_progs")).Append(" (").Append(DiskRangeName()).AppendLine("):");
         foreach (var p in programs)
         {

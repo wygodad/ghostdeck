@@ -3706,7 +3706,8 @@ public sealed class TrayContext : ApplicationContext
 
     // One card of the disk write alert at a time. Alerts can follow each other a minute apart (the
     // alert switched on late in a day of heavy writing), and cards opened at the same spot would
-    // lie on top of each other, the first one hidden. A card that waited says the time of its alert.
+    // lie on top of each other, the first one hidden. A card that waited says the time of its alert,
+    // and its date when it waited past midnight.
     private readonly Queue<(DiskWrites.WriteAlert Alert, DateTime At)> _diskAlertWaiting = new();
     private GhostCardForm? _diskAlertCard;
 
@@ -3720,7 +3721,8 @@ public sealed class TrayContext : ApplicationContext
             if (a.DiskLimit > 0 ? _settings.DiskAlertDiskGb == 0 : DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) continue;   // put on the list, or the limit switched off, while it waited
             // the card names the file written to most, opens the list, or puts the program on the list of exceptions
             void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
-            string when = (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
+            // a card that waited past midnight says the day too: its sentence speaks of "today" as it was then
+            string when = at.Date != DateTime.Today ? at.ToString("dd.MM.yyyy") + ", " + at.ToShortTimeString() : (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
             void Second() { if (a.DiskLimit > 0) OpenDiskAlertSettings(); else SkipDiskAlert(a.Subject, a.Folder); }
             var card = StatusPage.DiskAlertCard(a, Details, Second, when);
             _diskAlertCard = card;

@@ -774,17 +774,24 @@ public sealed partial class StatusPage
             AddDiskBtn(g, today, DiskBtn.Today, disk);
             textRight = today.Left - S(8);
         }
-        TextRenderer.DrawText(g, DiskDaysCaption(back), DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkLine(DkSubF)), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
+        string caption = DiskDaysCaption(back);
+        int room = Math.Max(S(40), textRight - x);
+        // where the buttons leave too little (a narrow window, a week with its year) the days alone stand there, whole
+        if (back > 0 && TextRenderer.MeasureText(g, caption, DkSubF, Size.Empty, DkLeft).Width > room) caption = string.Join(" - ", DiskDaysRange(back));
+        TextRenderer.DrawText(g, caption, DkSubF, new Rectangle(x, y, room, DkLine(DkSubF)), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
     }
 
-    // The current week keeps its plain caption; an earlier one says which days it is (with the year when it is not this one).
-    private static string DiskDaysCaption(int back)
+    // The current week keeps its plain caption; an earlier one says which days it is.
+    private static string DiskDaysCaption(int back) =>
+        back == 0 ? Lang.T("dw_days") : string.Format(Lang.T("dw_days_range"), DiskDaysRange(back));
+
+    // The first and the last of the seven days; with the year when it is not this one, once when both days are in it.
+    private static string[] DiskDaysRange(int back)
     {
-        if (back == 0) return Lang.T("dw_days");
         var last = Clock.Today.AddDays(-back);
         var first = last.AddDays(-6);
-        string fmt = first.Year != Clock.Today.Year || last.Year != Clock.Today.Year ? "dd.MM.yyyy" : "dd.MM";
-        return string.Format(Lang.T("dw_days_range"), first.ToString(fmt), last.ToString(fmt));
+        bool year = first.Year != Clock.Today.Year || last.Year != Clock.Today.Year;
+        return new[] { first.ToString(year && first.Year != last.Year ? "dd.MM.yyyy" : "dd.MM"), last.ToString(year ? "dd.MM.yyyy" : "dd.MM") };
     }
 
     // Seven days as bars, the newest last: each bar in the colour of its level, its figure above it
@@ -1122,7 +1129,7 @@ public sealed partial class StatusPage
     /// corner cross only closes it.
     /// </summary>
     /// <param name="skip">What the second button does: puts the subject on the list, or opens the settings (a whole disk).</param>
-    /// <param name="when">The time of the alert, for a card shown later than the alert itself (it waited behind another card): the sentence speaks of "the last hour" as it was then. "" = shown at once.</param>
+    /// <param name="when">The time of the alert, with its date when that day is over, for a card shown later than the alert itself (it waited behind another card): the sentence speaks of "the last hour" or "today" as it was then. "" = shown at once.</param>
     internal static GhostCardForm DiskAlertCard(DiskWrites.WriteAlert a, Action details, Action skip, string when = "")
     {
         string text = (when.Length > 0 ? when + "  ·  " : "") + DiskAlertText(a);

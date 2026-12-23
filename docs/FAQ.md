@@ -285,7 +285,7 @@ To get your chosen profile back automatically, turn on **Settings → Power → 
 
 Very low. The app uses MSI's **official WMI interface** (the same channel MSI Center uses), writes only the exact register values MSI's own profiles use, and EC writes are **volatile** - a reboot resets the EC to firmware defaults (nothing is flashed). On an **unrecognized firmware it stays read-only** and writes nothing. The CPU also keeps its own hardware thermal protection that no EC write can disable. Experimental models are opt-in and write only documented mode registers.
 
-Two things go beyond what MSI's own software writes on your laptop, and both are opt-in. The **two-table test** (Report my model → Two-table test) writes flat fan curves into *both* fan-curve tables for about two and a half minutes and puts both back exactly as they were. The **"Write to both fan tables"** switch on the Fan curve page (single-fan laptops only) writes your curve into the second table as well, which MSI Center never touches; it saves that table when it goes on and restores it when it goes off. Each one lists every address it writes and asks for your consent before the first write. The whole story: [docs/TWO-FAN-TABLES.md](TWO-FAN-TABLES.md).
+Two things go beyond what MSI's own software writes on your laptop, and both are opt-in. The **two-table test** (Report my model → Two-table test) writes flat fan curves into *both* fan-curve tables for about two and a half minutes and puts both back exactly as they were. If the laptop refuses a write while they go back, the app tries again, and tells you when it could not be done. The **"Write to both fan tables"** switch on the Fan curve page (single-fan laptops only) writes your curve into the second table as well, which MSI Center never touches; it saves that table when it goes on and restores it when it goes off. Each one lists every address it writes and asks for your consent before the first write. The whole story: [docs/TWO-FAN-TABLES.md](TWO-FAN-TABLES.md).
 
 ## My antivirus / VirusTotal flags GhostDeck.exe - is it malware?
 
@@ -388,20 +388,20 @@ GhostDeck runs on Microsoft's .NET Desktop Runtime. Versions 1.35 to 1.48 ran on
 
 What this means for you depends on the version you have:
 
-1. **1.47 or 1.48:** update from the Updates tab as usual. If your computer already has the .NET 10 Desktop Runtime, nothing else happens. If not, a card offers to install it together with the update, to open Microsoft's download page, or to cancel; see the next question.
+1. **1.47 or 1.48:** update from the Updates tab as usual. If the app finds the .NET 10 Desktop Runtime on your computer, nothing else happens. If not, a card offers to install it together with the update, to open Microsoft's download page, or to cancel; see the next question.
 2. **1.46 or earlier:** the updater in these versions does not know the new file name, so it opens the release page instead. Download `GhostDeck-win-x64-net10.exe` there. If Windows then says .NET needs to be installed, install the **.NET 10 Desktop Runtime (x64)** from [Microsoft's download page](https://dotnet.microsoft.com/download/dotnet/10.0) and start GhostDeck again.
 
 Your settings, scenes and Dashboard stay as they are: they live in your profile folder, not in the program file.
 
 ## After updating, a Microsoft window asks me to install .NET instead of starting GhostDeck
 
-That window comes from Microsoft's .NET, not from GhostDeck. It means GhostDeck 1.50 or newer was started on a computer without the **.NET 10 Desktop Runtime (x64)**, for example after downloading the file by hand. Nothing is broken:
+That window comes from Microsoft's .NET, not from GhostDeck. It means that GhostDeck 1.50 or newer was started and .NET found no **.NET 10 Desktop Runtime (x64)** it can use, for example after downloading the file by hand. Nothing is broken:
 
 1. Click **Yes** in the window. It opens Microsoft's download page.
 2. Download and install the **.NET Desktop Runtime 10** for **Windows x64**.
 3. Start GhostDeck again.
 
-Your settings stay as they are. If GhostDeck updated itself, the previous version is kept next to it as `GhostDeck.exe.bak` (with the name of your file instead of `GhostDeck.exe`, if you renamed it): to go back, delete the new file and remove `.bak` from the old one.
+Your settings stay as they are. If GhostDeck updated itself and the new version has not started yet, the previous version is still next to it as `GhostDeck.exe.bak` (with the name of your file instead of `GhostDeck.exe`, if you renamed it): to go back, delete the new file and remove `.bak` from the old one.
 
 ## Does GhostDeck install anything on my computer?
 
@@ -484,17 +484,18 @@ Some questions the view answers at a glance:
   was written. Point at a square to read its day, hour and amount. A grey square means that nothing
   was written in that hour, or that GhostDeck was not running.
 - **Does the drive get warm while it is written to?** Its temperature stands beside the rate, and
-  turns amber from 70 °C.
+  turns amber from 70 °C. A drive that does not report its temperature has none there.
 - **Is it my programs or Windows?** The card *Who writes to disk C*. "Program not identified" are
   files too small or too rare to look up, and what no file accounts for.
-- **What is new today?** The mark "new" beside a program that was not among yesterday's ten.
+- **What is new today?** The mark "new" beside a program that was not among yesterday's ten, although
+  it has written enough to be.
 - **Which single file is it?** The card *Single files written to most*, with the program and the
   folder of each.
 
 The last three need *Track files and programs*.
 
 **To show it to somebody**, use *Save or copy this view* under the drives' cards: a picture (PNG) of
-the drives, their days and hours and the programs, or the same figures as text for the clipboard.
+the drives, their days and hours and the programs, or the main figures as text for the clipboard.
 For one drive only, press the camera in the corner of its card; it has the same two choices.
 Your Windows user name is replaced by "…" in the folder paths. The names of other folders and of
 programs stay as they are, so look at the picture before you post it.
@@ -554,7 +555,7 @@ that place, since there is no program to leave out. The alert stops nothing and 
 Yes, if you turn it on: Settings → Automation → *Weekly disk summary* → *Show the card every week*.
 After a calendar week ends (Monday to Sunday) one card shows how much was written to each disk, how
 that compares with the week before, the seven days as bars and the three programs that wrote most.
-It takes no focus, waits while a game or another full-screen program is open, and comes once for a
+It takes no focus, waits while a game or another program fills the whole screen, and comes once for a
 week. The first card is about the week in which you turned it on. The card's second button turns it
 off for good.
 

@@ -188,9 +188,12 @@ Safeguards, all of them deliberate:
 - Only when the app is writable and not simulating.
 - **Started from Silent**: the same warning as Apply, plus the profile is switched to Balanced for
   the run and **switched back to Silent afterwards** - unlike Apply, the sweep is a temporary test.
+  If the switch to Balanced does not go through, the sweep does not start.
 - Runs inside `D.EcSession()`, so the automatic engines and a model-database swap wait for it.
 - The previous curve tables and fan mode are restored in a `finally`: on completion, on cancel and
-  on exception alike.
+  on exception alike. With the fan-curve switch on, the tables are the page's; with it off, they are
+  what the controller held before the run. The tables and the mode go back separately, in up to
+  three tries (`FanRestore`, TECHNICAL §85); when that fails, a card says so and what to do.
 - A ChangeLog entry at start and at end.
 
 **History.** Every run is stored in `%APPDATA%\GhostDeck\fan-sweeps.json`, newest first, capped at
@@ -240,10 +243,12 @@ saying the test adds nothing (`TwoTableTest.AddsNothing`, issues #310 / #317).
 
 Safeguards beyond the sweep's: **mains only** (on battery the firmware limits the fans itself),
 **refuses to start** above 85 °C CPU or 75 °C GPU (a gaming laptop idles at 70-85 °C, so the gate
-sits above that and the pairs are short instead), **stops itself** at 92 °C CPU, and the consent
+sits above that and the pairs are short instead) and without a reading of them, **stops itself** at
+92 °C CPU, and the consent
 card says in so many words that the app normally writes table 1 only on this board and that the
-test writes both. The restore in the `finally` puts back table 1 as the page has it and table 2 as
-the controller held it right before the run (read with `Ec.ReadFanCurve`), then the previous mode.
+test writes both. The restore in the `finally` puts back both tables as the controller held them
+right before the run (read with `Ec.ReadFanCurve`; table 1 as the page has it while the fan-curve
+switch is on) and the previous mode, with the same tries as the sweep's.
 
 Runs are stored in the same `fan-sweeps.json` as sweeps (`Kind` = 1, `Set` / `Set2` per step),
 listed in the same picker with a `2×` mark, and copied as a report of the same shape as the sweep's.

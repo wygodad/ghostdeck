@@ -442,17 +442,22 @@ internal static unsafe class DiskWrites
     /// <summary>A counter that only grows: what was written to all connected drives together since GhostDeck started; -1 = not measured. New every three seconds.</summary>
     public static long WrittenTotal => Interlocked.Read(ref _writtenTotal);
 
-    /// <summary>What is being written right now to all connected drives together, bytes per second over the last three seconds; -1 = not measured.</summary>
-    public static double WritingNow()
+    private static double _writingNow = -1;
+    /// <summary>
+    /// What is being written right now to all connected drives together, bytes per second over the last three
+    /// seconds; -1 = not measured. Published after every reading, so the overlay that asks once a second never
+    /// waits for the engine: putting the history together for a save can hold its lock for tens of milliseconds.
+    /// </summary>
+    public static double WritingNow() => Volatile.Read(ref _writingNow);
+
+    // caller holds _lock
+    private static void PublishWritingNow()
     {
-        lock (_lock)
-        {
-            double sum = 0;
-            bool any = false;
-            foreach (var d in _disks)
-                if (d.Number < DetachedFrom) { any = true; sum += d.NowBps; }
-            return any ? sum : -1;
-        }
+        double sum = 0;
+        bool any = false;
+        foreach (var d in _disks)
+            if (d.Number < DetachedFrom) { any = true; sum += d.NowBps; }
+        Volatile.Write(ref _writingNow, any ? sum : -1);
     }
 
     private static void SampleDisks()
@@ -488,6 +493,7 @@ internal static unsafe class DiskWrites
                 int dayKey = (int)(hourKey / 100);
                 d.Days[dayKey] = (d.Days.TryGetValue(dayKey, out long dv) ? dv : 0) + delta;
             }
+            PublishWritingNow();
             // seven days of hours is all the history there is: today and the six days before it
             long oldest = WeekFrom() * 100L;
             foreach (var d in _disks)
@@ -1813,7 +1819,9 @@ internal static unsafe class DiskWrites
     // The worker, once a minute whether files are tracked or not: each connected disk's own day (its
     // counter, from midnight) against the limit for a whole disk. It catches what the limits for one
     // program cannot: ten programs that each write a little. A disk is reported once a day, by its
-    // identity, so a drive that comes back under another number is not reported twice.
+    // identity, so a drive that comes back under another number is not reported twice. An identity
+    // without a serial number fits every drive of that model and size (two equal USB sticks), so
+    // there the number is part of it, by the same rule the history is matched with (Reconcile).
     private static void CheckDiskLimit()
     {
         var cfg = _alert;
@@ -1827,7 +1835,7 @@ internal static unsafe class DiskWrites
             foreach (var d in _disks)
             {
                 if (d.Number >= DetachedFrom || !d.Days.TryGetValue(today, out long bytes) || bytes < cfg.WholeDisk) continue;
-                if (!_alerted.TryAdd("D|" + (d.Id.Length > 0 ? d.Id : d.Number.ToString()), nowMin)) continue;
+                if (!_alerted.TryAdd("D|" + (StrongId(d.Id) ? d.Id : d.Number + "|" + d.Id), nowMin)) continue;
                 var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
                 if (_mode != Mode.Off)
                     foreach (var f in _files.Values)

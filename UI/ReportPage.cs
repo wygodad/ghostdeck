@@ -1651,8 +1651,9 @@ public sealed class ReportPage : ThemedPage
         if (dev == null) return Lang.T("pt_block_unknown");
         if (D.Simulating()) return Lang.T("pt_block_sim");
         if (!D.Writable()) return Lang.T("pt_block_locked");
-        if (!Ec.TryReadHw(dev, out var hw)) hw = default;
-        return TwoTableTest.Blocked(dev, hw) is { } key ? Lang.T(key) : null;
+        bool read = Ec.TryReadHw(dev, out var hw);
+        // no reading is no permission: zeros would pass the temperature limits
+        return (TwoTableTest.Blocked(dev, hw) ?? (read ? null : "tt_start_fail")) is { } key ? Lang.T(key) : null;
     }
 
     private async void OnTtStart(object? sender, EventArgs e)
@@ -1674,6 +1675,23 @@ public sealed class ReportPage : ThemedPage
         }
         if (!_ttConsent.Checked) { _ttMsg = Lang.T("pt_need_consent"); Invalidate(); return; }
 
+        // Silent cannot hold the custom-curve fan mode (its power cap shares the register), so the
+        // run happens in Balanced and Silent comes back at the end - as on the Fan curve page. A
+        // switch that did not go through means no run, and Silent is written once more in case
+        // the switch stopped half-way.
+        bool wasSilent = D.Current() == ProfileId.Silent;
+        if (wasSilent)
+        {
+            D.SetProfile(ProfileId.Balanced);
+            if (D.Current() == ProfileId.Silent)
+            {
+                D.SetProfile(ProfileId.Silent);
+                _ttMsg = Lang.T("tt_start_fail");
+                Relayout(); Invalidate();
+                return;
+            }
+        }
+
         _ttRunning = true;
         _ttResult = null; _ttMsg = null; _ttSavedPath = null; _ttCopied = true; _ttBar = 0; _ttStep = 0; _ttLive = "";
         _ttPairStart = DateTime.Now;
@@ -1681,11 +1699,7 @@ public sealed class ReportPage : ThemedPage
         var ct = _ttCts.Token;
         RefreshTtRows(); SyncTt(); Relayout(); Invalidate();
 
-        // Silent cannot hold the custom-curve fan mode (its power cap shares the register), so the
-        // run happens in Balanced and Silent comes back at the end - as on the Fan curve page. The
-        // gate keeps a model-database swap from changing the register map under a run.
-        bool wasSilent = D.Current() == ProfileId.Silent;
-        if (wasSilent) D.SetProfile(ProfileId.Balanced);
+        // The gate keeps a model-database swap from changing the register map under a run.
         var gate = D.EcSession();
         bool ecRestored = false, notStarted = false;
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_start"));
@@ -1716,15 +1730,11 @@ public sealed class ReportPage : ThemedPage
             finally
             {
                 if (before is { } b)
-                {
-                    try
-                    {
-                        Ec.WriteFanCurve(dev!, b.cpuTemp, b.cpuSpeed, b.gpuTemp, b.gpuSpeed, bothTables: true);
-                        Ec.SetFanMode(dev!, modeBefore);
-                        ecRestored = true;
-                    }
-                    catch { }
-                }
+                    ecRestored = FanRestore.PutBack(
+                        () => Ec.WriteFanCurve(dev!, b.cpuTemp, b.cpuSpeed, b.gpuTemp, b.gpuSpeed, bothTables: true),
+                        () => Ec.SetFanMode(dev!, modeBefore),
+                        curveMode: modeBefore == dev!.FanCurve?.AdvancedModeValue,
+                        autoMode: () => Ec.SetFanMode(dev!, 0x0D));   // the run is never in Silent
                 gate.Dispose();
             }
             return r;
@@ -1738,13 +1748,14 @@ public sealed class ReportPage : ThemedPage
             _ttTask = null;
             _ttStep = _ttRows.Length - 1;
             _ttBar = 1;
-            // The read before the run failed, so the tables could not be put back byte for byte:
-            // the profile path re-applies whatever curve is assigned, the second-best restore.
+            // The tables or the fan mode did not go back in any of the tries: the profile path
+            // re-applies the curve the settings record as live, if there is one, and the user is told.
             if (!ecRestored) { try { D.RestoreActiveCurve(); } catch { } }
             if (wasSilent) { try { D.SetProfile(ProfileId.Silent); } catch { } }
-            ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), notStarted ? "not started, the tables could not be read" : _ttResult == null ? "" : $"{_ttResult.Steps.Count} pairs");
+            ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), notStarted ? "not started, the tables could not be read" : (_ttResult == null ? "" : $"{_ttResult.Steps.Count} pairs") + (ecRestored ? "" : ", the fan settings could not be put back"));
             if (notStarted) _ttMsg = Lang.T("tt_read_fail");
             if (_ttResult is { Error: { } err }) _ttMsg = string.Format(Lang.T("rep_read_fail"), err);
+            if (!ecRestored) _ttMsg = Lang.T("tt_restore_fail");
             if (TtHasReport)
             {
                 // The same history the Fan curve page's picker lists, marked 2× there.
