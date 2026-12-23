@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270125;
+    public const int DataVersion = 20270126;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1349,10 +1349,14 @@ public static class Devices
         // Firmware 158NIMS1.10F (#375, SixPathsofPain, app 1.47.0): clean power test, every phase
         // read back exactly as written (0xD2 C1/C1/C4, 0xD4 1D/0D/0D), 0% drift. Turbo boost was
         // off in that owner's Windows power plan, so the CPU sat at 3.27 GHz / 31 W in every phase.
+        // Firmware 158NIMS1.10E, first power test from it (#463, xSUSASos, app 1.48.0, extended
+        // run with CPU+GPU load): every phase read back as written, Balanced phases 100 / 100 /
+        // 97. Silent did 96 % of Balanced's work at 40 W vs 46 W, on 2686/2691 vs 3589/3586 rpm
+        // and 88 vs 95 C; Extreme 106 % at 51 W on 4774/4774 rpm.
         new() { Name = "MSI Bravo 15 C7V, Katana A15 AI B8VG", FirmwarePrefixes = new[] { "158NIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
-                Credit = "dmas-dll, Lofre, PedroElBigo, SixPathsofPain", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
-                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276; SixPathsofPain:375") },
+                Credit = "dmas-dll, Lofre, PedroElBigo, SixPathsofPain, xSUSASos", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/27",
+                CreditIssues = Issues("dmas-dll:26,27; Lofre:80,81,87; PedroElBigo:274,275,276; SixPathsofPain:375; xSUSASos:463") },
         new() { Name = "MSI Summit E16 Flip A11UCT",        FirmwarePrefixes = new[] { "1591EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Summit E16 Flip A12UCT / A12MT", FirmwarePrefixes = new[] { "1592EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 Studio A13VE / Summit E16 Flip A13VFT (1594EMS1) - one board, two retail
@@ -2130,6 +2134,26 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "Skullkidsrevenge, bnjhdaskghsnlh, UzaydaGezen, stark23x", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/54",
                 CreditIssues = Issues("Skullkidsrevenge:54; bnjhdaskghsnlh:166,167,168; UzaydaGezen:172; stark23x:62") },
+        // Stealth A18 AI+ A3XWHG / A3XWJG (183KIMS1) - NEW prefix, added from an owner's read-only
+        // per-scenario report (issue #369, D4rXiD3, an A3XWJG = Ryzen AI 9 HX 370 + RTX 5090,
+        // firmware .105, MSI Center 2.0.48, app 1.48.0; both model names taken from the reports
+        // in that issue). Four switched columns with a real Silent: shift 0xD2 C1/C1/C4/C2 and
+        // fan 0xD4 1D/0D/0D/0D; 0xEB reads 00 in every column including Super Battery, so the
+        // eco recipe is the mode byte alone (the AMD pattern).
+        //   Observations: 0xD6 reads 03 only under the vendor's Extreme (the #52 observation);
+        //   0xD3 reads 83 / 83 / 83 / 80, the 80 in Super Battery; 0x33 / 0x34 read 05 / 00 in
+        //   all four scenarios of that report and 0D / 01 under Extreme with Cooler Boost in his
+        //   second one - not written here.
+        //   RPM: the second report (Extreme with Cooler Boost, 0x98 07 -> 87) holds live
+        //   tachometers at 0xC9 / 0xCB (59 = ~5390 rpm, high bytes 00); the A3XWHG owner's
+        //   capture in the same issue reads AD / 93 there (~2770 / ~3270 rpm).
+        //   The factory fan tables sit at 0x73-0x79 / 0x8B-0x91, one byte past the shipped map,
+        //   as on the Stealth A16 AI+ (15FLIMS1) - unverified, so the curve wizard should run
+        //   before the curve editor.
+        new() { Name = "MSI Stealth A18 AI+ A3XWHG / A3XWJG", FirmwarePrefixes = new[] { "183KIMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
+                Credit = "D4rXiD3", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/369",
+                CreditIssues = Issues("D4rXiD3:369") },
 
         // Stealth 18 HX AI A2XW (1833EMS1) - NEW prefix, absent from msi-ec; added from one
         // owner's paired reports (issues #179/#180, an A2XWJG = Ultra 9 275HX + RTX 5090;
@@ -2409,7 +2433,7 @@ public static class Devices
         //   to 62 (table 0 55 64 73 76 82 88 | 35 38 42 45 50 55 62) and the fan mode at 0x8D, the
         //   fan went 3106 -> 3701 RPM in the comfort shift mode while the CPU cooled 8 C, and 3720
         //   in turbo. Block-slot addressing as on the GE66 Raider 10SF and the GS66 10UE / 10UH.
-        //   SingleFan from model database 20270125 (one fan, see above): one curve in the editor,
+        //   SingleFan from model database 20270126 (one fan, see above): one curve in the editor,
         //   the Fan 1 tables only, and the owner's "Write to both fan tables" switch, as on every
         //   other single-fan entry.
         new() { Name = "MSI GF63 Thin 9SC", FirmwarePrefixes = new[] { "16R3EMS1" }, Tier = Tier.Tested,
