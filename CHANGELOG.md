@@ -156,9 +156,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's
   .NET installer alike, instead of staying at the same percent.
 - **The switch *Write to both fan tables (experimental)* keeps the second fan table safe when the laptop does not answer
-  once.** Switching it on reads and saves the second table first; if that read fails, the switch stays off and nothing is
-  written. Switching it off forgets the saved table only once it is back in the laptop; if that write fails, the copy is
-  kept and switching on and off again tries once more. The switch also no longer stays on screen in the *In action* view.
+  once.** Switching it on reads the second table first and saves a copy of it in the settings file; if either fails, the
+  switch stays off, a message says why and nothing is written to the laptop. Switching it off forgets the saved table only
+  once it is back in the laptop; if that write fails, the copy is kept and switching on and off again tries once more. The
+  switch also no longer stays on screen in the *In action* view.
 - **The two-table test and the fan sweep give the fans back even when the laptop refuses a write.** The fan tables and the
   fan mode go back separately, in up to three tries. If the tables cannot be written at all, the fan goes back to its
   automatic mode, in which the laptop does not use the test's flat curves. If something could not be put back, a message

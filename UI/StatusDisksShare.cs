@@ -212,14 +212,30 @@ public sealed partial class StatusPage
 
     /// <summary>
     /// A path without the person's name in it: the folder under Users becomes "…", and so does the
-    /// account's name wherever else it stands as a word ("OneDrive - Company Name").
+    /// account's name wherever else it stands as a word ("OneDrive - Company Name"), also in the
+    /// short form Windows gives it ("DAWIDW~1").
     /// </summary>
-    internal static string HideUser(string path)
+    internal static string HideUser(string path) =>
+        HideNames(path, Environment.UserName, Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+
+    internal static string HideNames(string path, params string[] names)
     {
-        path = Regex.Replace(path, @"(?<=\\Users\\)[^\\]+", "…", RegexOptions.IgnoreCase);
-        foreach (string name in new[] { Environment.UserName, Path.GetFileName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) })
-            if (name.Length >= 2)
-                path = Regex.Replace(path, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])", "…", RegexOptions.IgnoreCase);
+        const RegexOptions Any = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        path = Regex.Replace(path, @"(?<=\\Users\\)[^\\]+", "…", Any);
+        foreach (string name in names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            // The short name Windows makes of a long one: its first six characters without spaces and
+            // dots, "~" and a number, then up to three characters after the name's last dot
+            // ("DAWIDW~1", "KOWALS~2", "JAN~1.KOW"). Before the whole name, which could be a part of it.
+            int dot = name.LastIndexOf('.');
+            string stem = new((dot > 0 ? name[..dot] : name).Where(c => c is not (' ' or '.')).Take(6).ToArray());
+            if (stem.Length > 0) path = Regex.Replace(path, @"(?<![\p{L}\p{N}])" + Regex.Escape(stem) + @"~\d+(\.[^\\. ]{1,3}(?=\\|$))?", "…", Any);
+            // A name of one letter would be hidden inside half of all names (and "C" is a drive), so it
+            // counts only as a whole folder name or as the end of one ("OneDrive - A").
+            path = name.Length == 1
+                ? Regex.Replace(path, @"(?<=\\([^\\]* - )?)" + Regex.Escape(name) + @"(?=\\|$)", "…", Any)
+                : Regex.Replace(path, @"(?<![\p{L}\p{N}])" + Regex.Escape(name) + @"(?![\p{L}\p{N}])", "…", Any);
+        }
         return path;
     }
 }

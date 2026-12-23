@@ -757,6 +757,9 @@ public class GhostCardForm : Form
         return p;
     }
 
+    /// <summary>Windows took the card's picture: it is on the screen, not only an open window without one.</summary>
+    internal bool Drawn { get; private set; }
+
     private void Push(Bitmap bmp)
     {
         IntPtr screen = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(screen), hbmp = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(mem, hbmp);
@@ -766,7 +769,7 @@ public class GhostCardForm : Form
             var src = new POINT(0, 0);
             var dst = new POINT(Left, Top);
             var bf = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-            UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref bf, 2);
+            Drawn = UpdateLayeredWindow(Handle, screen, ref dst, ref size, mem, ref src, 0, ref bf, 2);
         }
         finally { SelectObject(mem, old); DeleteObject(hbmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, screen); }
     }

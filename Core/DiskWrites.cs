@@ -208,7 +208,12 @@ internal static unsafe class DiskWrites
             {
                 long now = clock.ElapsedMilliseconds;
                 Tick(Clock.Now);
-                if (_dayKey != archivedOn) { archivedOn = _dayKey; ArchiveOldDays(); }   // a new day: the oldest of the thirty moves to the archive
+                if (_dayKey != archivedOn)
+                {
+                    int ended = archivedOn;
+                    archivedOn = _dayKey;
+                    DayChanged(ended);
+                }
                 if (now - lastTopology >= 60_000) { lastTopology = now; OpenDisks(); }   // drives come and go; the letters with them
                 if (now - lastHealth >= 3600_000 || _healthDue) { lastHealth = now; _healthDue = false; ReadHealth(); }
                 SampleDisks();
@@ -239,6 +244,15 @@ internal static unsafe class DiskWrites
     }
 
     // the clock the event callback files bytes under; rings move on here so the callback never does
+    // The first pass on a new date, before anything is booked on it. The limits are looked at once a
+    // minute, so what was written after the day's last look is looked at now (not when the clock was
+    // set back: that day is still ahead). Then the oldest of the thirty days moves to the archive.
+    private static void DayChanged(int ended)
+    {
+        if (_alert.On && ended < _dayKey) try { CheckDiskLimit(ended); } catch { }
+        ArchiveOldDays();
+    }
+
     private static void Tick(DateTime local)
     {
         long minute = local.Ticks / TimeSpan.TicksPerMinute;
@@ -1672,6 +1686,8 @@ internal static unsafe class DiskWrites
         /// </summary>
         public long DiskLimit { get; init; }
         public IReadOnlyList<(string Program, long Bytes)> Top { get; init; } = Array.Empty<(string, long)>();
+        /// <summary>Set when the report is about a day that has just ended (its limit was passed after the day's last check): the last minute of that day. null = now.</summary>
+        public DateTime? At { get; init; }
     }
 
     /// <summary>Raised on the worker thread. Once a minute at most for a program or folder, and once a day for the same one; once a day for each disk whose own limit was passed.</summary>
@@ -1822,15 +1838,19 @@ internal static unsafe class DiskWrites
     // identity, so a drive that comes back under another number is not reported twice. An identity
     // without a serial number fits every drive of that model and size (two equal USB sticks), so
     // there the number is part of it, by the same rule the history is matched with (Reconcile).
-    private static void CheckDiskLimit()
+    // ended: the day that is over, asked for once when the date changes; a disk reported on that day
+    // stays told, and one reported only now is remembered under that day, so the new day has a
+    // report of its own. 0 = today.
+    private static void CheckDiskLimit(int ended = 0)
     {
         var cfg = _alert;
         if (!cfg.On || cfg.WholeDisk <= 0) return;
         var hits = new List<WriteAlert>();
         lock (_lock)
         {
-            int today = _dayKey;
-            long nowMin = Interlocked.Read(ref _minute);
+            int today = ended > 0 ? ended : _dayKey;
+            DateTime? at = ended > 0 ? new DateTime(ended / 10000, ended / 100 % 100, ended % 100, 23, 59, 0) : null;
+            long nowMin = at is { } then ? then.Ticks / TimeSpan.TicksPerMinute : Interlocked.Read(ref _minute);
             foreach (var k in _alerted.Where(kv => kv.Key.StartsWith("D|", StringComparison.Ordinal) && DayKey(new DateTime(kv.Value * TimeSpan.TicksPerMinute)) != today).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
             foreach (var d in _disks)
             {
@@ -1843,13 +1863,13 @@ internal static unsafe class DiskWrites
                             sums[f.Program] = (sums.TryGetValue(f.Program, out long had) ? had : 0) + v;
                 hits.Add(new WriteAlert("", false, true, bytes, d.Number, d.Letters, "")
                 {
-                    DiskLimit = cfg.WholeDisk,
+                    DiskLimit = cfg.WholeDisk, At = at,
                     Top = sums.OrderByDescending(kv => kv.Value).Take(3).Select(kv => (kv.Key, kv.Value)).ToList(),
                 });
             }
         }
         if (hits.Count == 0) return;
-        foreach (var h in hits) Note($"alert: whole disk {h.Disk}, today {h.Bytes / 1048576} MB, limit {h.DiskLimit / 1048576} MB");
+        foreach (var h in hits) Note($"alert: whole disk {h.Disk}, {(ended > 0 ? "the day that ended" : "today")} {h.Bytes / 1048576} MB, limit {h.DiskLimit / 1048576} MB");
         try { Save(); } catch { }
         foreach (var h in hits)
             try { Alert?.Invoke(h); } catch { }

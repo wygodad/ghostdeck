@@ -3018,6 +3018,24 @@ public static class Lang
             "Tabel kipas kedua tidak dapat dibaca saat ini, jadi sakelar tetap mati dan tidak ada yang ditulis. Coba lagi sebentar lagi.",
             "Non è stato possibile leggere ora la seconda tabella della ventola, quindi l'interruttore resta spento e non è stato scritto nulla. Riprova tra un momento."
         };
+        m["bt_save_fail"] = new[]
+        {
+            "A copy of the second fan table could not be saved in the settings file, so the switch stays off and nothing was written to the laptop. Without the copy that table could not be put back later. Try again in a moment.",
+            "Nie udało się zapisać kopii drugiej tablicy wentylatora w pliku ustawień, więc przełącznik zostaje wyłączony i nic nie zostało zapisane do laptopa. Bez kopii nie dałoby się później przywrócić tej tablicy. Spróbuj ponownie za chwilę.",
+            "Eine Kopie der zweiten Lüftertabelle konnte nicht in der Einstellungsdatei gespeichert werden. Der Schalter bleibt aus, in das Notebook wurde nichts geschrieben. Ohne die Kopie ließe sich diese Tabelle später nicht wiederherstellen. Bitte gleich noch einmal versuchen.",
+            "Une copie de la deuxième table de ventilateur n'a pas pu être enregistrée dans le fichier des paramètres : l'interrupteur reste désactivé et rien n'a été écrit dans le portable. Sans cette copie, la table ne pourrait pas être rétablie plus tard. Réessayez dans un moment.",
+            "No se pudo guardar una copia de la segunda tabla del ventilador en el archivo de configuración, así que el interruptor sigue desactivado y no se escribió nada en el portátil. Sin la copia, esa tabla no se podría restaurar después. Inténtalo de nuevo en un momento.",
+            "无法将第二个风扇表的副本保存到设置文件，因此开关保持关闭，未向笔记本写入任何内容。没有副本，以后就无法恢复该表。请稍后重试。",
+            "Não foi possível salvar uma cópia da segunda tabela da ventoinha no arquivo de configurações, então o interruptor continua desligado e nada foi gravado no notebook. Sem a cópia, essa tabela não poderia ser restaurada depois. Tente novamente em instantes.",
+            "Не удалось сохранить копию второй таблицы вентилятора в файле настроек, поэтому переключатель остаётся выключенным и в ноутбук ничего не записано. Без копии эту таблицу нельзя было бы потом вернуть. Попробуйте ещё раз чуть позже.",
+            "2 つ目のファンテーブルのコピーを設定ファイルに保存できなかったため、スイッチはオフのままで、ノートパソコンには何も書き込んでいません。コピーがないと、後でこのテーブルを元に戻せません。少し待ってからもう一度お試しください。",
+            "두 번째 팬 테이블의 사본을 설정 파일에 저장하지 못해 스위치는 꺼진 상태로 두었고 노트북에는 아무것도 쓰지 않았습니다. 사본이 없으면 나중에 이 테이블을 되돌릴 수 없습니다. 잠시 후 다시 시도하세요.",
+            "無法將第二個風扇表的副本儲存到設定檔，因此開關維持關閉，未向筆電寫入任何內容。沒有副本，之後就無法還原該表。請稍後再試。",
+            "İkinci fan tablosunun kopyası ayar dosyasına kaydedilemedi; anahtar kapalı kaldı ve dizüstüne hiçbir şey yazılmadı. Kopya olmadan bu tablo daha sonra geri yüklenemezdi. Biraz sonra yeniden deneyin.",
+            "Không lưu được bản sao của bảng quạt thứ hai vào tệp cài đặt, nên công tắc vẫn tắt và chưa ghi gì vào máy. Không có bản sao thì sau này không thể khôi phục bảng đó. Hãy thử lại sau giây lát.",
+            "Salinan tabel kipas kedua tidak dapat disimpan di berkas pengaturan, jadi sakelar tetap mati dan tidak ada yang ditulis ke laptop. Tanpa salinan itu, tabel tersebut tidak bisa dipulihkan nanti. Coba lagi sebentar lagi.",
+            "Non è stato possibile salvare una copia della seconda tabella della ventola nel file delle impostazioni, quindi l'interruttore resta spento e non è stato scritto nulla nel portatile. Senza la copia quella tabella non si potrebbe ripristinare in seguito. Riprova tra un momento."
+        };
         m["bt_restore_fail"] = new[]
         {
             "The second fan table could not be written back just now. Its saved copy is kept: turn the switch on and off again to try once more.",

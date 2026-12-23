@@ -158,6 +158,23 @@ public sealed class AppSettings
     public Dictionary<string, string> Fan2TableBackup { get; set; } = new();
     public bool BothTablesEnabledFor(string? prefix) =>
         prefix != null && BothTablesFw.Contains(prefix, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Switches "write to both fan tables" on for a firmware prefix and saves. The copy of the second
+    /// table has to be in the settings file before that table is written over: one that is only in
+    /// memory is gone when the app closes. So when the file cannot be written, the prefix and the copy
+    /// added here are taken out again and the answer is false. <paramref name="fan2"/> = the copy just
+    /// read; null = there is one from before, and it stays.
+    /// </summary>
+    public bool EnableBothTables(string prefix, string? fan2)
+    {
+        bool listed = BothTablesEnabledFor(prefix), fresh = fan2 != null && Fan2TableBackup.TryAdd(prefix, fan2);
+        if (!listed) BothTablesFw.Add(prefix);
+        if (TrySave()) return true;
+        if (!listed) BothTablesFw.RemoveAll(x => string.Equals(x, prefix, StringComparison.OrdinalIgnoreCase));
+        if (fresh) Fan2TableBackup.Remove(prefix);
+        return false;
+    }
     public bool ApexConfirmed { get; set; } = false;
 
     public bool ApexEnabledFor(string? prefix) =>
@@ -573,12 +590,15 @@ public sealed class AppSettings
     [JsonIgnore]
     private bool _initialised;
 
-    public void Save()
+    public void Save() => TrySave();
+
+    /// <summary>The same save; false = the file was not written. For a step that must not go on without what it has just stored.</summary>
+    public bool TrySave()
     {
         if (!_initialised)
         {
             AppLifecycle.Note("settings not saved: this settings object was never initialised (a tool or test instance, not the app's)");
-            return;
+            return false;
         }
         try
         {
@@ -588,6 +608,7 @@ public sealed class AppSettings
             if (File.Exists(FilePath)) File.Replace(tmp, FilePath, FilePath + ".bak", ignoreMetadataErrors: true);
             else File.Move(tmp, FilePath);
             lock (_saveLock) { _saveSaid = false; _saveUnsaid = null; }   // the file is written: nothing left to say, and the next failure starts a new run
+            return true;
         }
         catch (Exception ex)
         {
@@ -596,11 +617,12 @@ public sealed class AppSettings
             lock (_saveLock)
             {
                 heard = SaveFailed;
-                if (heard == null) { _saveUnsaid = ex.Message; return; }   // nobody listens yet: kept, and the run is not used up
-                if (_saveSaid) return;
+                if (heard == null) { _saveUnsaid = ex.Message; return false; }   // nobody listens yet: kept, and the run is not used up
+                if (_saveSaid) return false;
                 _saveSaid = true; _saveUnsaid = null;
             }
             try { heard(ex.Message); } catch { }
+            return false;
         }
     }
 

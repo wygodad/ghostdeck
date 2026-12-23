@@ -3694,11 +3694,13 @@ public sealed class TrayContext : ApplicationContext
     {
         if (!_settings.DiskAlertEnabled) return;
         if (a.DiskLimit > 0 ? _settings.DiskAlertDiskGb == 0 : DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) return;   // put on the list since the engine looked
-        string text = StatusPage.DiskAlertText(a);
+        // a report about the day that has just ended says so everywhere: its sentence speaks of "today"
+        var at = a.At ?? DateTime.Now;
+        string when = DiskAlertWhen(at), text = (when.Length > 0 ? when + "  ·  " : "") + StatusPage.DiskAlertText(a);
         if (_settings.DiskAlertOsd) _osd.ShowProfile(OsdPrefix + Lang.T("da_title"), text, Theme.Amber, minSeconds: 5);
         if (_settings.DiskAlertCard)
         {
-            _diskAlertWaiting.Enqueue((a, DateTime.Now));
+            _diskAlertWaiting.Enqueue((a, at));
             ShowNextDiskAlertCard();
         }
         ChangeLog.Add(ChangeSource.Disk, text, a.Path.Length > 1 ? a.Path : "");
@@ -3711,6 +3713,10 @@ public sealed class TrayContext : ApplicationContext
     private readonly Queue<(DiskWrites.WriteAlert Alert, DateTime At)> _diskAlertWaiting = new();
     private GhostCardForm? _diskAlertCard;
 
+    /// <summary>The time an alert is about, when that is not now, with its date when that day is over: its sentence speaks of "today" as it was then. "" = now.</summary>
+    private static string DiskAlertWhen(DateTime at) =>
+        at.Date != DateTime.Today ? at.ToString("dd.MM.yyyy") + ", " + at.ToShortTimeString() : (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
+
     private void ShowNextDiskAlertCard()
     {
         if (_diskAlertCard is { IsDisposed: false }) return;
@@ -3721,10 +3727,8 @@ public sealed class TrayContext : ApplicationContext
             if (a.DiskLimit > 0 ? _settings.DiskAlertDiskGb == 0 : DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) continue;   // put on the list, or the limit switched off, while it waited
             // the card names the file written to most, opens the list, or puts the program on the list of exceptions
             void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
-            // a card that waited past midnight says the day too: its sentence speaks of "today" as it was then
-            string when = at.Date != DateTime.Today ? at.ToString("dd.MM.yyyy") + ", " + at.ToShortTimeString() : (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
             void Second() { if (a.DiskLimit > 0) OpenDiskAlertSettings(); else SkipDiskAlert(a.Subject, a.Folder); }
-            var card = StatusPage.DiskAlertCard(a, Details, Second, when);
+            var card = StatusPage.DiskAlertCard(a, Details, Second, DiskAlertWhen(at));
             _diskAlertCard = card;
             // the next card comes once this one's closing is over, not from inside it
             card.FormClosed += (_, _) => { _diskAlertCard = null; (_ui ?? SynchronizationContext.Current)?.Post(_ => ShowNextDiskAlertCard(), null); };
@@ -3753,7 +3757,13 @@ public sealed class TrayContext : ApplicationContext
         var monday = DiskWrites.LastWeek();
         if (_settings.DiskWeekShown == DiskWrites.DayKey(monday) || _diskAlertCard is { IsDisposed: false } || ScreenTaken()) return;
         if (DiskWrites.HistoryHold.Length > 0) return;   // the history could not be read in this run: the card waits for a run that can
-        ShowDiskWeek(monday, asked: false);
+        try { ShowDiskWeek(monday, asked: false); }
+        catch (Exception ex)
+        {
+            // the card is not on the screen: the week is not marked as shown, and the card comes in ten minutes
+            _diskWeekNext = Environment.TickCount64 + 600_000;
+            AppLifecycle.Note("the weekly disk card could not be opened, tried again in ten minutes: " + ex.Message);
+        }
     }
 
     private Form? _diskWeekCard;   // the one on the screen: asked for again, it is replaced and not joined by a second
@@ -3762,12 +3772,8 @@ public sealed class TrayContext : ApplicationContext
     private void ShowDiskWeek(DateTime monday, bool asked)
     {
         var (disks, programs) = DiskWrites.Week(monday, 3);
-        if (!asked)
-        {
-            _settings.DiskWeekShown = DiskWrites.DayKey(monday);
-            _settings.Save();
-            if (disks.Count == 0) return;
-        }
+        void Shown() { _settings.DiskWeekShown = DiskWrites.DayKey(monday); _settings.Save(); }
+        if (!asked && disks.Count == 0) { Shown(); return; }   // nothing to show for that week
         if (_diskWeekCard is { IsDisposed: false } open) open.Close();
         if (disks.Count == 0)
         {
@@ -3787,7 +3793,12 @@ public sealed class TrayContext : ApplicationContext
         var card = new DiskWeekForm(monday, disks, programs, _settings.DiskTrackFiles, Details, asked ? null : Stop);
         _diskWeekCard = card;
         card.Show();
-        if (asked) card.Activate();
+        if (asked) { card.Activate(); return; }
+        // it counts as shown only once it is on the screen
+        if (card is { Visible: true, Drawn: true }) { Shown(); return; }
+        _diskWeekCard = null;
+        card.Dispose();
+        throw new InvalidOperationException("Windows did not draw it");
     }
 
     /// <summary>Puts a program (by name) or a folder (by path) on the list the disk write alert leaves alone.</summary>

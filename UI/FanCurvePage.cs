@@ -590,6 +590,7 @@ public sealed class FanCurvePage : ThemedPage
         if (!go) { SyncBoth(); return; }
         // The Fan 2 tables as they are now, kept so switching off can put them back. Without
         // that copy the switch stays off: mirroring would overwrite tables nothing could restore.
+        string? copy = null;
         if (!D.Settings.Fan2TableBackup.ContainsKey(prefix))
         {
             (int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed)? cur = null;
@@ -601,10 +602,15 @@ public sealed class FanCurvePage : ThemedPage
                 SyncBoth();
                 return;
             }
-            D.Settings.Fan2TableBackup[prefix] = PackTable(c.gpuTemp, c.gpuSpeed);
+            copy = PackTable(c.gpuTemp, c.gpuSpeed);
         }
-        if (!D.Settings.BothTablesEnabledFor(prefix)) D.Settings.BothTablesFw.Add(prefix);
-        D.SaveSettings();
+        if (!D.Settings.EnableBothTables(prefix, copy))
+        {
+            using (var no = new GhostCardForm("//FAN CURVE", Lang.T("bt_title"), Lang.T("bt_save_fail"), Lang.T("gen_ok"), "", () => { }))
+                no.ShowOver(FindForm());
+            SyncBoth();
+            return;
+        }
         ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_bt_on"), $"{fc.GpuSpeedBase:X2}");
         if (_enable.Checked) ReApply();
         SyncBoth(); Invalidate();

@@ -146,7 +146,8 @@ first; if your fan follows table 1 only, the switch changes nothing for you.
 - The switch is stored per firmware prefix in the settings (`BothTablesFw`), with the saved
   table 2 next to it (`Fan2TableBackup`). It is not a model-database flag: the entry says only
   that the board has one fan and one slider. The switch goes on only once table 2 has been read
-  and saved; when that read fails, it stays off and nothing is written. Switching off drops the
+  and its copy is in the settings file; when either fails, it stays off, a card says which of the
+  two it was, and nothing is written to the laptop. Switching off drops the
   saved copy only after it was written back; when that write fails, the copy is kept and the
   next on and off tries again.
 - The two-table test (on the Report page and on the Fan curve page) starts only when both tables

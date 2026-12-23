@@ -4658,7 +4658,10 @@ owner's answer to the measurement. It shows next to the curve switch on single-f
 Switching it on opens a consent card with four parts (how the writes were done until now, what
 changes, what it means, own responsibility); on Yes the Fan 2 tables are saved as the controller
 holds them (`AppSettings.Fan2TableBackup`, per firmware prefix) and the prefix joins
-`AppSettings.BothTablesFw`. From then on `Ec.WriteFanCurve` copies the Fan 1 temperatures and
+`AppSettings.BothTablesFw`. Both go into the settings file before the second table is written over
+(`AppSettings.EnableBothTables`): when the file cannot be written, both are taken out again, a card
+says so and the switch stays off, since a copy that is only in memory is gone when the app closes.
+From then on `Ec.WriteFanCurve` copies the Fan 1 temperatures and
 speeds into the Fan 2 tables on every normal write (Apply, assigned presets, the CLI, the sweep;
 the hook is `Ec.MirrorToFan2`, set by the tray context and the one-shot CLI). Switching it off
 removes the prefix and writes the saved Fan 2 tables back, so the board is as it was before the
@@ -5674,7 +5677,9 @@ menu of two lines:
 
 Both begin with a line that lets them stand on their own: GhostDeck's version, the laptop, the
 firmware, the date and time. In folder paths the folder under `Users` becomes "…", and so does the
-account's name wherever else it stands as a word, as in "OneDrive - Name" (`HideUser`). Other folder
+account's name wherever else it stands as a word, as in "OneDrive - Name" (`HideUser`). The short form
+Windows makes of a long name is hidden too ("DAWIDW~1"), and a name of one letter as a whole folder
+name or at the end of one ("OneDrive - A"), so a drive's letter is not taken for it. Other folder
 names, the names of programs and the drives' models are left as they are, and the card shown afterwards
 says so. The list of folders, the single files and the card "Stored data" are in neither. Nothing is
 sent: the picture is a file where the user puts it, the text is in the clipboard.
@@ -5758,7 +5763,9 @@ says was written to it since midnight, by everything together (`CheckDiskLimit`,
 pass). It therefore works with file tracking off and knows no exceptions. A disk is reported once a
 day, remembered by its identity and not by its number (`"D|…"` in `_alerted`, kept in the history file
 like the other reports), so neither a restart nor a drive that comes back under another number repeats
-it; at midnight it is forgotten. An identity without a serial number fits every drive of the same model
+it; at midnight it is forgotten. What was written after the day's last look, in the minute before
+midnight, is looked at once more when the date changes (`DayChanged`): the report then carries the date
+and time it is about (`WriteAlert.At`), and the new day still has a report of its own. An identity without a serial number fits every drive of the same model
 and size, so there the number is remembered with it: two equal USB sticks are reported one each. The report (`WriteAlert.DiskLimit` above 0) names the disk, the amount
 and the limit, and with tracking on the three programs that wrote most to that disk today
 (`WriteAlert.Top`). It takes the same three ways: the on-screen message, the card, the line in the
@@ -5965,7 +5972,9 @@ on the computer and is not taken over from an imported settings file. It waits
 - when the history file could not be read in this run (§91.3); the week is then not marked as shown and
   the card comes in a run that can read it.
 
-A week in which nothing was counted is marked as shown without a card. Turning the switch on marks the
+A week is marked as shown only once its card is on the screen (`GhostCardForm.Drawn`: Windows took the
+picture of the card). A card that could not be opened or drawn is tried again ten minutes later. A week
+in which nothing was counted is marked as shown without a card. Turning the switch on marks the
 last ended week as shown, so the first card is about the week that is running, not about one from before.
 The card takes no focus and stays until it is closed.
 
