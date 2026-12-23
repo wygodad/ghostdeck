@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace GhostDeck;
 
-public sealed class TrayContext : ApplicationContext
+public sealed partial class TrayContext : ApplicationContext
 {
     // One brand prefix for every OSD toast title ("GhostDeck  ·  SILENT" etc.).
     private const string OsdPrefix = "GhostDeck  ·  ";
@@ -234,6 +234,7 @@ public sealed class TrayContext : ApplicationContext
         TrueColor.Changed += UpdateTrueColorMenu;
         if (_ui != null && TrueColor.Detect(_settings.TrueColorUserVerified).Installed) TrueColor.StartWatch(_ui);
         if (_settings.CrosshairEnabled) SetCrosshair(true, osd: false);   // its mouse hook posts to _ui too
+        StartGameWatch();        // (#120) a crosshair or a scene of its own for a game; idle while the list is empty
         MaybeCheckForUpdates();
         MaybeCheckModelDb();     // own cadence: cheap static file, checked at every start
         MaybeSendStats();        // (1.44) one anonymous report per week + the signed summary every few hours, when switched on
@@ -993,6 +994,7 @@ public sealed class TrayContext : ApplicationContext
             {
                 var scene = s;
                 var it = new ToolStripMenuItem((scene.Glyph.Length > 0 ? scene.Glyph + "  " : "") + scene.Name);
+                if (scene.ColorValue is { } own) ThemedMenu.Swatch(it, own);
                 it.Click += (_, _) => ApplyScene(scene, ChangeSource.Tray);
                 scenesItem.DropDownItems.Add(it);
             }
@@ -1744,10 +1746,10 @@ public sealed class TrayContext : ApplicationContext
                 if (fb != _coolerBoost) SetCoolerBoostState(fb, osd: false);
             });
         if (s.Turbo is { } tb) Step("turbo", () => SetTurboFromScene(tb, source));
-        // Schedule/battery-rule scenes must not defeat an active travel mode: the limit is
+        // Schedule/battery-rule/game scenes must not defeat an active travel mode: the limit is
         // skipped and the pending revert survives. A scene run by hand is an explicit choice.
         if (s.ChargeLimit is { } cl &&
-            !(source is ChangeSource.Schedule or ChangeSource.Battery && _settings.TravelUntil != DateTime.MinValue))
+            !(source is ChangeSource.Schedule or ChangeSource.Battery or ChangeSource.Game && _settings.TravelUntil != DateTime.MinValue))
             Step("charge limit", () =>
             {
                 if (_settings.ChargeLimit != cl)
@@ -1804,7 +1806,7 @@ public sealed class TrayContext : ApplicationContext
         _opError = failed.Count == 0 ? null : "scene applied partly, failed: " + partly;
         ChangeLog.Add(ChangeSource.Scene, string.Format(Lang.T("log_scene"), s.Name), failed.Count == 0 ? s.Summary() : s.Summary() + "  ·  " + partly);
         // no glyph in the OSD title: the OSD's text renderer has no emoji fallback (tofu)
-        if (failed.Count == 0) _osd.ShowProfile(OsdPrefix + s.Name, Lang.T("scene_applied"), _settings.ColorFor(_current));
+        if (failed.Count == 0) _osd.ShowProfile(OsdPrefix + s.Name, Lang.T("scene_applied"), s.ColorValue ?? _settings.ColorFor(_current));
         else _osd.ShowProfile(OsdPrefix + s.Name, string.Format(Lang.T("scene_partly"), failed.Count), Theme.Amber);
         if (_main is { IsDisposed: false }) _main.RefreshActive();
     }
@@ -2241,9 +2243,29 @@ public sealed class TrayContext : ApplicationContext
     // ---------------- crosshair (roadmap #118) ----------------
     private bool CrosshairVisible => _crosshair is { IsDisposed: false, Visible: true };
 
-    private void ToggleCrosshair() => SetCrosshair(!CrosshairVisible, osd: true);
+    private void ToggleCrosshair()
+    {
+        if (_gameCrosshair == null) { SetCrosshair(!CrosshairVisible, osd: true); return; }
+        // the game's own crosshair: the shortcut hides and shows it for this game only, the
+        // user's switch for the rest of the time stays as it is
+        _gameCrosshairHidden = CrosshairVisible;
+        SyncGameCrosshair();
+        _osd.ShowProfile(OsdPrefix + Lang.T("ch_title"), Lang.T(_gameCrosshairHidden ? "st_off" : "st_on"), _gameCrosshair.ColorValue);
+    }
 
     private void SetCrosshair(bool on, bool osd)
+    {
+        if (_gameCrosshair != null) _gameCrosshairHidden = !on;   // "off" means off also for the game's crosshair
+        if (_settings.CrosshairEnabled != on) { _settings.CrosshairEnabled = on; _settings.Save(); }
+        ShowCrosshairWindow(on);
+        UpdateCrosshairMenu();
+        if (_main is { IsDisposed: false }) _main.RefreshActive();
+        if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("ch_title"),
+            Lang.T(on ? "st_on" : "st_off"), (_gameCrosshair ?? _settings.Crosshair).ColorValue);
+    }
+
+    // The window alone: shown or hidden, with the game's crosshair while a game shows its own.
+    private void ShowCrosshairWindow(bool on)
     {
         if (on)
         {
@@ -2252,20 +2274,15 @@ public sealed class TrayContext : ApplicationContext
                 _crosshair = new CrosshairForm(_settings, _ui ?? SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
                 _crosshair.FormClosed += (_, _) => _crosshair = null;
             }
+            _crosshair.GameStyle = _gameCrosshair;
             if (!_crosshair.Visible) _crosshair.Show();   // Show runs ApplySettings through OnVisibleChanged
             else _crosshair.ApplySettings();
         }
         else _crosshair?.Hide();
-
-        if (_settings.CrosshairEnabled != on) { _settings.CrosshairEnabled = on; _settings.Save(); }
-        UpdateCrosshairMenu();
-        if (_main is { IsDisposed: false }) _main.RefreshActive();
-        if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("ch_title"),
-            Lang.T(on ? "st_on" : "st_off"), _settings.Crosshair.ColorValue);
     }
 
     // Re-read the crosshair style after an edit in Settings, a preset or a code.
-    private void ApplyCrosshairSettings() { _crosshair?.ApplySettings(); UpdateCrosshairMenu(); }
+    private void ApplyCrosshairSettings() { FollowLookDuringGame(); _crosshair?.ApplySettings(); UpdateCrosshairMenu(); }
 
     private void UpdateCrosshairMenu()
     {
@@ -2525,7 +2542,15 @@ public sealed class TrayContext : ApplicationContext
             {
                 OpenMain(MainTab.Status);
                 if (_main is { IsDisposed: false }) _main.ShowStatusGaming();
-            }, _settings.SessionPopupSeconds);
+            }, _settings.SessionPopupSeconds, _settings, () =>
+            {
+                // a crosshair was picked for this game: the watcher takes the list over, and a
+                // ready-made shape saved on the way is a new preset for the menu and the pages
+                _settings.Save();
+                GamesChanged();
+                BuildMenu(); UpdateUi(_current);
+                if (_main is { IsDisposed: false }) _main.RefreshActive();
+            });
             _report.FormClosed += (_, _) => _report = null;
             _report.Show();
         }
@@ -2898,7 +2923,9 @@ public sealed class TrayContext : ApplicationContext
             // the engine follows the setting, so "off" on screen is off in fact
             DiskWrites.SetTracking(_settings.DiskTrackFiles);
             ApplyDiskAlert();
+            GamesChanged();   // an imported file or a restored copy brings its own list
         },
+        GamesChanged = GamesChanged,
         StartReportWizard = OpenReport,
         SetChargeLimit = limit =>
         {
@@ -4104,6 +4131,7 @@ public sealed class TrayContext : ApplicationContext
     {
         // from here on a failed save opens no card: the listener is gone and a message already posted is dropped
         _closing = true;
+        EndGamesForExit();   // a scene that came on with a game goes back now: nobody is left to do it later
         if (_onSaveFailed != null) { AppSettings.SaveFailed -= _onSaveFailed; _onSaveFailed = null; }
         if (_saveCard is { IsDisposed: false } saveCard) { _saveCard = null; saveCard.Close(); }
         _poll.Stop();

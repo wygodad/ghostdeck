@@ -280,8 +280,16 @@ public sealed class AppSettings
     // settings.json (null is skipped), so the picture is not duplicated on every save.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CrosshairImageBase64 { get; set; }
-    // Settings -> Gaming: 0 = the overlay, 1 = the crosshair (machine-local UI state, like SettingsSubTab)
+    // Settings -> Gaming: 0 = Start, 1 = the overlay, 2 = the crosshair, 3 = the games (machine-local UI state, like SettingsSubTab)
     public int SettingsGamingSub { get; set; }
+
+    // ---- Games (roadmap #1, #120): what comes on when a game starts - a crosshair or a scene ----
+    public List<GameRule> GameRules { get; set; } = new();
+    // Looking for installed games: nothing is read before the owner agreed, and only in the
+    // stores and folders picked here. The consent and the folders belong to this computer.
+    public bool GameScanAllowed { get; set; }
+    public List<string> GameScanStores { get; set; } = GameLibrary.AllStores();   // store keys, see GameLibrary.Stores
+    public List<string> GameScanFolders { get; set; } = new();
 
     // ---- MSI True Color (roadmap #119, discussions #150 and #204) - experimental, opt-in ----
     public bool TrueColorEnabled { get; set; }                          // the switch under Settings -> System
@@ -806,6 +814,7 @@ public sealed class AppSettings
             if (s.Profile is { } p && !Enum.TryParse<ProfileId>(p, out _)) s.Profile = null;
             if (s.Crosshair is null or false) s.CrosshairPreset = null;   // a preset only goes with "on"
             if (s.TrueColor is { } tc && !TrueColor.IsProfile(tc)) s.TrueColor = null;   // only the seven ids True Color records
+            if (!SceneDef.ColorOk(s.Color)) s.Color = null;
         }
         if (TrueColorLast is { } tcl && !TrueColor.IsProfile(tcl)) TrueColorLast = null;
         // Crosshair sanity: every value in range, presets named and unique, a scene's preset
@@ -819,6 +828,7 @@ public sealed class AppSettings
         foreach (var s in Scenes)
             if (s.CrosshairPreset is { } cp && FindCrosshairPreset(cp) == null) s.CrosshairPreset = null;
         if (CrosshairActivePreset is { } acp && FindCrosshairPreset(acp) == null) CrosshairActivePreset = null;
+        TidyGameRules();
         foreach (var k in Hotkeys.Keys.Where(k => k.StartsWith("Scene:", StringComparison.OrdinalIgnoreCase)
                                                   && !Scenes.Any(s => s.HotkeyKey.Equals(k, StringComparison.OrdinalIgnoreCase))).ToList())
             Hotkeys.Remove(k);
@@ -997,11 +1007,39 @@ public sealed class AppSettings
         foreach (var p in src.CrosshairPresets) CrosshairPresets.Add(p.Clone());
         CrosshairActivePreset = src.CrosshairActivePreset;
         CrosshairMonitor = src.CrosshairMonitor; CrosshairMonitorName = src.CrosshairMonitorName;
+        // the games travel with the file (a path from another computer falls back to the program's
+        // name); the consent to look for games and the folders do not: they were given for one computer
+        GameRules = (src.GameRules ?? new()).Where(r => r != null).Select(r => r.Clone()).ToList();
         // The picture the file may carry is NOT written here: this method also runs as a rehearsal
         // on a copy (TryImportFrom), and a file write has no place in it. The caller stores it
         // through CrosshairPainter.ImportImageBytes, with the same size limits as a normal import.
         CrosshairImageBase64 = null;
         EnsureDefaults();
+    }
+
+    /// <summary>
+    /// The games list in order: a name and a program each, one rule per program, a crosshair or a
+    /// scene but never both. A game whose crosshair or scene is gone stays on the list with
+    /// nothing chosen - the page says so - instead of vanishing.
+    /// </summary>
+    public void TidyGameRules()
+    {
+        GameRules ??= new();
+        GameRules.RemoveAll(r => r == null || string.IsNullOrWhiteSpace(r.Process));
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var programs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in GameRules)
+        {
+            r.Process = GameRule.ProcessOf(r.Process);
+            if (string.IsNullOrWhiteSpace(r.Name)) r.Name = r.Process;
+            if (string.IsNullOrWhiteSpace(r.Id) || !ids.Add(r.Id)) { r.Id = Guid.NewGuid().ToString("N")[..8]; ids.Add(r.Id); }
+            if (r.SceneId != null && !Scenes.Any(s => s.Id.Equals(r.SceneId, StringComparison.OrdinalIgnoreCase))) r.SceneId = null;
+            if (r.CrosshairPreset != null) r.CrosshairPreset = FindCrosshairPreset(r.CrosshairPreset)?.Name;
+            if (r.SceneId != null) r.CrosshairPreset = null;   // one at a time
+        }
+        GameRules.RemoveAll(r => !programs.Add(r.Process + "|" + (r.Path ?? "")));
+        GameScanStores = (GameScanStores ?? GameLibrary.AllStores()).Where(GameLibrary.IsStore).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        GameScanFolders = (GameScanFolders ?? new()).Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public CrosshairStyle? FindCrosshairPreset(string name) =>
@@ -1147,6 +1185,10 @@ public sealed class AppSettings
         c.CrosshairActivePreset = CrosshairActivePreset;
         c.CrosshairMonitor = CrosshairMonitor; c.CrosshairMonitorName = CrosshairMonitorName;
         c.SettingsGamingSub = SettingsGamingSub;
+        foreach (var r in GameRules) c.GameRules.Add(r.Clone());
+        c.GameScanAllowed = GameScanAllowed;
+        c.GameScanStores = new List<string>(GameScanStores);
+        c.GameScanFolders = new List<string>(GameScanFolders);
         c.TrueColorEnabled = TrueColorEnabled; c.TrueColorConfirmed = TrueColorConfirmed;
         c.TrueColorUserVerified = TrueColorUserVerified; c.TrueColorLast = TrueColorLast; c.TrueColorLastUtc = TrueColorLastUtc;
         return c;

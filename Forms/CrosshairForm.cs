@@ -72,7 +72,10 @@ public sealed class CrosshairForm : Form
         _topTimer.Tick += (_, _) => { if (IsHandleCreated && Visible) SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); };
     }
 
-    private CrosshairStyle Style => _settings.Crosshair;
+    /// <summary>The crosshair of the game that runs now (Settings → Gaming → Games); null = the user's own look.</summary>
+    public CrosshairStyle? GameStyle { get; set; }
+
+    private CrosshairStyle Style => GameStyle ?? _settings.Crosshair;
 
     // Layered rendering owns the pixels; nothing else may paint.
     protected override void OnPaintBackground(PaintEventArgs e) { }

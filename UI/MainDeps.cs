@@ -83,6 +83,7 @@ public sealed class MainDeps
     public required Func<bool> CrosshairOn { get; init; }        // the crosshair window is shown (roadmap #118)
     public required Action<bool> SetCrosshair { get; init; }
     public required Action ApplyCrosshairSettings { get; init; } // re-read the crosshair style after an edit
+    public Action? GamesChanged { get; init; }                   // the games list, a scene or a preset changed: hand the list to the watcher
     public required Action<bool> SetFpsViewer { get; init; }     // Status → Gaming visible: keeps FpsMonitor running
     public required Func<Updater.Result?> UpdateAvail { get; init; }  // newer release found by the daily check (null = none)
     public required Action<string?> OpenUpdates { get; init; }        // jump to the Updates tab; arg = release tag to expand

@@ -18,6 +18,15 @@ internal sealed class CardTextHost : Form
     /// <summary>Enter, Escape or Tab was pressed in the box - the card decides what they mean.</summary>
     public event Action<Keys>? CommandKey;
 
+    /// <summary>The wheel was turned with the caret in the box: a card with a list scrolls it.</summary>
+    public event Action<int>? Wheel;
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        Wheel?.Invoke(e.Delta);
+    }
+
     public CardTextHost(Color back, Color fore, HorizontalAlignment align = HorizontalAlignment.Left)
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -30,6 +39,7 @@ internal sealed class CardTextHost : Form
         Box.BackColor = back;
         Box.ForeColor = fore;
         Box.TextAlign = align;
+        Box.AutoSize = false;   // the height comes from Place
         Box.HandleCreated += (_, _) => SendCue();
         Controls.Add(Box);
     }
@@ -83,7 +93,8 @@ internal sealed class CardTextHost : Form
     {
         if (!ReferenceEquals(Box.Font, font)) Box.Font = font;
         if (Bounds != screen) Bounds = screen;
-        int h = Box.PreferredHeight;
+        // PreferredHeight is a pixel or two short of what GDI draws at some scales, and cut the tail of a "g"
+        int h = Math.Min(screen.Height, Math.Max(Box.PreferredHeight, TextRenderer.MeasureText("Gg", font).Height));
         var want = new Rectangle(0, Math.Max(0, (screen.Height - h) / 2), screen.Width, h);
         if (Box.Bounds != want) Box.Bounds = want;
     }

@@ -128,7 +128,7 @@ public class GhostCardForm : Form
     private readonly List<(CardTextHost Host, Func<Rectangle> Area)> _fields = new();
     private CardTextHost? _focused;
     private Font? _fieldFont;
-    private bool _fieldsUp;
+    private bool _fieldsUp, _fieldsShown;
     private float _k = 1f;
 
     /// <summary>The scale (dpi / 96) of the last repaint.</summary>
@@ -143,6 +143,11 @@ public class GhostCardForm : Form
     /// that field (a name), wrong for one where the fields are a few among other settings.
     /// </summary>
     protected virtual bool FocusFirstFieldOnOpen => true;
+    /// <summary>
+    /// A field whose area is empty is hidden instead of staying where it was: for a card with
+    /// several views of which only some have the field.
+    /// </summary>
+    protected virtual bool HideEmptyFields => false;
 
     /// <summary>
     /// Adds a real text box riding over the card. <paramref name="area"/> returns the text area
@@ -177,7 +182,7 @@ public class GhostCardForm : Form
 
     private protected void FocusField(CardTextHost? h, bool selectAll = false)
     {
-        if (h == null || h.IsDisposed) return;
+        if (h == null || h.IsDisposed || !h.Visible) return;
         h.Activate();
         h.Box.Focus();
         if (selectAll) h.Box.SelectAll(); else h.Box.SelectionStart = h.Box.TextLength;
@@ -195,7 +200,9 @@ public class GhostCardForm : Form
         foreach (var (host, area) in _fields)
         {
             var r = area();
-            if (r.IsEmpty || host.IsDisposed) continue;
+            if (host.IsDisposed) continue;
+            if (HideEmptyFields && host.Visible == r.IsEmpty && _fieldsShown) host.Visible = !r.IsEmpty;
+            if (r.IsEmpty) continue;
             host.Place(new Rectangle(Left + r.X, Top + r.Y, r.Width, r.Height), _fieldFont);
         }
     }
@@ -210,7 +217,10 @@ public class GhostCardForm : Form
         CreateTextFields();
         if (_fields.Count == 0) return;
         PlaceFields();
-        foreach (var f in _fields) f.Host.Show(this);
+        foreach (var f in _fields)
+            if (HideEmptyFields && f.Area().IsEmpty) f.Host.Owner = this;   // comes up with the view that has it
+            else f.Host.Show(this);
+        _fieldsShown = true;
         if (FocusFirstFieldOnOpen) FocusField(_fields[0].Host, SelectAllOnOpen);
     }
 
@@ -395,6 +405,9 @@ public class GhostCardForm : Form
     // ---------------- content hooks (editor cards) ----------------
     /// <summary>Button text size in logical pixels; a card with larger body text raises it to match.</summary>
     protected virtual float ButtonFontPx => 13f;
+    /// <summary>Size in logical pixels of a picture left of the heading and the body text (<see cref="PaintHeadingIcon"/>); 0 = none.</summary>
+    protected virtual int HeadingIconSize => 0;
+    protected virtual void PaintHeadingIcon(Graphics g, Rectangle r) { }
     /// <summary>Card width in logical pixels.</summary>
     protected virtual int CardWidth => 500;
     /// <summary>Extra logical pixels of air on both sides of everything inside the card (a roomier reading card); 0 = the usual margins.</summary>
@@ -581,6 +594,7 @@ public class GhostCardForm : Form
         int r = Ce(12 * k);
         int cx = railW + Ce((15 + SideInset) * k);
         int cw = W - cx - Ce((18 + SideInset) * k);
+        int iconS = Ce(HeadingIconSize * k), iconW = iconS == 0 ? 0 : iconS + Ce(12 * k);   // the texts beside it start this much further right
 
         using var wordF = Dpi.Font("Segoe UI", 11.5f * k, FontStyle.Bold, GraphicsUnit.Pixel);
         using var scanF = Dpi.Font("Consolas", 10.5f * k, FontStyle.Bold, GraphicsUnit.Pixel);
@@ -603,8 +617,8 @@ public class GhostCardForm : Form
             probe.TextRenderingHint = TextRenderingHint.AntiAlias;
             // the heading wraps like the body: an announcement title of a hundred characters ran
             // past the card's right edge when it was drawn as one line (issue #348)
-            hTitle = Ce(probe.MeasureString(_heading, titleF, cw + Ce(2 * k)).Height);
-            hBody = Ce(probe.MeasureString(_body, bodyF, cw).Height);
+            hTitle = Ce(probe.MeasureString(_heading, titleF, cw - iconW + Ce(2 * k)).Height);
+            hBody = Math.Max(_body.Length == 0 ? 0 : Ce(probe.MeasureString(_body, bodyF, cw - iconW).Height), iconS - hTitle - Ce(8 * k));
             // everything of the card but the content block, with the gap above it and the shadow margins
             long rest = yTitle + hTitle + Ce(8 * k) + hBody + Ce(14 * k) + Ce(14 * k) + hBtn + Ce(14 * k) + pad * 2;
             ContentRoom = (int)Math.Clamp(WorkAreaHeight() - rest, 0, int.MaxValue);
@@ -677,9 +691,10 @@ public class GhostCardForm : Form
         }
 
         // ---- heading + body ----
-        g.DrawString(_heading, titleF, whiteB, new RectangleF(cx - 2 * k, yTitle, cw + 2 * k, hTitle + 2 * k));
+        g.DrawString(_heading, titleF, whiteB, new RectangleF(cx + iconW - 2 * k, yTitle, cw - iconW + 2 * k, hTitle + 2 * k));
         using (var ib = new SolidBrush(Ink))
-            g.DrawString(_body, bodyF, ib, new RectangleF(cx, yBody, cw, hBody + 4 * k));
+            g.DrawString(_body, bodyF, ib, new RectangleF(cx + iconW, yBody, cw - iconW, hBody + 4 * k));
+        if (iconS > 0) PaintHeadingIcon(g, new Rectangle(cx, yTitle + Ce(1 * k), iconS, iconS));
 
         if (hContent > 0) PaintContent(g, k, new Rectangle(cx, yContent, cw, hContent), new Point(pad, pad));
 

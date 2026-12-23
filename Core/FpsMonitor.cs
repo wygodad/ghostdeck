@@ -38,7 +38,8 @@ public sealed record GameSession(
     int AvgFps, int MinFps, int MaxFps, int P1LowFps, long Frames, long Stutters,
     int MaxCpuTemp = 0, int MaxGpuTemp = 0, int AvgCpuRpm = 0, int AvgGpuRpm = 0, string Profile = "",
     float[]? Spark = null, float[]? SparkPeak = null,
-    float MedianMs = 0, float P95Ms = 0, int P01LowFps = 0, int[]? FrameHist = null, long DiskBytes = -1)
+    float MedianMs = 0, float P95Ms = 0, int P01LowFps = 0, int[]? FrameHist = null, long DiskBytes = -1,
+    string? Exe = null)   // full path of the game's program (its icon, and which game it is on the games list); stays in sessions.json, never in an export
 {
     /// <summary>Bytes written per second over the game, 0 for a game without a length or a figure.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -203,6 +204,7 @@ public static class FpsMonitor
     private sealed class PidStat
     {
         public string Name = "";
+        public string? Exe;                      // full path, looked up once it counts as a game
         public long PrevQpc;
         public readonly List<(long Qpc, float Ms)> Frames = new();   // trimmed to WindowSeconds
         public DateTime Start = DateTime.Now;
@@ -469,7 +471,10 @@ public static class FpsMonitor
                     else if (st.CurFps < 5) st.PromoteStreak = 0;
                     if (!st.IsSession && st.PromoteStreak >= PromoteSeconds &&
                         !NoSession.Contains(st.Name, StringComparer.OrdinalIgnoreCase))
+                    {
                         st.IsSession = true;
+                        st.Exe = GameWatch.PathOf(pid);
+                    }
                 }
 
                 // live snapshot for the overlay / Gaming tab / CLI (sticky target)
@@ -523,7 +528,8 @@ public static class FpsMonitor
                 P95Ms: PercentileMsFromHisto(st.Histo, st.HistoCount, 0.95),
                 P01LowFps: P01FromHisto(st.Histo, st.HistoCount),
                 FrameHist: CompactHisto(st.Histo),
-                DiskBytes: st.WrittenAtStart >= 0 && st.WrittenAtLast >= st.WrittenAtStart ? st.WrittenAtLast - st.WrittenAtStart : -1);
+                DiskBytes: st.WrittenAtStart >= 0 && st.WrittenAtLast >= st.WrittenAtStart ? st.WrittenAtLast - st.WrittenAtStart : -1,
+                Exe: st.Exe);
             // the live count follows a moving median; the saved one uses the whole game's, so
             // the number matches the red bars of the game's frame spread
             done.Add(gs.HasPacing ? gs with { Stutters = gs.StutterCount } : gs);

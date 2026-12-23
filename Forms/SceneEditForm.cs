@@ -27,14 +27,20 @@ public sealed class SceneEditForm : GhostCardForm
         /// Optional icon per item (the profile row shows the scenario icons); the flag says the
         /// icon sits on the selection fill, where it has to be white.
         /// </summary>
-        public Func<int, Action<Graphics, RectangleF, bool>>? Icon { get; init; }
+        public Func<int, Action<Graphics, RectangleF, bool>?>? Icon { get; init; }
+        /// <summary>The crosshair row: its choices open as tiles. The first tile stands for "not set", the item i is tile i + 1.</summary>
+        public List<CrosshairGrid.Tile>? Tiles { get; init; }
     }
 
-    private enum ZoneKind { Toggle, Cell, Select, Name, Glyph }
+    private enum ZoneKind { Toggle, Cell, Select, Name, Glyph, Color }
     private readonly record struct Zone(Rectangle R, ZoneKind Kind, int Row, int Idx);
 
     private readonly SceneDef _scene;
+    private readonly AppSettings _s;
     private readonly bool _allowDelete;
+    private readonly CrosshairThumbs _thumbs = new();
+    private RowDef? _crossRow;
+    private string? _color;                    // "#RRGGBB"; an older scene without one stays without until a colour is picked
     private readonly List<RowDef> _rows = new();
     private readonly List<Zone> _zones = new();
     private CardTextHost? _nameHost, _glyphHost;
@@ -50,7 +56,9 @@ public sealed class SceneEditForm : GhostCardForm
                Lang.T("set_save"), Lang.T("gen_cancel"), () => { })
     {
         _scene = scene;
+        _s = d.Settings;
         _allowDelete = allowDelete;
+        _color = scene.Color ?? (allowDelete ? null : NewColor);
 
         var order = Profiles.Shown;   // the list and its lookups read ONE array - see Profiles.Shown
         int profSel = Math.Max(0, Array.FindIndex(order, id => Profiles.Get(id).Key == scene.Profile));
@@ -125,12 +133,23 @@ public sealed class SceneEditForm : GhostCardForm
             int pi = chPresets.FindIndex(n => n.Equals(scp, StringComparison.OrdinalIgnoreCase));
             if (pi >= 0) xSel = 2 + pi;
         }
-        Row(Lang.T("ch_title"), chItems.ToArray(), scene.Crosshair != null, xSel,
-            (on, i) =>
+        var chTiles = new List<CrosshairGrid.Tile>
+        {
+            new(Lang.T("gr_ch_unset"), null),
+            new(onOff[0] + " " + Lang.T("ch_preset_custom"), d.Settings.Crosshair),
+            new(onOff[1], null, Off: true),
+        };
+        chTiles.AddRange(d.Settings.CrosshairPresets.Select(p => new CrosshairGrid.Tile(p.Name, p)));
+        _rows.Add(_crossRow = new RowDef
+        {
+            Label = Lang.T("ch_title"), Items = chItems.ToArray(), On = scene.Crosshair != null, Sel = xSel, Tiles = chTiles,
+            Icon = i => chTiles[i + 1].Look is { } look ? (g, r, _) => _thumbs.Draw(g, look, r, UiScale) : null,
+            Commit = (on, i) =>
             {
                 _scene.Crosshair = on ? i != 1 : null;
                 _scene.CrosshairPreset = on && i >= 2 ? chPresets[i - 2] : null;
-            });
+            },
+        });
 
         // The three presets plus, when one is in play, the custom threshold: the scene the user is
         // editing may already carry one, or their current setting may be custom - either way it has
@@ -171,6 +190,44 @@ public sealed class SceneEditForm : GhostCardForm
     private void Row(string label, string[] items, bool set, int sel, Action<bool, int> commit) =>
         _rows.Add(new RowDef { Label = label, Items = items, On = set, Sel = Math.Clamp(sel, 0, items.Length - 1), Commit = commit });
 
+    // ---------------- adding, changing and deleting a scene, for every place that offers it ----------------
+
+    /// <summary>
+    /// Opens the editor over a window and puts the result into the settings: a new scene at the
+    /// end of the list, a changed one in its place, a deleted one out of it. Null = cancelled.
+    /// </summary>
+    public static (SceneDef Scene, bool Deleted)? Edit(MainDeps d, SceneDef? existing, Form? owner)
+    {
+        var copy = existing?.Clone() ?? new SceneDef();
+        using var dlg = new SceneEditForm(d, copy, allowDelete: existing != null);
+        if (dlg.ShowOver(owner) != DialogResult.OK) return null;
+        if (dlg.DeleteRequested && existing != null) { Delete(d, existing); return (existing, true); }
+        int i = existing == null ? -1 : d.Settings.Scenes.FindIndex(x => x.Id == existing.Id);
+        if (i >= 0) d.Settings.Scenes[i] = copy; else d.Settings.Scenes.Add(copy);
+        d.SaveSettings();
+        d.SettingsChanged();   // tray submenu + per-scene hotkeys follow the edit
+        return (copy, false);
+    }
+
+    /// <summary>Takes a scene off the list with its hotkey; a game that used it stays on the games list with nothing picked.</summary>
+    public static void Delete(MainDeps d, SceneDef s)
+    {
+        d.Settings.Scenes.RemoveAll(x => x.Id == s.Id);
+        d.Settings.Hotkeys.Remove(s.HotkeyKey);
+        d.Settings.TidyGameRules();
+        d.SaveSettings();
+        d.SettingsChanged();
+    }
+
+    /// <summary>The colour a new scene starts with.</summary>
+    private const string NewColor = "#3C7DFF";
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _thumbs.Dispose();
+        base.Dispose(disposing);
+    }
+
     // ---------------- card hooks ----------------
 
     protected override int CardWidth => 600;
@@ -200,6 +257,7 @@ public sealed class SceneEditForm : GhostCardForm
         }
         _scene.Name = n;
         _scene.Glyph = (_glyphHost?.Box.Text ?? _scene.Glyph).Trim();
+        _scene.Color = _color;
         foreach (var r in _rows) r.Commit(r.On, r.Sel);
         DialogResult = DialogResult.OK;
         return true;
@@ -209,19 +267,22 @@ public sealed class SceneEditForm : GhostCardForm
     {
         _nameHost = AddTextField(_scene.Name, HorizontalAlignment.Left, () => _nameRect);
         _glyphHost = AddTextField(_scene.Glyph, HorizontalAlignment.Center, () => _glyphRect);
-        _nameHost.Box.TextChanged += (_, _) => { if (_nameMissing) { _nameMissing = false; Rerender(); } };
+        // the chip beside the colours shows the name and the icon as they are typed
+        _nameHost.Box.TextChanged += (_, _) => { _nameMissing = false; Rerender(); };
+        _glyphHost.Box.TextChanged += (_, _) => Rerender();
     }
 
     private static int Ce(float v) => (int)Math.Ceiling(v);
     private static int CapH(float k) => Ce(15 * k);
     private static int FieldH(float k) => Ce(36 * k);
-    private static int NameBlockH(float k) => CapH(k) + Ce(6 * k) + FieldH(k) + Ce(16 * k);
+    private static int SwatchH(float k) => Ce(26 * k);
+    private static int NameBlockH(float k) => CapH(k) + Ce(6 * k) + FieldH(k) + Ce(12 * k) + CapH(k) + Ce(6 * k) + SwatchH(k) + Ce(14 * k);
 
     /// <summary>Rows shrink a little on a low screen so the whole card always fits.</summary>
     private int RowH(float k)
     {
         int screenH = Screen.FromRectangle(HostWindow?.Bounds ?? Screen.PrimaryScreen?.Bounds ?? new Rectangle(0, 0, 1600, 900)).WorkingArea.Height;
-        int roomForRows = screenH - Ce(330 * k);   // header, heading, hint, name block, buttons, margins
+        int roomForRows = screenH - Ce(389 * k);   // header, heading, hint, name and colour blocks, buttons, margins
         return Math.Clamp(roomForRows / Math.Max(1, _rows.Count), Ce(32 * k), Ce(40 * k));
     }
 
@@ -249,6 +310,25 @@ public sealed class SceneEditForm : GhostCardForm
         _zones.Add(new Zone(Win(nameField), ZoneKind.Name, -1, 0));
         _zones.Add(new Zone(Win(glyphField), ZoneKind.Glyph, -1, 0));
 
+        // ---- colour: the palette, and the scene as its chip looks on the games list ----
+        int cy = fy + fh + Ce(12 * k), sy = cy + CapH(k) + Ce(6 * k), sw = SwatchH(k), sg = Ce(5 * k);
+        PaintCaption(g, Lang.T("ch_color"), area.X, cy);
+        for (int i = 0; i < Profiles.Palette.Length; i++)
+        {
+            string hex = Profiles.Palette[i];
+            var rc = new Rectangle(area.X + i * (sw + sg), sy, sw, sw);
+            bool sel = hex.Equals(_color, StringComparison.OrdinalIgnoreCase), hot = HotZone == _zones.Count;
+            using (var p = RoundPath(new RectangleF(rc.X + 1, rc.Y + 1, rc.Width - 2, rc.Height - 2), Ce(5 * k)))
+            {
+                using var b = new SolidBrush(ColorTranslator.FromHtml(hex));
+                g.FillPath(b, p);
+                if (sel || hot) { using var pen = new Pen(Color.FromArgb(sel ? 255 : 130, 255, 255, 255), Math.Max(1.5f, (sel ? 2.4f : 1.4f) * k)); g.DrawPath(pen, p); }
+            }
+            _zones.Add(new Zone(Win(rc), ZoneKind.Color, -1, i));
+        }
+        int chipX = area.X + Profiles.Palette.Length * (sw + sg) + Ce(10 * k);
+        PaintChip(g, new Rectangle(chipX, sy, area.Right - chipX, sw), k);
+
         // ---- rows: [switch] label ........ [picker] ----
         int rowH = RowH(k), y0 = area.Y + NameBlockH(k);
         int tgW = Ce(40 * k), tgH = Ce(22 * k), labelX = area.X + tgW + Ce(12 * k);
@@ -268,7 +348,7 @@ public sealed class SceneEditForm : GhostCardForm
             var track = new Rectangle(pickX, y + (rowH - trackH) / 2, pickW, trackH);
             int n = row.Items.Length;
             int cellW = (pickW - inset * 2) / Math.Max(1, n);
-            bool segments = n is >= 2 and <= 4 && row.Items.All(t => g.MeasureString(t, CellFont).Width + 8 * k <= cellW);
+            bool segments = row.Tiles == null && n is >= 2 and <= 4 && row.Items.All(t => g.MeasureString(t, CellFont).Width + 8 * k <= cellW);
             if (segments)
             {
                 PaintTrack(g, track, row.On, kbFocus: i == _kbRow);
@@ -281,10 +361,23 @@ public sealed class SceneEditForm : GhostCardForm
             }
             else
             {
-                PaintSelect(g, track, row.Items[row.Sel], row.On, HotZone == _zones.Count, i == _kbRow, row.Icon?.Invoke(row.Sel));
+                // the crosshair row says in words that the scene leaves the crosshair alone
+                bool unset = row.Tiles != null && !row.On;
+                PaintSelect(g, track, unset ? row.Tiles![0].Name : row.Items[row.Sel], row.On, HotZone == _zones.Count, i == _kbRow, unset ? null : row.Icon?.Invoke(row.Sel));
                 _zones.Add(new Zone(Win(track), ZoneKind.Select, i, 0));
             }
         }
+    }
+
+    // The chip of this scene (GameChipPaint draws the same on the games list), right-aligned in the room beside the colours.
+    private void PaintChip(Graphics g, Rectangle room, float k)
+    {
+        string name = _nameHost?.Box.Text.Trim() is { Length: > 0 } n ? n : _scene.Name, glyph = _glyphHost?.Box.Text.Trim() ?? _scene.Glyph;
+        if (name.Length == 0) return;
+        CrosshairStyle? look = _crossRow is { On: true } r ? r.Tiles![r.Sel + 1].Look : null;
+        var c = new GameChoice(name, glyph, _color == null ? null : ColorTranslator.FromHtml(_color), look, true, true);
+        int w = Math.Min(room.Width, GameChipPaint.Width(g, c, room.Height, k));
+        GameChipPaint.Paint(g, new Rectangle(room.Right - w, room.Y, w, room.Height), c, _thumbs, k, dark: true);
     }
 
     protected override int ContentHit(Point p)
@@ -302,6 +395,7 @@ public sealed class SceneEditForm : GhostCardForm
         {
             case ZoneKind.Name: FocusField(_nameHost); break;
             case ZoneKind.Glyph: FocusField(_glyphHost); break;
+            case ZoneKind.Color: _color = Profiles.Palette[z.Idx]; Rerender(); break;
             case ZoneKind.Toggle:
                 _rows[z.Row].On = !_rows[z.Row].On;
                 Rerender();
@@ -320,6 +414,16 @@ public sealed class SceneEditForm : GhostCardForm
     private void OpenList(int rowIndex, Rectangle field)
     {
         var row = _rows[rowIndex];
+        if (row.Tiles is { } tiles)
+        {
+            CrosshairPopup.Open(this, new Rectangle(Left + field.X, Top + field.Y, field.Width, field.Height), tiles, row.On ? row.Sel + 1 : 0, UiScale, row, i =>
+            {
+                row.On = i > 0;
+                if (i > 0) row.Sel = i - 1;
+                Rerender();
+            });
+            return;
+        }
         var items = row.Items.Select((t, i) => new CardPopupList.Item(t, row.Icon?.Invoke(i))).ToArray();
         CardPopupList.Open(this, new Rectangle(Left + field.X, Top + field.Y, field.Width, field.Height), items, row.Sel, UiScale, row, i =>
         {

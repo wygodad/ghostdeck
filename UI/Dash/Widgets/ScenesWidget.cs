@@ -191,7 +191,7 @@ internal sealed class ScenesWidget : DashWidget
             RunMark(g, br, c);
             if (label != null) DashPaint.Chip(g, label, new Point(br.Left - c.S(8) - cw, y + (rowH - (chipF.Height + c.S(7))) / 2), pc, chipF, c.S(7));
             if (gw > 0)
-                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(gx, y, gw, rowH), Theme.Accent,
+                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(gx, y, gw, rowH), s.ColorValue ?? Theme.Accent,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (two)
             {
@@ -231,7 +231,7 @@ internal sealed class ScenesWidget : DashWidget
         int g1 = glyphH > 0 ? c.S(6) : 0, g2 = c.S(9);
         int top = inner.Top + Math.Max(0, (inner.Height - (glyphH + g1 + nameH + g2 + btn)) / 2);
         if (glyphH > 0)
-            TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(inner.Left, top, inner.Width, glyphH), Theme.Accent,
+            TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(inner.Left, top, inner.Width, glyphH), s.ColorValue ?? Theme.Accent,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, name, nameF, new Rectangle(inner.Left, top + glyphH + g1, inner.Width, nameH), Theme.Text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | Wrap);
@@ -301,7 +301,7 @@ internal sealed class ScenesWidget : DashWidget
             }
             int top = body.Top + Math.Max(0, (body.Height - (glyphH + g1 + nameH)) / 2);
             if (glyphH > 0)
-                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(body.Left, top, body.Width, glyphH), Theme.Accent,
+                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(body.Left, top, body.Width, glyphH), s.ColorValue ?? Theme.Accent,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, name, nameF, new Rectangle(body.Left, top + glyphH + g1, body.Width, nameH), Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | Wrap);
@@ -341,7 +341,7 @@ internal sealed class ScenesWidget : DashWidget
             int x = p.Left + padL;
             if (!string.IsNullOrEmpty(s.Glyph))
             {
-                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(x, p.Top, glyphW, ph), Theme.Accent,
+                TextRenderer.DrawText(g, s.Glyph, glyphF, new Rectangle(x, p.Top, glyphW, ph), s.ColorValue ?? Theme.Accent,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 x += glyphW;
             }
@@ -364,7 +364,7 @@ internal sealed class ScenesWidget : DashWidget
     {
         var sb = new System.Text.StringBuilder();
         sb.Append(c.D.Settings.Scenes.Count).Append('#');
-        foreach (var s in Shown(c)) sb.Append(s.Id).Append('|').Append(s.Name).Append('|').Append(s.Glyph).Append('|').Append(s.Profile).Append(';');
+        foreach (var s in Shown(c)) sb.Append(s.Id).Append('|').Append(s.Name).Append('|').Append(s.Glyph).Append('|').Append(s.Color).Append('|').Append(s.Profile).Append(';');
         return sb.ToString();
     }
 

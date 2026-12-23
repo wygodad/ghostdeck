@@ -30,7 +30,8 @@ public static class Diagnostics
         sb.AppendLine("wmi-interface.txt (schema registration and its source file), settings.json,");
         sb.AppendLine("changelog.json, errors.log (only when it exists).");
         sb.AppendLine("settings.json and changelog.json are cleaned copies: the disk write alert's list of");
-        sb.AppendLine("exceptions and the text of its entries (program names, folders, file paths) are left out.");
+        sb.AppendLine("exceptions and the text of its entries (program names, folders, file paths) are left out,");
+        sb.AppendLine("and so are the list of games and the folders with games.");
         AddText(zip, "report.txt", sb.ToString());
 
         string dump;
@@ -56,7 +57,8 @@ public static class Diagnostics
 
         // settings.json and changelog.json go in as cleaned copies, never as the files themselves: the
         // package is made to be attached to a report, and the disk write alert leaves folder paths
-        // (with the Windows account's name in them), program names and file paths in both. A file
+        // (with the Windows account's name in them), program names and file paths in both, the games
+        // list paths and names in the first. A file
         // that cannot be cleaned is left out, and the package says so, rather than sent as it is.
         foreach (var (name, clean) in new (string, Func<string, string>)[] { ("settings.json", CleanSettings), ("changelog.json", CleanChangeLog) })
         {
@@ -75,16 +77,18 @@ public static class Diagnostics
 
     /// <summary>
     /// The settings file as it goes into the package: the list of programs and folders the disk
-    /// write alert leaves alone is replaced by how many entries it has. Throws when the text is
-    /// not the settings' JSON (the caller then leaves the file out).
+    /// write alert leaves alone, the list of games and the folders with games are each replaced by
+    /// how many entries they have. Throws when the text is not the settings' JSON (the caller then
+    /// leaves the file out).
     /// </summary>
     internal static string CleanSettings(string json)
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject ?? throw new InvalidDataException("not a JSON object");
         // whatever the field holds, it does not go out: a list is replaced by its length, anything else (a file edited by hand) by a note
-        if (root.ContainsKey("DiskAlertSkip"))
-            root["DiskAlertSkip"] = new System.Text.Json.Nodes.JsonArray(root["DiskAlertSkip"] is System.Text.Json.Nodes.JsonArray skip
-                ? $"({skip.Count} entries, left out of the diagnostic package)" : "(left out of the diagnostic package)");
+        foreach (var field in new[] { nameof(AppSettings.DiskAlertSkip), nameof(AppSettings.GameRules), nameof(AppSettings.GameScanFolders) })
+            if (root.ContainsKey(field))
+                root[field] = new System.Text.Json.Nodes.JsonArray(root[field] is System.Text.Json.Nodes.JsonArray list
+                    ? $"({list.Count} entries, left out of the diagnostic package)" : "(left out of the diagnostic package)");
         return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
 

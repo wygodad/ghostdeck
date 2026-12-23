@@ -5,9 +5,9 @@ namespace GhostDeck;
 
 // =====================================================================
 //  Settings -> Gaming -> Crosshair (roadmap #118, discussion #247)
-//  The Gaming group has three views behind one switch: Start (a tile per feature with its
-//  state and a quick switch, like the Settings Start page), the overlay panel, and the
-//  crosshair. The crosshair view is three cards: the crosshair itself (switch, hotkey, shape
+//  The Gaming group has four views behind one switch: Start (a tile per feature with its
+//  state and a quick switch, like the Settings Start page), the overlay panel, the crosshair,
+//  and the games with a crosshair or a scene of their own (SettingsGames.cs). The crosshair view is three cards: the crosshair itself (switch, hotkey, shape
 //  tiles, own picture, preview, the notes), its look (presets, colour, sliders, position,
 //  click effect, aim-hide) and sharing (share code, PNG / SVG export). Every edit redraws the
 //  preview and the window at once; the file is saved a moment later, so a slider drag does not
@@ -15,8 +15,9 @@ namespace GhostDeck;
 // =====================================================================
 public sealed partial class SettingsPage
 {
-    private const int GamingStart = 0, GamingOverlay = 1, GamingCrosshair = 2;
-    private SubTabs? _gamingSeg;                 // Start | overlay | crosshair, with the MDL2 glyphs like the main strip
+    private const int GamingStart = 0, GamingOverlay = 1, GamingCrosshair = 2, GamingGames = 3;
+    private const string GamesGlyph = "\uE71D";   // MDL2 list of apps
+    private SubTabs? _gamingSeg;                 // Start | overlay | crosshair | games, with the MDL2 glyphs like the main strip
     private readonly List<GroupTile> _gamingTiles = new();
     private CardSection? _chCard, _chLookCard, _chShareCard;
     private ToggleSwitch? _chToggle;
@@ -30,9 +31,9 @@ public sealed partial class SettingsPage
     private DateTime _chImageStamp = DateTime.MinValue;
     private bool _chImageLoaded;
 
-    private int GamingSub => Math.Clamp(D.Settings.SettingsGamingSub, GamingStart, GamingCrosshair);
+    private int GamingSub => Math.Clamp(D.Settings.SettingsGamingSub, GamingStart, GamingGames);
 
-    private static readonly string[] KindKeys =
+    internal static readonly string[] KindKeys =
     {
         "ch_kind_cross", "ch_kind_gapcross", "ch_kind_gapcrossdot", "ch_kind_dot", "ch_kind_circle", "ch_kind_circledot",
         "ch_kind_t", "ch_kind_x", "ch_kind_chevron", "ch_kind_squaredot", "ch_kind_reticle", "ch_kind_image",
@@ -41,8 +42,8 @@ public sealed partial class SettingsPage
     // ---------------- the Gaming switch and its Start view ----------------
     private void BuildGamingViews()
     {
-        _gamingSeg = new SubTabs(new[] { Lang.T("ch_gaming_start"), Lang.T("overlay_title"), Lang.T("ch_title") },
-                                 new[] { "", "", "" }) { Nested = true };   // home, game controller, ring with dot
+        _gamingSeg = new SubTabs(new[] { Lang.T("ch_gaming_start"), Lang.T("overlay_title"), Lang.T("ch_title"), Lang.T("gr_title") },
+                                 new[] { "", "", "", GamesGlyph }) { Nested = true };   // home, game controller, ring with dot, list
         _gamingSeg.SetActive(GamingSub);
         _gamingSeg.Changed += i => SelectGamingSub(i);
         Controls.Add(_gamingSeg);
@@ -52,16 +53,20 @@ public sealed partial class SettingsPage
         ov.AttachToggle(() => D.Settings.OverlayEnabled, v => { D.SetOverlay(v); RefreshGamingTiles(); });
         var ch = new GroupTile("", Lang.T("ch_title"), Lang.T("ch_tile_ch_desc"), () => SelectGamingSub(GamingCrosshair));
         ch.AttachToggle(() => D.CrosshairOn(), v => { D.SetCrosshair(v); RefreshGamingTiles(); });
-        _gamingTiles.Add(ov); _gamingTiles.Add(ch);
+        var gr = new GroupTile(GamesGlyph, Lang.T("gr_title"), Lang.T("gr_tile_desc"), () => SelectGamingSub(GamingGames));
+        _gamingTiles.Add(ov); _gamingTiles.Add(ch); _gamingTiles.Add(gr);
         foreach (var t in _gamingTiles) Controls.Add(t);
         RefreshGamingTiles();
+
+        _gamesPanel = new GamesPanel(this);
+        Controls.Add(_gamesPanel);
 
         BuildCrosshairCards();
     }
 
     private void SelectGamingSub(int i)
     {
-        i = Math.Clamp(i, GamingStart, GamingCrosshair);
+        i = Math.Clamp(i, GamingStart, GamingGames);
         if (D.Settings.SettingsGamingSub != i) { D.Settings.SettingsGamingSub = i; D.SaveSettings(); }
         if (_gamingSeg != null && _gamingSeg.Active != i) _gamingSeg.SetActive(i);   // silent (no Changed)
         // one repaint for the whole switch, not one per card that becomes visible
@@ -76,7 +81,7 @@ public sealed partial class SettingsPage
 
     private void RefreshGamingTiles()
     {
-        if (_gamingTiles.Count < 2) return;
+        if (_gamingTiles.Count < 3) return;
         var s = D.Settings;
         int mc = Enum.GetValues<OverlayMetric>().Count(m => s.HasMetric(m));
         _gamingTiles[0].SetState(Lang.T(s.OverlayEnabled ? "st_on" : "st_off") + " · " + string.Format(Lang.T("st2_metrics"), mc)
@@ -84,6 +89,7 @@ public sealed partial class SettingsPage
         var st = s.Crosshair;
         _gamingTiles[1].SetState(Lang.T(D.CrosshairOn() ? "st_on" : "st_off") + " · " + Lang.T(KindKeys[Math.Clamp(st.Kind, 0, KindKeys.Length - 1)])
                                  + " · " + st.Size + " px · " + st.Color.ToUpperInvariant(), D.CrosshairOn());   // dpi-ok: a hex colour code
+        _gamingTiles[2].SetState(string.Format(Lang.T("gr_tile_state"), s.GameRules.Count), s.GameRules.Any(r => r.IsSet));
         foreach (var t in _gamingTiles) t.SyncToggle();
     }
 
@@ -109,11 +115,15 @@ public sealed partial class SettingsPage
     });
 
     private MonitorPicker? _chMonitor;
+    private string _chPresetNames = "";           // the presets the list was built with
+    private string PresetNames() => string.Join("\n", D.Settings.CrosshairPresets.Select(p => p.Name));
 
     // The window was toggled elsewhere (tray, hotkey, brick, scene): follow it.
     private void SyncCrosshairCards()
     {
         if (_chToggle != null) _chToggle.Checked = D.CrosshairOn();
+        // a preset saved from the games list or the after-game report: the list of this card gets it too
+        if (_chLookCard != null && _chPresetNames != PresetNames()) _chLookCard = RebuildCard(_chLookCard, BuildChLook);
         _chMonitor?.Sync();
         _syncChPreset?.Invoke();
         RefreshGamingTiles();
@@ -296,6 +306,7 @@ public sealed partial class SettingsPage
         // Presets. The active one is remembered by name, so an edit does not detach it: the
         // list keeps its name with a "modified" mark, and Save writes the look back into it.
         var presets = s.CrosshairPresets;
+        _chPresetNames = PresetNames();
         CrosshairStyle? Active() => s.CrosshairActivePreset is { Length: > 0 } an ? s.FindCrosshairPreset(an) : null;
         if (Active() == null) s.CrosshairActivePreset = null;
         var items = new List<string> { Lang.T("ch_preset_custom") };
@@ -365,8 +376,10 @@ public sealed partial class SettingsPage
             foreach (var sc in s.Scenes)
                 if (sc.CrosshairPreset is { } cp && cp.Equals(ap.Name, StringComparison.OrdinalIgnoreCase)) sc.CrosshairPreset = null;
             s.CrosshairActivePreset = null;
+            s.TidyGameRules();     // a game with this crosshair stays on the games list with nothing picked
             D.SaveSettings();
             D.SettingsChanged();   // the tray submenu lists the presets
+            SyncGames();
             RebuildCrosshairCards();
         };
         card.AddRow(null, Flow(modified, save, saveAs, del));

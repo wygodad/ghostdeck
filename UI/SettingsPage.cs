@@ -122,8 +122,9 @@ public sealed partial class SettingsPage : ThemedPage
         foreach (var t in _tiles) t.Visible = _cur == SubHome;
         if (_homeHeader != null) _homeHeader.Visible = _cur == SubHome;
         if (_whatsNew != null) _whatsNew.Visible = _cur == SubHome;
-        // Gaming is three views behind one segment switch: the Start tiles, the overlay panel, the crosshair cards
+        // Gaming is four views behind one segment switch: the Start tiles, the overlay panel, the crosshair cards, the games
         if (_overlayPanel != null) _overlayPanel.Visible = _cur == SubGaming && GamingSub == GamingOverlay;
+        if (_gamesPanel != null) _gamesPanel.Visible = _cur == SubGaming && GamingSub == GamingGames;
         if (_gamingSeg != null) _gamingSeg.Visible = _cur == SubGaming;
         foreach (var t in _gamingTiles) t.Visible = _cur == SubGaming && GamingSub == GamingStart;
         foreach (var c in _gLeft[SubGaming]) c.Visible = _cur == SubGaming && GamingSub == GamingCrosshair;
@@ -137,7 +138,7 @@ public sealed partial class SettingsPage : ThemedPage
         // from the Scenarios tab still wins - do not reorder those two.
         if (D.Settings.SettingsAlwaysStart && _cur != SubHome) SelectSub(SubHome, save: false);
         // the list of the disk write alert's exceptions can have changed while another tab was shown (a row's menu on Status → Disks, the alert's card)
-        SyncTravelRow(); SyncPauseCard(); SyncExternal(); _syncPowerCard?.Invoke(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncDiskAlert(); RefreshTiles(); Layout2(); Invalidate();
+        SyncTravelRow(); SyncPauseCard(); SyncExternal(); _syncPowerCard?.Invoke(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncGames(); SyncDiskAlert(); RefreshTiles(); Layout2(); Invalidate();
     }
 
     // Thin themed rule between unrelated option groups inside one card (the Notifications
@@ -257,7 +258,7 @@ public sealed partial class SettingsPage : ThemedPage
     }
     // Sync overlay toggles from settings (they can change via the Scenarios brick / tray / hotkey);
     // no re-layout here, which would reset the scroll position mid-edit.
-    public override void LiveRefresh() { SyncTravelRow(); SyncExternal(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncDiskAlert(); RefreshTiles(); }
+    public override void LiveRefresh() { SyncTravelRow(); SyncExternal(); _overlayPanel?.SyncFromSettings(); SyncCrosshairCards(); SyncGames(); SyncDiskAlert(); RefreshTiles(); }
 
     // ---- Disk write alert (Settings → Automation) ----
     // The card of the alert that Status → Disks feeds: a note of what it does, its switch, the
@@ -514,6 +515,7 @@ public sealed partial class SettingsPage : ThemedPage
         foreach (var t in _tiles) t.Invalidate();
         _overlayPanel?.ApplyThemeColors();
         _gamingSeg?.Invalidate();
+        _gamesPanel?.Invalidate();
         foreach (var t in _gamingTiles) t.Invalidate();
         Invalidate();
     }
@@ -597,6 +599,13 @@ public sealed partial class SettingsPage : ThemedPage
                 AutoScrollMinSize = new Size(0, top + _overlayPanel.Height + 20);
                 return;
             }
+            if (GamingSub == GamingGames && _gamesPanel != null)
+            {
+                _gamesPanel.Relayout(fullW);
+                _gamesPanel.Location = new Point(Pad + ox, top + oy);
+                AutoScrollMinSize = new Size(0, top + _gamesPanel.Height + 20);
+                return;
+            }
         }
 
         int yL = top, yR = top;
@@ -623,6 +632,7 @@ public sealed partial class SettingsPage : ThemedPage
             else foreach (var c in oldCards) c.Dispose();
         }
         if (_overlayPanel != null) { Controls.Remove(_overlayPanel); _overlayPanel.Dispose(); _overlayPanel = null; }
+        if (_gamesPanel != null) { Controls.Remove(_gamesPanel); _gamesPanel.Dispose(); _gamesPanel = null; }
         if (_gamingSeg != null) { Controls.Remove(_gamingSeg); _gamingSeg.Dispose(); _gamingSeg = null; }
         foreach (var t in _gamingTiles) { Controls.Remove(t); t.Dispose(); }
         _gamingTiles.Clear();

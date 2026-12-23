@@ -620,8 +620,12 @@ selects; a rule with no day keeps the card open with the day row marked), `Profi
 Fan Boost time outside 1-120 minutes - instead of opening a second window). The picker rule
 in the scene editor: two to four choices whose captions fit side by side become segments, all
 visible at once; anything longer (profile, fan curve, brightness) becomes a select field with
-a `CardPopupList`. Touching the picker of a row that is off switches the row on. Rows shrink
+a `CardPopupList`, and the crosshair opens a `CrosshairPopup` with pictures. Touching the picker of a row that is off switches the row on. Rows shrink
 from 40 to 32 logical px when the screen is low, so the whole card always fits.
+`ScrollCardForm` (`Forms/CardScroll.cs`) is a `GhostCardForm` with a part that scrolls: `CardScroll` holds the offset and
+paints the bar, the wheel and the dragged thumb move it. `GamePickForm` and `GameEditForm` (`//GAMES`) are built on it,
+and `CrosshairGrid` (tiles with a picture and a name, the name wraps instead of being cut) is the same in the game's
+card, in the scene editor and in the report after a game.
 
 Since 1.38 every message the tray sends is one of these cards as well (TECHNICAL.md §78): the
 update, announcements, the end of travel mode, a charge limit changed outside the app, the

@@ -228,6 +228,12 @@ public sealed class ScenariosPage : ThemedPage
         Invalidate(true);
     }
 
+    // A scene can also be added or changed from a game's card (Settings → Gaming → Games).
+    private void SyncScenes()
+    {
+        if (!_sceneCards.Select(c => c.Scene).SequenceEqual(D.Settings.Scenes)) RebuildScenes();
+    }
+
     // The order can also change from Settings or an imported file while this page exists.
     private void SyncOrder()
     {
@@ -266,29 +272,14 @@ public sealed class ScenariosPage : ThemedPage
 
     private void EditScene(SceneDef? existing)
     {
-        var copy = existing?.Clone() ?? new SceneDef();
-        using var dlg = new SceneEditForm(D, copy, allowDelete: existing != null);
-        if (dlg.ShowOver(FindForm()) != DialogResult.OK) return;
-        if (dlg.DeleteRequested && existing != null) { DeleteScene(existing); return; }
-        if (existing == null) D.Settings.Scenes.Add(copy);
-        else
-        {
-            int i = D.Settings.Scenes.FindIndex(x => x.Id == existing.Id);
-            if (i >= 0) D.Settings.Scenes[i] = copy; else D.Settings.Scenes.Add(copy);
-        }
-        D.SaveSettings();
-        D.SettingsChanged();   // tray submenu + per-scene hotkeys follow the edit
-        RebuildScenes();
+        if (SceneEditForm.Edit(D, existing, FindForm()) != null) RebuildScenes();
     }
 
     // Confirmation is inline at the call sites (armed ✕ on the card, two-step button in the
     // editor) - no popup, same pattern as the camera-block confirm.
     private void DeleteScene(SceneDef s)
     {
-        D.Settings.Scenes.RemoveAll(x => x.Id == s.Id);
-        D.Settings.Hotkeys.Remove(s.HotkeyKey);
-        D.SaveSettings();
-        D.SettingsChanged();
+        SceneEditForm.Delete(D, s);
         RebuildScenes();
     }
 
@@ -354,7 +345,7 @@ public sealed class ScenariosPage : ThemedPage
         int curHz = Display.Current();
         list.Add(new SceneDef
         {
-            Name = Lang.T("scene_example_current"), Glyph = "⭐",
+            Name = Lang.T("scene_example_current"), Glyph = "⭐", Color = "#FFC15D",
             Profile = D.Current().ToString(),
             Overlay = D.OverlayOn(),
             RefreshHz = curHz > 0 ? curHz : null,
@@ -364,11 +355,11 @@ public sealed class ScenariosPage : ThemedPage
             Webcam = D.WebcamState() >= 0 ? D.WebcamState() == 1 : null,
             CurvePreset = D.Settings.CurveActive && D.Settings.CurveName.Length > 0 ? D.Settings.CurveName : null,
         });
-        list.Add(new SceneDef { Name = "Gaming", Glyph = "🎮", Profile = "Extreme", Overlay = true,
+        list.Add(new SceneDef { Name = "Gaming", Glyph = "🎮", Color = "#FF2F7D", Profile = "Extreme", Overlay = true,
                                 RefreshHz = maxHz > 0 ? maxHz : null, RefreshTarget = maxHz > 0 ? hzTarget : null });
-        list.Add(new SceneDef { Name = Lang.T("scene_example_work"), Glyph = "💼", Profile = "Silent", Overlay = false,
+        list.Add(new SceneDef { Name = Lang.T("scene_example_work"), Glyph = "💼", Color = "#3C7DFF", Profile = "Silent", Overlay = false,
                                 RefreshHz = lowHz > 0 ? lowHz : null, RefreshTarget = lowHz > 0 ? hzTarget : null, ChargeLimit = 80 });
-        list.Add(new SceneDef { Name = Lang.T("scene_example_travel"), Glyph = "✈", Profile = "SuperBattery", Overlay = false,
+        list.Add(new SceneDef { Name = Lang.T("scene_example_travel"), Glyph = "✈", Color = "#61E7A4", Profile = "SuperBattery", Overlay = false,
                                 RefreshHz = lowHz > 0 ? lowHz : null, RefreshTarget = lowHz > 0 ? hzTarget : null, KbdLight = kbd ? 0 : null });
         D.SaveSettings();
         D.SettingsChanged();
@@ -400,6 +391,7 @@ public sealed class ScenariosPage : ThemedPage
         _importScenes.Text = Lang.T("fc_ps_import");
         _exportScenes.Text = Lang.T("fc_ps_export");
         SyncOrder();
+        SyncScenes();
         _gearTip.SetToolTip(_orderBtn, Lang.T("po_edit_tip"));
         SyncChargeBrick();
         _auto.Checked = D.Settings.AutoSwitchEnabled;
@@ -415,6 +407,7 @@ public sealed class ScenariosPage : ThemedPage
     public override void LiveRefresh()
     {
         SyncOrder();
+        SyncScenes();
         SyncChargeBrick();
         _auto.Checked = D.Settings.AutoSwitchEnabled;
         if (_kbd != null && D.KbdLevel() is >= 0 and var kl) _kbd.Selected = kl;
@@ -776,6 +769,7 @@ public sealed class ScenariosPage : ThemedPage
     private sealed class SceneCard : Control
     {
         private readonly SceneDef _scene;
+        public SceneDef Scene => _scene;
         private readonly Action _run, _edit, _del;
         private readonly Action<int> _move;
         private readonly Func<Color?> _profileColor;   // scene's profile color (the pill uses it)
@@ -920,7 +914,16 @@ public sealed class ScenariosPage : ThemedPage
             {
                 using var b = new SolidBrush(Theme.Card);
                 g.FillPath(b, path);
-                using var pen = new Pen(_armDelete ? Theme.Red : _hover ? Theme.Accent : Theme.Border, _hover || _armDelete ? 1.4f : 1f);
+                if (_scene.ColorValue is { } own)
+                {
+                    // the scene's colour on the left edge, cut by the rounded corners
+                    var st = g.Save();
+                    g.SetClip(path, CombineMode.Intersect);
+                    using var eb = new SolidBrush(own);
+                    g.FillRectangle(eb, 0, 0, S(4), Height);
+                    g.Restore(st);
+                }
+                using var pen = new Pen(_armDelete ? Theme.Red : _hover ? _scene.ColorValue ?? Theme.Accent : Theme.Border, _hover || _armDelete ? 1.4f : 1f);
                 g.DrawPath(pen, path);
             }
             // icon + name pinned to the TOP line; chips below reclaim the icon column's width
@@ -928,10 +931,10 @@ public sealed class ScenariosPage : ThemedPage
             var nameFont = NameF;
             int nameH = nameFont.Height, top = TopPad;
             Ui.DrawText(g, glyph, GlyphF,
-                new Rectangle(S(12), top - S(6), NameX - S(18), nameH + S(12)), Theme.Accent,
+                new Rectangle(S(12), top - S(6), NameX - S(18), nameH + S(12)), _scene.ColorValue ?? Theme.Accent,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             Ui.DrawText(g, _scene.Name, nameFont,
-                new Rectangle(NameX, top, Math.Max(20, TextAreaWidth(Width)), nameH),
+                new Rectangle(NameX, top, Math.Max(20, TextAreaWidth(Width)), nameH + S(4)),   // Font.Height is a pixel or two short of what GDI draws and cut the tail of a "g"
                 Theme.Text, TextFormatFlags.Top | TextFormatFlags.EndEllipsis);   // dpi-ok: tile and scene names: user data or short labels in tiles sized with the page; last resort
 
             // chips start right under the name line, the same on every card of the row

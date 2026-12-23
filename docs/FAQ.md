@@ -327,7 +327,50 @@ On anti-cheat: plain windows over the screen (Discord, Steam, OBS and this one) 
 
 ## How do I keep several crosshairs, share one, or switch it automatically?
 
-Settings → Gaming → *Crosshair* (the Gaming group opens on a Start view with a tile per feature). **Presets:** *Save as...* keeps the current look under a name, without limit; a preset stays selected while you edit it, marked *(modified)*, and *Save* writes the changes back. **Sharing:** *Copy code* puts a short share code (`GDX1.…`) on the clipboard, *Paste code* applies one from a friend; the code carries the settings, not a picture, so a custom image travels as an exported PNG. *Export* writes the crosshair as PNG, or as SVG for the built-in shapes. The settings backup (Settings → System) carries the presets and the custom picture. **Switching:** a hotkey (`Ctrl+Alt+F12`, enable it under Shortcuts), the tile on Scenarios, the tray menu, a tray-click action, the taskbar jump list, a scene field (off / on / on with a preset, so a gaming scene can bring its own crosshair), `GhostDeck.exe --crosshair on|off|preset "Name"|code GDX1.…` or `ghostdeck://crosshair/on`.
+Settings → Gaming → *Crosshair* (the Gaming group opens on a Start view with a tile per feature). **Presets:** *Save as...* keeps the current look under a name, without limit; a preset stays selected while you edit it, marked *(modified)*, and *Save* writes the changes back. **Sharing:** *Copy code* puts a short share code (`GDX1.…`) on the clipboard, *Paste code* applies one from a friend; the code carries the settings, not a picture, so a custom image travels as an exported PNG. *Export* writes the crosshair as PNG, or as SVG for the built-in shapes. The settings backup (Settings → System) carries the presets and the custom picture. **Switching:** a hotkey (`Ctrl+Alt+F12`, enable it under Shortcuts), the tile on Scenarios, the tray menu, a tray-click action, the taskbar jump list, a scene field (off / on / on with a preset, so a gaming scene can bring its own crosshair), a game (see the next question), `GhostDeck.exe --crosshair on|off|preset "Name"|code GDX1.…` or `ghostdeck://crosshair/on`.
+
+## How do I give a game its own crosshair, or a scene?
+
+Two ways:
+
+1. **Settings → Gaming → Games → *Add a game*.** Pick the game from *Played recently*, *Installed*, *Running now*, or
+   use *Point to a file* and choose its .exe. Then pick a **crosshair** or a **scene** and press *Save*.
+2. **In the report that appears after a game.** Click the button with the crosshair and pick one. The button is amber
+   while the game has no crosshair. After the click the report no longer closes by itself; close it with the X.
+
+From then on it comes on by itself when you start the game. A game has a crosshair *or* a scene, one of the two. A
+scene can bring a crosshair of its own; when the one you picked does not say which, GhostDeck tells you and *Edit
+scene* takes you to the place where you set it. A crosshair picked in the report after a game takes the place of a
+scene, if the game had one.
+
+![No crosshair yet, the list to pick from, and the crosshair set](images/games-after-game-crosshair.png)
+
+**What happens after the game?** The crosshair you had before is back (or off, if it was off). With a scene, every
+setting the scene changed goes back to what it was, and only those. If you want the scene to stay, switch off *After
+the game, go back to what was on before* for that game. If you plugged the charger in or out during the game and you
+use the AC / battery switch, the profile of the new power source is used instead.
+
+**When does a game count as started?** When it is in front, within about two seconds. Switching to the desktop does
+not end it; closing the game does. When you switch to another game from the list, that one takes over.
+
+**It does not come on.** Check the program name under the game on the list: some games start through a small launcher
+and the game itself is another program. Start the game, switch to GhostDeck and add it from *Running now*. The
+crosshair needs windowed or borderless mode, see the question above.
+
+## Does GhostDeck look through my disks to find games?
+
+Not without your consent, and never through whole disks. *Played recently* is the list GhostDeck keeps anyway (Status
+→ Gaming), and *Running now* shows the programs that have a window open. The *Installed* tab first shows a card with
+the stores (Steam, GOG, Epic, Ubisoft, EA, Battle.net) and your own folders; you choose which ones, and nothing is
+read until you press *I agree, find my games*. Then GhostDeck reads the stores' own lists of installed games, the
+names and sizes of the .exe files inside those games' folders (to know which one is the game) and their icons.
+
+![Where to look, the games of all stores in one list, and the search](images/games-find-installed.png)
+
+The search field does not care about capital letters, accents or dots: *stalker* finds *S.T.A.L.K.E.R. 2*.
+
+The list stays on your computer, in `settings.json`. It is not in the weekly statistics, and the diagnostic package
+leaves it out. A settings file you export yourself does contain it.
 
 ## Does GhostDeck switch MSI True Color profiles? (sRGB, Gamer, Movie, Anti-Blue, Office, AdobeRGB, Display P3)
 

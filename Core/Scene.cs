@@ -18,6 +18,7 @@ public sealed class SceneDef
 
     public string Name { get; set; } = "";
     public string Glyph { get; set; } = "";        // optional emoji/char shown on the card
+    public string? Color { get; set; }             // "#RRGGBB": the scene's colour on its card, the Dashboard and the games list; null = the app's accent
 
     public string? Profile { get; set; }           // ProfileId name
     public string? CurvePreset { get; set; }       // "" = back to stock profile fans, else preset name
@@ -45,6 +46,13 @@ public sealed class SceneDef
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
     [JsonIgnore] public string HotkeyKey => "Scene:" + Id;
+
+    /// <summary>The scene's own colour, or null when none was picked.</summary>
+    [JsonIgnore] public System.Drawing.Color? ColorValue => Color is { } c && ColorOk(c) ? ColorTranslator.FromHtml(c) : null;
+
+    /// <summary>Null (no colour) or exactly "#RRGGBB".</summary>
+    public static bool ColorOk(string? c) =>
+        c == null || c.Length == 7 && c[0] == '#' && c.Skip(1).All(char.IsAsciiHexDigit);
 
     public SceneDef Clone() => (SceneDef)MemberwiseClone();
 
@@ -150,6 +158,7 @@ public static class SceneFile
             if (s.BrightnessPct is { } bp && bp is < 0 or > 100) s.BrightnessPct = null;
             if (s.Profile is { } p && !Enum.TryParse<ProfileId>(p, out _)) s.Profile = null;
             if (s.TrueColor is { } tc && !TrueColor.IsProfile(tc)) s.TrueColor = null;
+            if (!SceneDef.ColorOk(s.Color)) s.Color = null;
             // what belongs to the computer the file came from
             s.RefreshTarget = null;
             if (s.CurvePreset is { Length: > 0 } cp && into.FindPreset(cp) == null) s.CurvePreset = null;

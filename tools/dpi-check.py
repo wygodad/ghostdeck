@@ -53,7 +53,7 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 DIRS = ("Core", "UI", "Forms")
-TOP_FILES = ("Program.cs", "TrayContext.cs")
+TOP_FILES = ("Program.cs", "TrayContext.cs", "TrayContext.Games.cs")
 DPI_FILE = os.path.normpath("UI/Dpi.cs")
 LANG_FILE = os.path.normpath("Core/Lang.cs")
 # ToUpperInvariant(), ToUpper() with no culture, char.ToUpper(c) / char.ToUpperInvariant(c)

@@ -366,6 +366,19 @@ public static class PowerPlan
     {
         changed = false;
         if (!TryGetActiveScheme(out var scheme)) return "cannot read the active power plan";
+        return SetModes(s, scheme, acMode, dcMode, out changed);
+    }
+
+    /// <summary>
+    /// After a game's scene: the pair a plan had before the game goes back into THAT plan, also
+    /// when Windows runs on another plan by now. Same snapshot rules as a pick on the card.
+    /// </summary>
+    public static string PutBack(AppSettings s, Guid scheme, uint ac, uint dc, out bool changed) =>
+        SetModes(s, scheme, (int)ac, (int)dc, out changed);
+
+    private static string SetModes(AppSettings s, Guid scheme, int acMode, int dcMode, out bool changed)
+    {
+        changed = false;
         if (!TryReadBoost(scheme, out uint ac, out uint dc)) return "cannot read the boost setting";
         uint nAc = acMode >= 0 ? (uint)acMode : ac, nDc = dcMode >= 0 ? (uint)dcMode : dc;
         if (nAc == ac && nDc == dc) return "";

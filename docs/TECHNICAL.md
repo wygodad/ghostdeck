@@ -2021,8 +2021,8 @@ Settings → System → Diagnostics → "Save diagnostic package…" builds one 
 - copies of `settings.json`, `changelog.json` and `errors.log` (only when present) from
   `%AppData%\GhostDeck`.
 
-None of these files carry personal data (settings hold colors/hotkeys/toggles/window
-geometry). Half of issue triage used to be requesting exactly these pieces one by one.
+`settings.json` and `changelog.json` go in as cleaned copies, without the programs, games, folders
+and file paths they can hold (§91, §92.7). Half of issue triage used to be requesting exactly these pieces one by one.
 
 ## 38. Battery health, battery-time estimate, SSD temperature (v1.24.x, roadmap #14/#15/#17)
 
@@ -5898,7 +5898,7 @@ can carry the Windows account's name. They are in `changelog.json`, the yearly h
 `settings.json`, and so in the settings' backups and in a settings file the user exports. The
 diagnostic package (Settings → Diagnostics, `--diag`), which is made to be attached to a report,
 takes cleaned copies instead of the two files (`Diagnostics.CleanSettings`, `CleanChangeLog`):
-the list of exceptions is replaced by its count (or by a note, when a file edited by hand holds
+the list of exceptions, and since 1.51 the games list and the folders with games (§92.7), is replaced by its count (or by a note, when a file edited by hand holds
 something other than a list there), an alert's entry keeps its time and loses its text. A file
 that cannot be cleaned is left out of the package, with a note that names the kind of error only
 (an error's own text can carry the file's path), never sent as it is.
@@ -6122,3 +6122,136 @@ game's start, and in games saved by an earlier version (`DiskBytes` = -1). JSON:
 when not known); CSV: a last column `disk_written_bytes` (empty when not known).
 
 ![The report after a game: average FPS, 1 % low, frame pacing, what was written to the disks](images/gaming_session_popup_disk.png)
+
+## 92. Games: a crosshair or a scene of its own (Settings → Gaming → Games, roadmap #1 and #120, v1.51)
+
+![The list, adding a game, a crosshair for a game, a scene without a crosshair, the scene editor, the report after a game](images/games-six-views.png)
+
+### 92.1 The rule
+
+`GameRule` (`Core/GameRule.cs`, `AppSettings.GameRules`) is a name, a program (`Process`, without ".exe"), its full
+path and install folder when they are known, and **one** thing to switch on: `CrosshairPreset` (a preset by name) or
+`SceneId`. Never both: a scene can carry a crosshair, and two sources for one thing would need a rule about which one
+wins. `ReturnAfter` (on by default) belongs to a scene only; a crosshair always goes back.
+
+`AppSettings.TidyGameRules` runs on load, after an import and after a scene or a preset is deleted or renamed. A game
+whose crosshair or scene is gone stays on the list with "Nothing picked", instead of vanishing.
+
+### 92.2 Which game is running
+
+`GameWatch` asks Windows every two seconds which program is in front (`GetForegroundWindow`, then the program's path
+through a query-only handle). It runs on a worker, and only while the list has at least one game with something picked:
+with an empty list there is no timer at all. Nothing is read from the laptop's controller, and the game's memory is not
+touched.
+
+- A game **starts** when its program comes to the front, and **ends** when that program exits. Alt+Tab ends nothing.
+- When another game from the list comes to the front, the first one ends for GhostDeck and the second starts.
+- A change on the list applies to the running game at once.
+
+`GameMatcher.Find` decides which rule a program belongs to: the full path first, then the program's name, then the
+install folder. The name alone does not count when the rule knows a path, that file still exists and the running
+program is a different file: two games can both be called `game.exe`. A path that no longer exists (the game was moved,
+the settings came from another computer) falls back to the name. By the folder, programs that live beside a game
+(crash reporters, installers, launchers, anti-cheat) do not count.
+
+### 92.3 A crosshair during a game
+
+The game's crosshair is a copy held by `TrayContext` and handed to the window (`CrosshairForm.GameStyle`). The user's
+own look and the on/off switch in the settings are **not written**, so a crash or a power cut in the middle of a game
+leaves nothing to repair. The shortcut (and the tile, the menu, the CLI) hides and shows the game's crosshair for this
+game. Another look picked in Settings while the game runs replaces it on the screen at once.
+
+### 92.4 A scene, and the way back
+
+`TakeReturn` reads the present state of the settings **this scene** changes, and only those; then the scene is applied
+the normal way (§44) with `ChangeSource.Game`. After the game `PutBack` returns them in the same order and by the same
+paths as a scene: every write goes through the usual guards (the model's tier, the firmware guard for automatic
+writes), and each step runs on its own, so one that fails does not stop the others. What could not go back is named in
+the change history and counted in the on-screen message.
+
+What changed by itself in the meantime has priority where it has a rule of its own:
+
+| During the game | After it |
+|---|---|
+| The charger was plugged in or out, and the AC / battery switch is on | The profile of the present power source |
+| The same, with the refresh-rate switch on | The refresh rate of the present power source |
+| A schedule window began | The schedule's scene |
+| Travel mode is on | The charge limit is left to travel mode |
+| A fan curve ran before the game | The profile first, then that curve again |
+
+A power test or a path test owns the controller while it runs; the game's scene, and the way back, wait for it. When
+GhostDeck is closed during a game, the settings go back at that moment, because there is nobody left to do it later.
+After a crash or a power cut they are not put back: the scene's settings stay, like those of a scene run by hand.
+
+### 92.5 Where the games on the list come from
+
+| Tab | Source |
+|---|---|
+| Played recently | The saved game sessions (§29), newest first |
+| Installed | The stores' own lists, **after consent** (`GameScanAllowed`) |
+| Running now | Programs with a window. Windows' own programs and known tools are left out, the likely games are on top |
+| Point to a file | The usual Windows file dialog |
+
+`GameLibrary` reads what each store keeps for itself:
+
+| Store | Where its installed games are listed |
+|---|---|
+| Steam | `steamapps\libraryfolders.vdf` (the libraries) and `appmanifest_*.acf` in each of them |
+| GOG | `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>`: `gameName`, `path`, `exe`; an entry with `dependsOn` is an add-on |
+| Epic, launcher up to 2026 | `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`, one JSON file per game |
+| Epic, the new launcher | `%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl`: a log, the last line of an `installationId` counts, `deleted` ends it, `parentInstallationId` is an add-on. The names are in `cache\prod\catalog-cache.json`. This launcher removes the `.item` files when it takes over |
+| Ubisoft | `HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\<id>`, the name from `Uplay Install <id>` in Windows' uninstall list |
+| EA | `Install Dir` under `HKLM\SOFTWARE\[WOW6432Node\]EA Games` and `Electronic Arts`, and Windows' uninstall list, where `Common Files\EAInstaller\<game>\Cleanup.exe` removes a game; the title from `__Installer\installerdata.xml`. The EA app's own list is encrypted and is left alone |
+| Battle.net | Windows' uninstall list, the entries of `Blizzard Uninstaller.exe` |
+
+A folder the user added is read one level deep, one game per subfolder. Whole disks are never searched. Entries that
+share one folder (a game and its episodes) are one line, under the shortest name. The files are opened shared, so a
+launcher that is open can go on writing them.
+
+Inside a found game's folder (at most five levels and 200 programs, links are not followed) `PickExe` chooses the
+program: helpers and the engine's own tools are left out, an Unreal `…-Shipping.exe` wins over the small starter beside
+it, then a name close to the game's, then the largest file. A wrong choice still finds the game: a rule also knows the
+folder (§92.1).
+
+The search runs on a worker, one at a time, and its result is kept until GhostDeck is closed. The consent and the
+folders belong to this computer: a settings import does not carry them over.
+
+**The search field** of the card (`GameLibrary.Matches`) compares small letters without accents, dots and
+spaces, and does it the same way in every Windows language, so *prodeus*, *sniezka* and *stalker* find
+*Prodeus*, *Śnieżka* and *S.T.A.L.K.E.R.* Every word typed has to be in the game's name or in the name of
+its program. When the open view or the picked store has no match, the installed games of all stores are
+shown (only after the consent), then the games played recently; the line under a name says where the game
+comes from.
+
+![Where to look, the games of all stores in one list, and the search](images/games-find-installed.png)
+
+### 92.6 The button in the report after a game
+
+`SessionReportForm` has a fifth button, first from the left. It shows the crosshair the game has, its own or its
+scene's. While nothing says which one, it is amber, its glow breathes, and a bubble above it says "Pick a crosshair".
+A click opens the crosshairs over the report (four in a row, the list scrolls) and stops the countdown: the report then
+stays until it is closed. A pick is saved at once, for a new game together with the game itself, and takes the place of
+a scene if the game had one. Without presets of their own, users see the ready-made shapes; the one they pick is saved
+as a preset.
+
+![No crosshair yet, the list to pick from, and the crosshair set](images/games-after-game-crosshair.png)
+
+The report itself is drawn once and kept; a frame of the animation adds only the bar, the button and the bubble. The
+animation runs at about 16 frames a second for at most 30 seconds, and not at all when Windows' animation effects are
+switched off.
+
+### 92.7 What is stored, and what leaves the computer
+
+`settings.json` holds the games list (names, programs, paths), the consent and the added folders; `sessions.json` holds
+the program's path beside each session, for its icon. None of it is in the weekly statistics or in the JSON / CSV export
+of a session. The diagnostic package gets the number of entries instead of the list and of the folders
+(`Diagnostics.CleanSettings`). The change history names the game that started or ended, as it already did for sessions.
+An exported settings file contains the games list, like every other setting.
+
+### 92.8 The colour of a scene
+
+`SceneDef.Color` (`#RRGGBB`, null = none, as in scenes from before 1.51) colours the scene's icon and edge on
+Scenarios, in the Scenes widget and in the tray menu, the frame of its label on the games list, and the on-screen
+message. It travels with an exported scene. The profile's pill on the card keeps the profile's colour.
+
+![The colours in the scene editor, in the tray menu, on the games list and on the scene cards](images/scene-colours.png)

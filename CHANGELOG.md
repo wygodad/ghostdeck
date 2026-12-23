@@ -10,6 +10,16 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   game, a spike with a red dot is one stutter, and a line that moved up and stayed there is a game that got slower. The FPS
   number is an average over three seconds, so a single long frame hardly moves it. No extra readings: the chart uses the
   frames the FPS counter already collects ([TECHNICAL.md §29.4](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+- **A crosshair or a scene for each game** (roadmap #1 and #120): Settings → Gaming → *Games*. Add a game, pick a crosshair
+  or a scene for it, and it comes on by itself when the game starts. After the game the laptop goes back to what was on
+  before; for a scene there is a switch per game that turns this off. Games are picked from the ones played recently, the
+  installed ones (Steam, GOG, Epic, Ubisoft, EA, Battle.net and your own folders, only after you agree), the programs
+  running now, or a file ([TECHNICAL.md §92](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+- **A crosshair button in the report after a game**: amber, with *Pick a crosshair* above it, while the game has none. One
+  click opens your crosshairs, and the report then stays until you close it.
+- **A colour for a scene**: picked in the scene editor and used on the scene's card, in the Dashboard's Scenes widget, in
+  the tray menu and in the message when the scene is applied. The editor's crosshair row now shows the crosshairs as
+  pictures and scrolls when there are many.
 - **A monitor for the gaming overlay** (roadmap #20): *Monitor* under Settings → Gaming → *Gaming overlay* lists the connected monitors, and
   dragging the overlay to another one changes the same setting. While that monitor is not connected the overlay shows on
   the main one, and it goes back by itself when the monitor is connected again. *Corners* now means the corners of the
@@ -30,7 +40,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   window froze for that long. The overlay, and the battery-time text of the tray icon, now show
   the last known values and refresh them in the background, as the Status tab already did.
 
+- **Letters with a tail are no longer cut in the text boxes of GhostDeck's cards and in the scene names** on the Scenarios tab.
+
 ### Changed
+- **The diagnostic package leaves the games list out**: `settings.json` in the package says how many games there are, not
+  which ones or where they are installed.
 - **Ten more owners in the model credits** (model database 20270127) - their captures or power tests confirmed how
   GhostDeck's profiles work on their laptops: @Sheidy007 (Stealth 17 Studio A13VI, [#82](../../issues/82) /
   [#83](../../issues/83)), @remi-scarlet-1 and @robynny169 (Stealth 16 AI Studio A1VFG, [#96](../../issues/96) /

@@ -27,7 +27,7 @@ public sealed class SessionReportForm : Form
     private bool _hover;
     private bool _pinned;                           // any interaction pins the popup: only ✕ closes it
     private int _hotBtn = -1;                       // 0 = open Gaming, 1 = png, 2 = export, 3 = close
-    private readonly Rectangle[] _btn = new Rectangle[4];
+    private readonly Rectangle[] _btn = new Rectangle[5];
     private Rectangle _cardRect;                    // opaque card area (grab anywhere to drag)
     private bool _drag;
     private bool _dragMoved;
@@ -65,9 +65,14 @@ public sealed class SessionReportForm : Form
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
     [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr dstDc, ref POINT dst, ref SIZE size, IntPtr srcDc, ref POINT src, int key, ref BLENDFUNCTION blend, int flags);
 
-    public SessionReportForm(GameSession s, Action openGaming, int autoCloseSeconds)
+    /// <param name="settings">With it the card offers a crosshair for this game (roadmap #120); null = without that button.</param>
+    /// <param name="changed">A crosshair was picked: the caller saves the settings and passes the list on.</param>
+    public SessionReportForm(GameSession s, Action openGaming, int autoCloseSeconds, AppSettings? settings = null, Action? changed = null)
     {
         _s = s;
+        _settings = settings;
+        _changed = changed;
+        ReadChoice();
         _openGaming = openGaming;
         _autoCloseMs = Math.Max(0, autoCloseSeconds) * 1000;
         _remainingMs = _autoCloseMs;
@@ -79,12 +84,22 @@ public sealed class SessionReportForm : Form
         TopMost = true;
         _timer.Tick += (_, _) =>
         {
+            long now = Environment.TickCount64;
+            int gone = (int)Math.Min(1000, now - _tickAt);   // the real time: a timer is late as often as not
+            _tickAt = now;
             if (!_pinned)
             {
-                if (!_hover) _remainingMs -= _timer.Interval;
+                if (!_hover) _remainingMs -= gone;
                 if (_remainingMs <= 0) { Close(); return; }
             }
-            Render();
+            bool said = _saved != null && now >= _savedUntil;
+            if (said) _saved = null;
+            bool moves = Moving;
+            int want = moves ? 60 : 200;
+            if (_timer.Interval != want) _timer.Interval = want;
+            // a card that stands still with nothing counting down has nothing new to show
+            if (!_pinned || moves || said || _moved) Render();
+            _moved = moves;
         };
     }
 
@@ -96,6 +111,7 @@ public sealed class SessionReportForm : Form
         base.OnHandleCreated(e);
         Render();
         Place();
+        _shownAt = _tickAt = Environment.TickCount64;
         _timer.Start();
     }
 
@@ -117,6 +133,11 @@ public sealed class SessionReportForm : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        if (_mini && _panel.Contains(e.Location))
+        {
+            if (e.Button == MouseButtons.Left && _grid.Scroll.OnBar(e.Location)) { _grid.Scroll.Grab(e.Location); Render(); }
+            return;   // the list of crosshairs is not a handle to move the card by
+        }
         if (e.Button == MouseButtons.Left && _hotBtn == -1 && _cardRect.Contains(e.Location))
         {
             _drag = true;
@@ -139,8 +160,16 @@ public sealed class SessionReportForm : Form
             }
             return;
         }
-        int hot = -1;
+        if (_grid.Scroll.Dragging) { if (_grid.Scroll.Drag(e.Location)) Render(); return; }
+        int hot = -1, tile = _mini ? _grid.HitTest(e.Location) : -1;
+        if (_mini && _panel.Contains(e.Location))
+        {
+            Cursor = tile >= 0 ? Cursors.Hand : Cursors.Default;
+            if (tile != _hotTile || _hotBtn != -1) { _hotTile = tile; _hotBtn = -1; Render(); }
+            return;
+        }
         for (int i = 0; i < _btn.Length; i++) if (_btn[i].Contains(e.Location)) hot = i;
+        if (_hotTile != -1) { _hotTile = -1; Render(); }
         Cursor = hot >= 0 ? Cursors.Hand : _cardRect.Contains(e.Location) ? Cursors.SizeAll : Cursors.Default;
         if (hot != _hotBtn) { _hotBtn = hot; Render(); }
     }
@@ -152,14 +181,185 @@ public sealed class SessionReportForm : Form
         bool wasDrag = _drag && _dragMoved;
         _drag = false;
         if (wasDrag) return;   // a move is not a click
+        if (_grid.Scroll.Dragging) { _grid.Scroll.Release(); Render(); return; }
+        if (_mini && _panel.Contains(e.Location)) { if (_grid.HitTest(e.Location) is >= 0 and var t) PickCrosshair(t); return; }
         switch (_hotBtn)
         {
             case 0: Pin(); _openGaming(); return;   // deep-link keeps the popup open
             case 1: SavePng(); return;
             case 2: ExportData(); return;
             case 3: Close(); return;
+            case 4: ToggleCrosshairs(); return;
         }
         // clicking the body does nothing - the body is the drag handle
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (_mini && _grid.Scroll.Wheel(e.Delta)) { _hotTile = _grid.HitTest(e.Location); Render(); }
+    }
+
+    // ---------------- a crosshair for this game (roadmap #120) ----------------
+    private readonly AppSettings? _settings;
+    private readonly Action? _changed;
+    private readonly CrosshairGrid _grid = new(4);
+    private readonly CrosshairThumbs _thumbs = new();
+    private List<CrosshairChoices.Item> _looks = new();
+    private GameRule? _rule;                 // this game on the games list
+    private CrosshairStyle? _look;           // what the button shows: the game's crosshair, or its scene's
+    private bool _unset;                     // nothing says which crosshair: the button asks for one
+    private bool _mini;                      // the list of crosshairs is open
+    private Rectangle _panel;                // and where, in window coordinates
+    private int _hotTile = -1;
+    private string? _saved;                  // the name in the "Saved" bubble
+    private long _savedUntil, _shownAt, _tickAt;
+    private bool _moved;
+    private const int MoveMs = 30_000;       // the button stops asking by itself: a card left open costs nothing
+
+    private void ReadChoice()
+    {
+        if (_settings == null) return;
+        _rule = GameMatcher.Find(_settings.GameRules, _s.Process, _s.Exe);
+        _look = _rule == null ? null : GameChoice.Of(_rule, _settings).Cross;
+        // a scene that switches the crosshair off is an answer too
+        bool off = _rule?.SceneId is { } id && _settings.Scenes.Any(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase) && x.Crosshair == false);
+        _unset = _look == null && !off;
+    }
+
+    private bool Moving => _unset && !_mini && _saved == null && SystemInformation.UIEffectsEnabled && Environment.TickCount64 - _shownAt < MoveMs;
+
+    private void ToggleCrosshairs()
+    {
+        Pin();
+        _saved = null;
+        _hotTile = -1;
+        _mini = !_mini;
+        if (_mini)
+        {
+            _looks = CrosshairChoices.Of(_settings!);   // read now: a preset can have been added while the card was up
+            _grid.Tiles = _looks.Select(l => new CrosshairGrid.Tile(l.Name, l.Look)).ToList();
+            _grid.Scroll.Reset();
+            _panelShown = false;
+        }
+        Render();
+    }
+
+    private string GameName => _rule?.Name ?? (_gameName ??= GameLibrary.NameOf(_s.Exe, _s.Process));
+    private string? _gameName;
+
+    // The crosshair takes the place of whatever the game had, a scene included: one or the other.
+    private void PickCrosshair(int i)
+    {
+        if (_settings == null || i < 0 || i >= _looks.Count) return;
+        if (_rule == null) _settings.GameRules.Add(_rule = new GameRule { Name = GameName, Process = _s.Process, Path = _s.Exe });
+        _rule.CrosshairPreset = CrosshairChoices.Take(_settings, _looks[i]);
+        _rule.SceneId = null;
+        _settings.TidyGameRules();
+        _saved = _rule.CrosshairPreset;
+        _savedUntil = Environment.TickCount64 + 5000;
+        _mini = false;
+        ReadChoice();
+        try { _changed?.Invoke(); } catch { }
+        if (!IsDisposed) Render();
+    }
+
+    private bool _panelShown;
+
+    /// <summary>Everything that changes while the card stands: the countdown, the crosshair button with its bubble, the open list.</summary>
+    private void PaintLive(Graphics g)
+    {
+        float k = _k;
+        int Ce(float v) => (int)Math.Ceiling(v);
+        if (!_pinned && _autoCloseMs > 0)
+        {
+            // countdown bar along the TOP edge (at the bottom it used to cross the tail);
+            // hidden once the popup is pinned (interaction or "until closed" mode)
+            float frac = Math.Clamp(_remainingMs / (float)_autoCloseMs, 0f, 1f);
+            using var cb = new SolidBrush(Color.FromArgb(110, Cyan));
+            g.FillRectangle(cb, _bar.X, _bar.Y, _bar.Width * frac, _bar.Height);
+        }
+        if (_settings == null) return;
+
+        // ---- the button: the crosshair of this game, or an amber one that asks for it ----
+        var rc = _crossBtn;
+        bool hot = _hotBtn == 4;
+        double wave = Moving ? (1 - Math.Cos((Environment.TickCount64 - _shownAt) / 1500.0 * Math.PI)) / 2 : 0.5;   // 0..1..0 in three seconds
+        using (var rp = RoundPath(rc, Ce(8 * k)))
+        {
+            if (_unset)
+            {
+                // rings of light, brighter towards the button; the breath of the glow is their strength
+                for (int i = 7; i >= 1; i--)
+                {
+                    using var gp = new Pen(Color.FromArgb((int)((5 + 17 * wave) * (1.35 - i * 0.12)), Amber), i * 3.2f * k) { LineJoin = LineJoin.Round };
+                    g.DrawPath(gp, rp);
+                }
+                using var ab = new SolidBrush(Color.FromArgb(255, 0x4A, 0x3A, 0x24));
+                g.FillPath(ab, rp);
+            }
+            else { using var fb = new SolidBrush(Color.FromArgb(hot ? 34 : 13, 255, 255, 255)); g.FillPath(fb, rp); }
+            using var ep = new Pen(_unset ? Amber : Color.FromArgb(hot || _mini ? 90 : 36, 243, 247, 255), _unset ? Math.Max(1.2f, 1.6f * k) : 1f);
+            g.DrawPath(ep, rp);
+        }
+        if (_look != null) _thumbs.Draw(g, _look, RectangleF.Inflate(rc, -4 * k, -4 * k), k);
+        else
+        {
+            using var ip = new Pen(_unset ? Amber : hot ? White : Color.FromArgb(0xC9, 0xD4, 0xE8), Math.Max(1.2f, 1.5f * k)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            float mx = rc.X + rc.Width / 2f, my = rc.Y + rc.Height / 2f, r = rc.Width * 0.20f, a = rc.Width * 0.13f, b = rc.Width * 0.30f;
+            g.DrawEllipse(ip, mx - r, my - r, r * 2, r * 2);
+            g.DrawLine(ip, mx, my - b, mx, my - a); g.DrawLine(ip, mx, my + a, mx, my + b);
+            g.DrawLine(ip, mx - b, my, mx - a, my); g.DrawLine(ip, mx + a, my, mx + b, my);
+        }
+
+        if (_mini) { PaintCrosshairs(g, k); return; }
+        _panel = Rectangle.Empty;
+
+        // ---- the bubble above it ----
+        if (_saved == null && !_unset) return;
+        string text = _saved is { } name ? string.Format(Lang.T("gr_saved"), name) : Lang.T("gr_pick_crosshair");
+        Color back = _saved != null ? Color.FromArgb(0x61, 0xE7, 0xA4) : Amber;
+        using var bf = Dpi.Font("Segoe UI", 13f * k, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var fmt = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+        int bw = Math.Min(Ce(g.MeasureString(text, bf).Width + 18 * k), _content.Width), bh = Ce(bf.GetHeight(g) + 10 * k), tip = Ce(7 * k);
+        float mid = rc.X + rc.Width / 2f, rise = _saved == null ? (float)(4 * k * wave) : 0;
+        float bx = Math.Clamp(mid - bw / 2f, _content.X, _content.Right - bw), by = rc.Y - Ce(4 * k) - tip - bh - rise;
+        using (var bp = RoundPath(new RectangleF(bx, by, bw, bh), Ce(7 * k)))
+        using (var bb = new SolidBrush(back))
+        {
+            g.FillPath(bb, bp);
+            g.FillPolygon(bb, new[] { new PointF(mid - tip, by + bh - 0.5f), new PointF(mid + tip, by + bh - 0.5f), new PointF(mid, by + bh + tip) });
+        }
+        using var tb = new SolidBrush(Color.FromArgb(0x17, 0x10, 0x05));
+        g.DrawString(text, bf, tb, new RectangleF(bx, by, bw, bh), fmt);
+    }
+
+    // The list opens upwards from the buttons, over the figures of the card.
+    private void PaintCrosshairs(Graphics g, float k)
+    {
+        int Ce(float v) => (int)Math.Ceiling(v);
+        int pad = Ce(12 * k), w = Math.Min(_content.Width, Ce(344 * k)), inner = w - pad * 2;
+        string title = string.Format(Lang.T("gr_ch_in_game"), GameName);
+        using var tf = Dpi.Font("Segoe UI", 13f * k, FontStyle.Bold, GraphicsUnit.Pixel);
+        int titleH = Ce(g.MeasureString(title, tf, inner).Height), head = pad + titleH + Ce(8 * k);
+        int total = _grid.Measure(g, inner, k);
+        int bottom = _crossBtn.Y - Ce(8 * k), room = bottom - _content.Y - head - pad;
+        int gh = Math.Min(Math.Min(total, _grid.RowsHeight(2.4f)), Math.Max(_grid.RowsHeight(1f), room));
+        var r = new Rectangle(_content.Right - w, bottom - head - gh - pad, w, head + gh + pad);
+        _panel = new Rectangle(r.X + _pad, r.Y + _pad, r.Width, r.Height);
+        using (var p = RoundPath(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), Ce(10 * k)))
+        {
+            for (int i = 3; i >= 1; i--) { using var sp = new Pen(Color.FromArgb(22, 0, 0, 0), i * 3f * k) { LineJoin = LineJoin.Round }; g.DrawPath(sp, p); }
+            using var b = new SolidBrush(Color.FromArgb(0x10, 0x16, 0x22));
+            g.FillPath(b, p);
+            using var pen = new Pen(Color.FromArgb(200, Cyan), Math.Max(1f, 1.2f * k));
+            g.DrawPath(pen, p);
+        }
+        using (var wb = new SolidBrush(White)) g.DrawString(title, tf, wb, new RectangleF(r.X + pad, r.Y + pad, inner, titleH + k));
+        var view = new Rectangle(r.X + pad, r.Y + head, inner, gh);
+        int sel = _rule?.CrosshairPreset is { } n ? _looks.FindIndex(l => l.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) : -1;
+        if (!_panelShown) { _grid.Scroll.Set(view, new Point(_pad, _pad), total, k); _grid.Show(sel); _panelShown = true; }
+        _grid.Paint(g, view, new Point(_pad, _pad), total, sel, _hotTile, k);
     }
 
     // ---------------- actions ----------------
@@ -208,9 +408,36 @@ public sealed class SessionReportForm : Form
         Push(bmp);
     }
 
+    // The card without its moving parts is drawn once per state and kept: a frame of the button's
+    // glow is a copy of it plus that button, not the whole card with its charts again.
+    private Bitmap? _card;
+    private (int Hot, int Dpi) _cardKey;
+    private float _k = 1f;
+    private int _pad;
+    private Rectangle _crossBtn, _content;
+    private RectangleF _bar;
+
+    private Bitmap Compose(bool screenshot)
+    {
+        if (screenshot) return ComposeCard(true);
+        var key = (_hotBtn, Dpi.Of(this));
+        if (_card == null || _cardKey != key) { _card?.Dispose(); _card = ComposeCard(false); _cardKey = key; }
+        var bmp = new Bitmap(_card.Width, _card.Height, PixelFormat.Format32bppArgb);
+        bmp.SetResolution(_card.HorizontalResolution, _card.VerticalResolution);
+        using var g = Graphics.FromImage(bmp);
+        g.CompositingMode = CompositingMode.SourceCopy;
+        g.DrawImage(_card, new Rectangle(0, 0, bmp.Width, bmp.Height), 0, 0, bmp.Width, bmp.Height, GraphicsUnit.Pixel);
+        g.CompositingMode = CompositingMode.SourceOver;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        g.TranslateTransform(_pad, _pad);
+        PaintLive(g);
+        return bmp;
+    }
+
     /// <summary>Compose the card. Screenshot mode drops the buttons, countdown and tail —
     /// the saved PNG is just the clean card.</summary>
-    private Bitmap Compose(bool screenshot)
+    private Bitmap ComposeCard(bool screenshot)
     {
         float dpi; dpi = Dpi.Of(this);
         float k = dpi / 96f;
@@ -427,7 +654,8 @@ public sealed class SessionReportForm : Form
         // it goes without the count of frames (the Gaming tab has it).
         string footShort = (_s.Profile.Length > 0 ? _s.Profile + "  ·  " : "") + $"{Lang.T("gm_stut")}: {_s.StutterCount:N0}";
         string footFull = footShort + $"  ·  {Lang.T("gm_frames")}: {_s.Frames:N0}";
-        float footRoom = cw - 14 * k - (screenshot ? 0 : Ce(29 * k) * 4 + Ce(7 * k) * 3 + 10 * k);
+        int buttons = _settings == null ? 4 : 5;
+        float footRoom = cw - 14 * k - (screenshot ? 0 : Ce(29 * k) * buttons + Ce(7 * k) * (buttons - 1) + 10 * k);
         foreach (var (foot, size) in new[] { (footFull, 11.5f), (footFull, 10.5f), (footFull, 9.8f), (footShort, 11.5f), (footShort, 10f) })
         {
             using var footF = Dpi.Font("Segoe UI", size * k, FontStyle.Bold, GraphicsUnit.Pixel);
@@ -438,7 +666,7 @@ public sealed class SessionReportForm : Form
 
         if (!screenshot)
         {
-            // [open Gaming tab] [save PNG] [export data] [close]
+            // [a crosshair for this game] [open Gaming tab] [save PNG] [export data] [close]; the first one is drawn by PaintLive
             int bs = Ce(29 * k), bgap = Ce(7 * k);
             int bx = cx + cw - bs * 4 - bgap * 3, by = yFoot + (hFoot - bs) / 2;
             for (int i = 0; i < 4; i++)
@@ -456,18 +684,11 @@ public sealed class SessionReportForm : Form
                 DrawBtnIcon(g, i, rc, ink, k);
             }
 
-            // countdown bar along the TOP edge (at the bottom it used to cross the tail);
-            // hidden once the popup is pinned (interaction or "until closed" mode)
-            if (!_pinned && _autoCloseMs > 0)
-            {
-                float frac = Math.Clamp(_remainingMs / (float)_autoCloseMs, 0f, 1f);
-                using var cb = new SolidBrush(Color.FromArgb(110, Cyan));
-                g.FillRectangle(cb, railW, 1f * k, (W - railW - r) * frac, 2.5f * k);
-            }
-        }
-        else
-        {
-            for (int i = 0; i < _btn.Length; i++) _btn[i] = Rectangle.Empty;
+            _crossBtn = new Rectangle(bx - bs - bgap, by, bs, bs);
+            _btn[4] = _settings == null ? Rectangle.Empty : new Rectangle(_crossBtn.X + pad, _crossBtn.Y + pad, bs, bs);
+            _content = new Rectangle(cx, yHdr, cw, yFoot - yHdr);
+            _bar = new RectangleF(railW, 1f * k, W - railW - r, 2.5f * k);
+            _k = k; _pad = pad;
         }
 
         _cardRect = new Rectangle(pad, pad, W, H);
@@ -617,7 +838,7 @@ public sealed class SessionReportForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) _timer.Dispose();
+        if (disposing) { _timer.Dispose(); _card?.Dispose(); _grid.Dispose(); _thumbs.Dispose(); }
         base.Dispose(disposing);
     }
 }
