@@ -22,6 +22,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **Columns of the disk charts have rounded tops**, on Status → Disks and in the Dashboard widget *Disk writes, hours*.
+- **Stealth A18 AI+ A3XWHG / A3XWJG is recognised** (`183KIMS1`, model database 20270125, [#369](../../issues/369), thanks
+  @D4rXiD3) - added as experimental from the owner's per-scenario capture, with fan speeds in rpm. The fan curve is
+  unverified. A Power test would make the model tested.
+- **Bravo 15 C7V / Katana A15 AI B8VG** (`158NIMS1`, model database 20270125, [#463](../../issues/463), thanks @xSUSASos) -
+  the first power test from firmware `158NIMS1.10E`: every profile read back as written; added to the model's credit.
 - **Creator Z17 A12UGST: Extreme writes the value MSI Center Pro uses** (`17N1EMS1`, model database 20270124,
   [#461](../../issues/461), thanks @ZuwaiiVR) - `0xD2 = C0` instead of `C4`; the owner's capture confirms the other three
   profiles. The model stays experimental until a Power test with the new value.
