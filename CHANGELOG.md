@@ -12,6 +12,16 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   window froze for that long. The overlay, and the battery-time text of the tray icon, now show
   the last known values and refresh them in the background, as the Status tab already did.
 
+### Changed
+- **Ten more owners in the model credits** (model database 20270127) - their captures or power tests confirmed how
+  GhostDeck's profiles work on their laptops: @Sheidy007 (Stealth 17 Studio A13VI, [#82](../../issues/82) /
+  [#83](../../issues/83)), @remi-scarlet-1 and @robynny169 (Stealth 16 AI Studio A1VFG, [#96](../../issues/96) /
+  [#211](../../issues/211)), @vadivelcv (Modern 14 H D13M, [#155](../../issues/155)), @userman21-d (Modern 14 B11MOU,
+  [#170](../../issues/170)), @rgv890 (Katana 15 B12UDXK, [#184](../../issues/184) / [#253](../../issues/253)),
+  @knyaz-ostrov (Katana GF76 12UE, [#217](../../issues/217) / [#218](../../issues/218)), @Jasper0122333 (Prestige 16 AI
+  Evo B1MG, [#261](../../issues/261)), @Trl-gger (Vector GP66 12UGS, [#267](../../issues/267)) and @urbanitesinaframe
+  (Creator 17 B11UE, [#346](../../issues/346)).
+
 ## [1.50.0] - 2026-12-23
 
 > **Updating from 1.46 or earlier?** Download this version by hand from the Releases page. From this version the release

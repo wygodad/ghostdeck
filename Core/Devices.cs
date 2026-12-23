@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270126;
+    public const int DataVersion = 20270127;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1118,7 +1118,9 @@ public static class Devices
                     [ProfileId.Balanced]     = new (byte, byte)[] { (0xD2, 0xC1), (0xD4, 0x0D), (0xEB, 0x00) },
                     [ProfileId.Extreme]      = new (byte, byte)[] { (0xD2, 0xC0), (0xD4, 0x0D), (0xEB, 0x00) },
                     [ProfileId.SuperBattery] = new (byte, byte)[] { (0xD2, 0xC2), (0xD4, 0x0D), (0xEB, 0x0F) },
-                } },
+                },
+                Credit = "userman21-d", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/170",
+                CreditIssues = Issues("userman21-d:170") },
         // Prestige 14 H B13U added on an owner's report (issue #160): his Prestige 14 H
         // B13UCX-601US (BIOS E14F1IMS.50F) runs this same 14F1EMS1 EC firmware - two retail
         // lines behind one EC identity, spotted by the reporter himself. His per-scenario
@@ -1163,7 +1165,11 @@ public static class Devices
                 Credit = "kltk, kalenwilson87-lab", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/109",
                 CreditIssues = Issues("kltk:107,108,109; kalenwilson87-lab:242,343") },
         new() { Name = "MSI Stealth 14 AI Studio A1VGG / A1VFG", FirmwarePrefixes = new[] { "14K2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Modern 14 H D13M",              FirmwarePrefixes = new[] { "14L1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Modern 14 H D13M (14L1EMS1) - owner's capture (issue #155) matches StdRecipes 1:1, real Silent
+        // included; the tier waits for a power test.
+        new() { Name = "MSI Modern 14 H D13M",              FirmwarePrefixes = new[] { "14L1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "vadivelcv", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/155",
+                CreditIssues = Issues("vadivelcv:155") },
         new() { Name = "MSI Prestige 14 AI Evo C1MG",       FirmwarePrefixes = new[] { "14N1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 14 AI Studio C1UDXG (14N2EMS1) - owner-verified end to end (issues #156/
         // #157/#158, MSI Center 2.0.48, app 1.36.0, firmware .103). Snapshot matches StdRecipes
@@ -1229,8 +1235,8 @@ public static class Devices
         //   enough to start writing it.
         new() { Name = "MSI Vector GP66 12UGS, Raider GE66 12UGS", FirmwarePrefixes = new[] { "1544EMS1" }, Tier = Tier.Experimental,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "TheOriginalBabu, Lukanlos", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/250",
-                CreditIssues = Issues("TheOriginalBabu:249,250,252; Lukanlos:318") },
+                Credit = "TheOriginalBabu, Lukanlos, Trl-gger", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/250",
+                CreditIssues = Issues("TheOriginalBabu:249,250,252; Lukanlos:318; Trl-gger:267") },
         new() { Name = "MSI Modern 15 A11M",                FirmwarePrefixes = new[] { "1552EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth 15M A11SEK",            FirmwarePrefixes = new[] { "1562EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Stealth 15M A11UEK (1563EMS1) - first owner's capture (issue #442, azurebamboo, firmware
@@ -1293,7 +1299,9 @@ public static class Devices
         // cross-check HWiNFO64 once the 16-bit readout ships.
         new() { Name = "MSI Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK", FirmwarePrefixes = new[] { "1585EMS2" }, Tier = Tier.Experimental,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
-                FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+                FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "rgv890", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/253",
+                CreditIssues = Issues("rgv890:184,253") },
         // Katana 15 HX B14WEK (1587EMS1) - owner per-scenario snapshot (issue #63) matches StdRecipes
         // 1:1: shift 0xD2 C1/C1/C4/C2, fan 0xD4 1D/0D/0D/0D, super-batt 0xEB=0F only in Super Battery.
         // All three hardware checks confirmed by the owner, so Tested. Fan curve VERIFIED (issue #64)
@@ -1400,7 +1408,11 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Khamigen", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/425",
                 CreditIssues = Issues("Khamigen:425") },
-        new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Prestige 16 AI Evo B1MG (15A1EMS1) - owner's capture (issue #261, MSI Center 2.0.74 without a
+        // real Silent) matches the recipes in Balanced, Extreme and Super Battery.
+        new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Jasper0122333", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/261",
+                CreditIssues = Issues("Jasper0122333:261") },
         // Prestige 16 AI Studio B1VFG (15A2EMS1, board MS-15A2) - owner-verified by measurement
         // (issue #237, firmware .114, no MSI Center on the machine, a prefix absent from msi-ec;
         // the siblings 15A1/15A3 sit in CONF_G2_3). The owner built the app with the family
@@ -1473,7 +1485,12 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "bengervais", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/285",
                 CreditIssues = Issues("bengervais:284,285,294,347") },
-        new() { Name = "MSI Stealth 16 AI Studio A1VFG",    FirmwarePrefixes = new[] { "15F4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Stealth 16 AI Studio A1VFG (15F4EMS1) - two owners' captures (issues #96 and #211, MSI Center
+        // 2.0.72 and 2.0.74, both without a real Silent) match the recipes in Balanced, Extreme and
+        // Super Battery; the tier waits for a power test.
+        new() { Name = "MSI Stealth 16 AI Studio A1VFG",    FirmwarePrefixes = new[] { "15F4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "remi-scarlet-1, robynny169", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/96",
+                CreditIssues = Issues("remi-scarlet-1:96; robynny169:211") },
         new() { Name = "MSI Stealth 16 AI A2HWFG",          FirmwarePrefixes = new[] { "15F5EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Stealth A16 AI+ A3XVFG / A3XVGG", FirmwarePrefixes = new[] { "15FKIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Stealth A16 AI+ A3XWHG (15FLIMS1) - owner per-scenario dump set (issue #199,
@@ -1872,7 +1889,9 @@ public static class Devices
         // thermally saturated at 84-86 C through every phase). RPM: 0xC9/0xCB moved per
         // scenario but every reading sat above ~1870 rpm where the single-byte and 16-bit
         // formats coincide (TECHNICAL 16) - left off until an idle reading classifies it.
-        new() { Name = "MSI Crosshair 17 B12UGZ, Katana GF76 12UE", FirmwarePrefixes = new[] { "17L3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Crosshair 17 B12UGZ, Katana GF76 12UE", FirmwarePrefixes = new[] { "17L3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "knyaz-ostrov", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/217",
+                CreditIssues = Issues("knyaz-ostrov:217,218") },
         new() { Name = "MSI Katana GF76 12UC",              FirmwarePrefixes = new[] { "17L4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Katana 17 B12UCXK / B12VGK (17L5EMS2) - fan curve VERIFIED (issue #125): the B12VGK
         // owner's test curve sits byte-for-byte at the shipped 0x72/0x8A. Tier stays
@@ -1933,7 +1952,12 @@ public static class Devices
                 Credit = "kaszaslevi04, brnxt0, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/266",
                 CreditIssues = Issues("kaszaslevi04:265,266; brnxt0:269; AiM-lab-owl:409,410") },
         new() { Name = "MSI Stealth GS76 11UG",             FirmwarePrefixes = new[] { "17M1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Creator 17 B11UE",              FirmwarePrefixes = new[] { "17M1EMS2" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Creator 17 B11UE (17M1EMS2) - owner's capture (issue #346, MSI Center Pro) matches the recipes
+        // in Silent, Balanced and Super Battery; its High Performance wrote 0xD2=C0 / 0xD4=4D where our
+        // Extreme writes C4 / 0D - open until a power test.
+        new() { Name = "MSI Creator 17 B11UE",              FirmwarePrefixes = new[] { "17M1EMS2" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "urbanitesinaframe", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/346",
+                CreditIssues = Issues("urbanitesinaframe:346") },
         // Creator Z17 (17N1EMS1) — fan curve VERIFIED (issue #77): tracer speeds set in MSI Center
         // sit byte-for-byte at the shipped 0x72 / 0x8A. Tier stays Experimental: the same report's
         // power test ran thermally saturated (94-95 C in every phase), so Silent is unconfirmed.
@@ -1958,7 +1982,12 @@ public static class Devices
                 Credit = "oscarschulzbongert-oss, ZuwaiiVR", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/77",
                 CreditIssues = Issues("oscarschulzbongert-oss:77; ZuwaiiVR:456,461") },
         new() { Name = "MSI Stealth GS77 12U",              FirmwarePrefixes = new[] { "17P1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Stealth 17 Studio A13VI",       FirmwarePrefixes = new[] { "17P2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Stealth 17 Studio A13VI (17P2EMS1) - owner's capture (issue #82) matches StdRecipes 1:1 and the
+        // power test (#83, -4% drift) read every profile back as written; Silent and Balanced did the
+        // same work under the combined load, so the tier waits for the owner's ear.
+        new() { Name = "MSI Stealth 17 Studio A13VI",       FirmwarePrefixes = new[] { "17P2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "Sheidy007", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/82",
+                CreditIssues = Issues("Sheidy007:82,83") },
         new() { Name = "MSI Titan GT77 12UHS",              FirmwarePrefixes = new[] { "17Q1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Titan GT77HX 13VH (17Q2IMS1) - first owner's capture (issue #438, Halbouny, firmware .10E,
         // MSI Center 2.0.77 without a real Silent): Balanced C1/0D, Extreme C4/0D and Super Battery
