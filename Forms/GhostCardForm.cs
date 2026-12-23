@@ -42,9 +42,9 @@ public class GhostCardForm : Form
     public bool Quiet { get; init; }
     protected override bool ShowWithoutActivation => Quiet;
 
-    private int _hotBtn = -1;                       // 0 = accent action, 1 = later, 2 = ✕, 3 = aux (left)
+    private int _hotBtn = -1;                       // 0 = accent action, 1 = later, 2 = ✕, 3 = aux (left), 4 = camera (header)
     private int _hotZone = -1;                      // content zone under the cursor (subclass-defined), -1 = none
-    private readonly Rectangle[] _btn = new Rectangle[4];
+    private readonly Rectangle[] _btn = new Rectangle[5];
     private Rectangle _cardRect;
     private bool _drag;
     private bool _dragMoved;
@@ -436,6 +436,10 @@ public class GhostCardForm : Form
     protected virtual string AuxLabel => "";
     protected virtual Color AuxColor => SoftRed;
     protected virtual void AuxClick() { }
+    /// <summary>True = a camera beside the ✕ that saves the card as a picture (<see cref="SavePicture"/>).</summary>
+    protected virtual bool HasPicture => false;
+    /// <summary>The camera was pressed: the card saves what <see cref="ComposePicture"/> gives.</summary>
+    protected virtual void SavePicture() { }
     /// <summary>Called after every repaint - the place to re-align owned overlay windows.</summary>
     protected virtual void OnRendered() { }
     /// <summary>The content zone under the cursor, for hover painting.</summary>
@@ -509,7 +513,15 @@ public class GhostCardForm : Form
             case 1: Later(); return;
             case 2: Close(); return;
             case 3: AuxClick(); return;
+            case 4: SavePicture(); return;
         }
+    }
+
+    /// <summary>The card as a picture to send: its header, texts and content on a solid ground, without anything to click. The caller disposes it.</summary>
+    internal Bitmap ComposePicture()
+    {
+        try { return DrawCard(picture: true); }
+        finally { Render(); }   // the card on the screen gets its own measures back
     }
 
     // ---------------- render ----------------
@@ -553,7 +565,9 @@ public class GhostCardForm : Form
     private float _fit = 1f;
     private int _fitPass;
 
-    private Bitmap Compose()
+    private Bitmap Compose() => DrawCard(picture: false);
+
+    private Bitmap DrawCard(bool picture)
     {
         if (_fitPass == 0) _fit = 1f;
         float dpi; dpi = Dpi.Of(this);
@@ -561,7 +575,7 @@ public class GhostCardForm : Form
         _k = k;
         int Ce(float v) => (int)Math.Ceiling(v);
 
-        int pad = Ce(14 * k);                        // transparent margin (shadow lives here)
+        int pad = picture ? 0 : Ce(14 * k);          // transparent margin (shadow lives here)
         int W = Ce(CardWidth * k);
         int railW = Ce(5 * k);
         int r = Ce(12 * k);
@@ -599,10 +613,10 @@ public class GhostCardForm : Form
         int yBody = yTitle + hTitle + Ce(8 * k);
         int yContent = yBody + hBody + (hContent > 0 ? Ce(14 * k) : 0);
         int yBtns = yContent + hContent + Ce(14 * k);
-        int H = yBtns + hBtn + Ce(14 * k);
+        int H = picture ? yBtns + Ce(4 * k) : yBtns + hBtn + Ce(14 * k);
 
         long room = WorkAreaHeight();
-        if (H + pad * 2 > room && room > 0 && _fit > 0.56f && _fitPass < 3)
+        if (!picture && H + pad * 2 > room && room > 0 && _fit > 0.56f && _fitPass < 3)
         {
             _fit = Math.Max(0.55f, _fit * room / (H + pad * 2) * 0.98f);
             _fitPass++;
@@ -629,7 +643,7 @@ public class GhostCardForm : Form
         path.CloseFigure();
 
         // soft shadow: a few expanded low-alpha strokes (GDI+ has no blur)
-        for (int i = 4; i >= 1; i--)
+        for (int i = picture ? 0 : 4; i >= 1; i--)
         {
             using var sp = new Pen(Color.FromArgb(7 * i, 0, 0, 0), i * 2.6f * k) { LineJoin = LineJoin.Round };
             using var m = new Matrix(); m.Translate(0, 1.5f * k);
@@ -638,7 +652,7 @@ public class GhostCardForm : Form
             g.DrawPath(sp, sh);
         }
 
-        using (var bb = new SolidBrush(Bg)) g.FillPath(bb, path);
+        using (var bb = new SolidBrush(picture ? Color.FromArgb(255, Bg) : Bg)) g.FillPath(bb, path);
         using (var bp = new Pen(Color.FromArgb(26, 243, 247, 255), Math.Max(1f, 1f * k)))
             g.DrawPath(bp, path);
 
@@ -655,11 +669,11 @@ public class GhostCardForm : Form
         g.DrawString("Ghost", wordF, whiteB, wx, wy);
         float ghostW = g.MeasureString("Ghost", wordF, PointF.Empty, StringFormat.GenericTypographic).Width;
         g.DrawString("Deck", wordF, cyanB, wx + ghostW + 1 * k, wy);
-        int xs = Ce(20 * k);                         // ✕ size, reserved right of the scan tag
+        int xs = Ce(20 * k), cam = HasPicture ? Ce(26 * k) : 0;   // the ✕ and the camera, reserved right of the scan tag
         using (var scanB = new SolidBrush(Color.FromArgb(200, Amber)))
         {
             var sz = g.MeasureString(_scanTag, scanF);
-            g.DrawString(_scanTag, scanF, scanB, cx + cw - sz.Width - xs - 8 * k, yHdr + (hHdr - sz.Height) / 2f);
+            g.DrawString(_scanTag, scanF, scanB, picture ? cx + cw - sz.Width : cx + cw - sz.Width - xs - 8 * k - (cam > 0 ? cam + 6 * k : 0), yHdr + (hHdr - sz.Height) / 2f);
         }
 
         // ---- heading + body ----
@@ -668,6 +682,8 @@ public class GhostCardForm : Form
             g.DrawString(_body, bodyF, ib, new RectangleF(cx, yBody, cw, hBody + 4 * k));
 
         if (hContent > 0) PaintContent(g, k, new Rectangle(cx, yContent, cw, hContent), new Point(pad, pad));
+
+        if (picture) return bmp;
 
         // ---- buttons: [accent action]  [later], right-aligned ----
         // An empty later label means an acknowledge-only card (results, errors): the second
@@ -706,6 +722,23 @@ public class GhostCardForm : Form
         {
             g.DrawLine(xp, xr.X + xr.Width * .28f, xr.Y + xr.Height * .28f, xr.X + xr.Width * .72f, xr.Y + xr.Height * .72f);
             g.DrawLine(xp, xr.X + xr.Width * .72f, xr.Y + xr.Height * .28f, xr.X + xr.Width * .28f, xr.Y + xr.Height * .72f);
+        }
+
+        // the camera left of it, in a button's frame: a line drawing alone reads as an ornament of the header
+        _btn[4] = Rectangle.Empty;
+        if (cam > 0)
+        {
+            bool hot = _hotBtn == 4;
+            var cr = new Rectangle(xr.X - Ce(6 * k) - cam, yHdr + (hHdr - cam) / 2, cam, cam);
+            _btn[4] = new Rectangle(cr.X + pad, cr.Y + pad, cr.Width, cr.Height);
+            using (var rp = RoundPath(cr, Ce(7 * k)))
+            using (var fb = new SolidBrush(Color.FromArgb(hot ? 34 : 13, 255, 255, 255)))
+            using (var op = new Pen(Color.FromArgb(hot ? 255 : 130, Cyan), 1f))
+            {
+                g.FillPath(fb, rp);
+                g.DrawPath(op, rp);
+            }
+            Ui.DrawCamera(g, cr, hot ? White : Cyan, Math.Max(1.2f, 1.4f * k));
         }
 
         _cardRect = new Rectangle(pad, pad, W, H);

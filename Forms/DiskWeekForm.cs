@@ -21,7 +21,7 @@ internal sealed class DiskWeekForm : GhostCardForm
     private static Color Level(long day) => day > DiskWrites.DayHighBytes ? VeryMuch : day > DiskWrites.DayTypicalBytes ? Amber : Ordinary;
 
     /// <param name="tracked">Files are tracked, so programs can be named; without it the card says what is missing.</param>
-    /// <param name="onStop">The second button: no such card any more. null = the card was asked for from Settings, and the button only closes it.</param>
+    /// <param name="onStop">The second button: no such card any more. null = the card was asked for (Settings, Status → Disks), and the button only closes it.</param>
     public DiskWeekForm(DateTime monday, IReadOnlyList<DiskWrites.WeekDisk> disks, IReadOnlyList<(string Program, long Bytes)> programs, bool tracked, Action onDetails, Action? onStop)
         : base("//DISKS", Lang.T("dwk_title"), string.Format(Lang.T("dwk_body"), monday.ToString("dd.MM"), monday.AddDays(6).ToString("dd.MM.yyyy")),
                Lang.T("da_btn_details"), onStop != null ? Lang.T("dwk_stop") : Lang.T("set_close"), onDetails)
@@ -35,6 +35,13 @@ internal sealed class DiskWeekForm : GhostCardForm
     }
 
     protected override int CardWidth => 620;
+
+    protected override bool HasPicture => true;
+    protected override void SavePicture()
+    {
+        using var bmp = ComposePicture();
+        StatusPage.SaveDiskPicture(bmp, $"ghostdeck-disks-week-{_monday:yyyyMMdd}.png", this, "");
+    }
 
     protected override int MeasureContent(Graphics g, float k, int width) => Flow(g, k, width, null);
 

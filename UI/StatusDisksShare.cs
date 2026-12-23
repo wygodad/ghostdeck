@@ -5,49 +5,73 @@ using System.Text.RegularExpressions;
 namespace GhostDeck;
 
 /// <summary>
-/// Status → Disks as something to send: one button, a picture (PNG) or a text of the disks' cards
-/// and the programs, for a report or a forum. The picture is drawn by the page's own LayoutDisks;
-/// the user's name is taken out of folder paths in both.
+/// Status → Disks as something to send, a picture (PNG) or a text for a report or a forum: the
+/// whole view with the programs (the button under the cards), or one disk's card (the camera in its
+/// corner). The picture is drawn by the page's own LayoutDisks; the user's name is taken out of
+/// folder paths in both.
 /// </summary>
 public sealed partial class StatusPage
 {
-    private int _diskShotTop = -1;   // 0 or more: LayoutDisks draws the picture, its content starting there
+    private int _diskShotTop = -1;    // 0 or more: LayoutDisks draws the picture, its content starting there
+    private int _diskShotOnly = -1;   // the disk whose card alone is in the picture; -1 = the whole view
 
-    private void ShowDiskShareMenu()
+    private void ShowDiskShareMenu() => ThemedMenu.ShowNear(DiskShareMenu(-1), _diskShare, _diskShare.ClientRectangle);
+
+    // the menu of one card names its disk first: the button is a picture without a word
+    private void ShowDiskCardMenu(int disk, Rectangle at)
     {
-        var menu = new ContextMenuStrip();   // ThemedMenu.ShowNear disposes it
-        var png = new ToolStripMenuItem(Lang.T("dw_share_png"));
-        png.Click += (_, _) => SaveDisksPng();
-        var text = new ToolStripMenuItem(Lang.T("dw_share_text"));
-        text.Click += (_, _) => CopyDisksText();
-        menu.Items.Add(png);
-        menu.Items.Add(text);
-        ThemedMenu.ShowNear(menu, _diskShare, _diskShare.ClientRectangle);
+        if (DisksInOrder(disk).FirstOrDefault() is not { } d) return;
+        var menu = DiskShareMenu(disk);
+        var caption = new ToolStripLabel(DiskTitle(d)) { Font = Dpi.Font("Segoe UI", 9) };
+        ThemedMenu.Tone(caption, MenuTone.Muted);
+        menu.Items.Insert(0, caption);
+        ThemedMenu.ShowNear(menu, _canvas, at);
     }
 
-    private void SaveDisksPng()
+    // ThemedMenu.ShowNear disposes it
+    private ContextMenuStrip DiskShareMenu(int only)
     {
-        using var bmp = ComposeDisksPng();
-        using var dlg = new SaveFileDialog
-        {
-            Filter = "PNG (*.png)|*.png",
-            FileName = $"ghostdeck-disks-{Clock.Now:yyyyMMdd-HHmm}.png",
-        };
-        if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+        var menu = new ContextMenuStrip();
+        var png = new ToolStripMenuItem(Lang.T("dw_share_png"));
+        png.Click += (_, _) => SaveDisksPng(only);
+        var text = new ToolStripMenuItem(Lang.T("dw_share_text"));
+        text.Click += (_, _) => CopyDisksText(only);
+        menu.Items.Add(png);
+        menu.Items.Add(text);
+        return menu;
+    }
+
+    private void SaveDisksPng(int only)
+    {
+        var one = only < 0 ? null : DisksInOrder(only).FirstOrDefault();
+        if (only >= 0 && one == null) return;   // unplugged while the menu was open: its card is gone too
+        string name = one == null ? "disks" : "disk-" + (one.Letters.Length > 0 ? string.Concat(one.Letters.Where(char.IsLetter)).ToLowerInvariant() : one.Number.ToString());
+        using var bmp = ComposeDisksPng(only);
+        SaveDiskPicture(bmp, $"ghostdeck-{name}-{Clock.Now:yyyyMMdd-HHmm}.png", FindForm(), only < 0 ? Lang.T("dw_share_note") : "");
+    }
+
+    /// <summary>Asks where to save a picture, saves it and says so, or says why it could not be saved.</summary>
+    /// <param name="note">Added under the file's path when it was saved; "" = the path alone.</param>
+    internal static void SaveDiskPicture(Bitmap bmp, string fileName, Form? owner, string note)
+    {
+        using var dlg = new SaveFileDialog { Filter = "PNG (*.png)|*.png", FileName = fileName };
+        if (dlg.ShowDialog(owner) != DialogResult.OK) return;
         try { bmp.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Png); }
         catch (Exception ex)
         {
             using var failed = new DiskCard(Lang.T("err"), string.Format(Lang.T("bk_err"), ex.Message));
-            failed.ShowOver(FindForm());
+            failed.ShowOver(owner);
             return;
         }
-        using var done = new DiskCard(Lang.T("dw_share_saved"), dlg.FileName + "\n\n" + Lang.T("dw_share_note"));
-        done.ShowOver(FindForm());
+        using var done = new DiskCard(Lang.T("dw_share_saved"), dlg.FileName + (note.Length > 0 ? "\n\n" + note : ""));
+        done.ShowOver(owner);
     }
 
-    private void CopyDisksText()
+    private void CopyDisksText(int only)
     {
-        try { Clipboard.SetText(DisksText()); }
+        var one = only < 0 ? null : DisksInOrder(only).FirstOrDefault();
+        if (only >= 0 && one == null) return;
+        try { Clipboard.SetText(DisksText(only)); }
         catch (Exception ex)
         {
             // another program holds the clipboard: say so, or a paste would bring what was there before
@@ -55,7 +79,7 @@ public sealed partial class StatusPage
             failed.ShowOver(FindForm());
             return;
         }
-        using var done = new DiskCard(Lang.T("dw_share_copied"), Lang.T("dw_share_note"));
+        using var done = new DiskCard(Lang.T("dw_share_copied"), one == null ? Lang.T("dw_share_note") : DiskTitle(one) + ": " + one.Model);
         done.ShowOver(FindForm());
     }
 
@@ -69,18 +93,20 @@ public sealed partial class StatusPage
 
     private string DiskRangeName() => Lang.T(_diskRangeSel == 0 ? "dw_hour" : DiskRangeKeys[Math.Clamp(_diskRangeSel, 0, DiskRangeKeys.Length - 1)]);
 
-    /// <summary>The picture <see cref="SaveDisksPng"/> saves; the caller disposes it.</summary>
-    internal Bitmap ComposeDisksPng()
+    /// <summary>The picture <see cref="SaveDisksPng"/> saves: the whole view, or one disk's card as wide as it is on the page. The caller disposes it.</summary>
+    internal Bitmap ComposeDisksPng(int only)
     {
-        int width = Math.Max(_canvas.Width, S(720)), avail = width - Pad * 2;
+        int width = only >= 0 && _diskBarRects.TryGetValue(only, out var own) ? Math.Max(own.Width + S(16) * 2, S(420)) + Pad * 2 : Math.Max(_canvas.Width, S(720));
+        int avail = width - Pad * 2;
         string caption = DisksCaption();
         int capH = DkH(caption, DkSubF, avail);
-        // The page's click areas, bars and maps belong to what is on the screen, not to this drawing.
-        var nav = _diskNavHits.ToList();
+        // The page's buttons, bars and maps belong to what is on the screen, not to this drawing.
+        var btns = _diskBtns.ToList();
         var bars = _diskBarRects.ToList();
         var maps = _diskMaps.ToList();
         try
         {
+            _diskShotOnly = only;
             _diskShotTop = Pad / 2 + capH + Pad / 2;
             int height = LayoutDisks(null, avail) - S(14) + Pad / 2;   // the last card's gap is the picture's margin
             // Drawn on a memory surface of the screen's kind and copied from there, like the page itself.
@@ -99,8 +125,8 @@ public sealed partial class StatusPage
         }
         finally
         {
-            _diskShotTop = -1;
-            _diskNavHits.Clear(); _diskNavHits.AddRange(nav);
+            _diskShotTop = _diskShotOnly = -1;
+            _diskBtns.Clear(); _diskBtns.AddRange(btns);
             _diskBarRects.Clear(); foreach (var (k, v) in bars) _diskBarRects[k] = v;
             _diskMaps.Clear(); foreach (var (k, v) in maps) _diskMaps[k] = v;
         }
@@ -142,12 +168,12 @@ public sealed partial class StatusPage
     }
 
     /// <summary>The same figures as plain lines, for a place that takes no picture. "- " makes a list on GitHub and reads as one anywhere else.</summary>
-    internal string DisksText()
+    internal string DisksText(int only)
     {
         var sb = new StringBuilder(DisksCaption()).AppendLine();
-        foreach (var d in DiskWrites.Disks().OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number))
+        foreach (var d in DisksInOrder(only))
         {
-            sb.AppendLine().Append(string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString())).Append(": ").Append(d.Model);
+            sb.AppendLine().Append(DiskTitle(d)).Append(": ").Append(d.Model);
             if (d.SizeGb > 0) sb.Append(", ").Append(DiskSize(d.SizeGb * 1e9));
             sb.AppendLine();
             void Line(string name, string value) => sb.Append("- ").Append(name).Append(": ").AppendLine(value);
@@ -156,12 +182,15 @@ public sealed partial class StatusPage
             if (t > 0) Line(Lang.T("dw_temp"), t + " °C");
             Line(Lang.T("dw_hour"), DiskSize(d.Hour));
             Line(Lang.T("dw_today"), DiskSize(d.Today));
-            var days = DiskWrites.Daily(d.Number, 7, 0);
-            Line(Lang.T("dw_days"), string.Join("; ", days.Select((v, i) => DiskMapDay(i) + ": " + DiskSize(v))));
+            int back = WeekBackOf(d.Number) * 7;   // the week the card shows, like the picture
+            Line(DiskDaysCaption(back), string.Join("; ", DiskWrites.Daily(d.Number, 7, back).Select((v, i) => DiskMapDay(i - back) + ": " + DiskSize(v))));
+            if (DiskWeekChange(d.Number, back) is { } pct) sb.Append("- ").Append(DiskChangeText(pct)).Append(' ').AppendLine(Lang.T("dw_vs_prev"));
+            if (DiskWrites.BiggestDay(d.Number) is { Bytes: > 0 } big) sb.Append("- ").Append(Lang.T("dw_record")).Append(' ').Append(DiskSize(big.Bytes)).Append(", ").AppendLine(DiskDate(big.Day));   // the name has its colon
             if (d.LifetimeTb >= 0) Line(Lang.T("dw_life"), d.LifetimeTb.ToString("0.0") + " TB");
             if (d.WearPct >= 0) sb.Append("- ").AppendLine(string.Format(Lang.T("dw_wear"), d.WearPct));
+            if (DiskLifeText(d) is { Length: > 0 } life) sb.Append("- ").AppendLine(life);
         }
-        if (!D.Settings.DiskTrackFiles) return sb.ToString();
+        if (only >= 0 || !D.Settings.DiskTrackFiles) return sb.ToString();
         var (programs, unknown, _) = DiskProgramsOf(_diskRangeSel);
         if (programs.Count == 0) return sb.ToString();
         sb.AppendLine().Append(Lang.T("dw_progs")).Append(" (").Append(DiskRangeName()).AppendLine("):");

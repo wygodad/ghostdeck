@@ -5489,6 +5489,15 @@ window back in one click. The last thirty days come from the current file, older
 archive (`DiskWrites.Daily` with `back`); the left arrow stops at the first day ever counted
 (`FirstDay`).
 
+The arrows, "Today" and the camera in the card's corner (below) are painted buttons
+(`UI/StatusDisksButtons.cs`): a rounded frame with an open arrow with round ends in it. They are part
+of the card's drawing, so a refresh leaves them where the card is. An arrow with no week behind it
+keeps its place, faint and without a fill. The one under the pointer is painted once more, in the
+accent colour, over the canvas buffer: moving the pointer repaints that one small rectangle, not the
+page.
+
+![A drive's card with the pointer on the left arrow, the camera in the corner, and the row of buttons under the cards](images/disks_card_buttons.png)
+
 ![The bars one week back: the caption names the days, "Today" brings the window back](images/disks_week_back.png)
 
 With more than one drive, a switch under the cards says whose week an arrow moves
@@ -5655,6 +5664,13 @@ says so. The list of folders, the single files and the card "Stored data" are in
 sent: the picture is a file where the user puts it, the text is in the clipboard.
 
 ![The picture the button saves](images/disks_saved_picture.png)
+
+**One drive alone.** The camera in the corner of a drive's card opens the same two lines under the
+drive's name. The picture is the first line about version and laptop, that card as wide as it is on the
+page, and the line about the colours (`_diskShotOnly`); the text is that drive's lines without the
+programs. Both show the week the card stands on.
+
+![What the cameras save: one drive's card, and the weekly card (§91.9)](images/disks_card_pictures.png)
 
 **The figures of whole days** (under the bars, the average day, the week map, who writes, the single files,
 yesterday's ten) change slowly, so the view asks the engine for them at most every ten seconds
@@ -5884,7 +5900,8 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
 | --- | --- |
 | counters, session, books, files, archive, export, clearing, the programs, the alert's check | `Core/DiskWrites.cs` |
 | the view, the week slide, the alert's card | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
-| the button "Save or copy this view", its picture and its text | `UI/StatusDisksShare.cs` |
+| the button "Save or copy this view" and the camera of one card: pictures and texts | `UI/StatusDisksShare.cs` |
+| the painted buttons on a drive's card | `UI/StatusDisksButtons.cs`; the camera: `Ui.DrawCamera`, used by the cards too |
 | the weekly card (§91.9) | `Forms/DiskWeekForm.cs`, `DiskWrites.Week`, `TrayContext.CheckDiskWeek`, `SettingsPage.BuildDiskWeek` |
 | the writes in the overlay and in a game's report (§91.10) | `DiskWrites.WritingNow`, `DiskWrites.WrittenTotal`; `Forms/OverlayForm.cs`; `Core/FpsMonitor.cs`, `Forms/SessionReportForm.cs`, `Core/GameSessions.cs` |
 | the time the history and its views go by | `Core/Clock.cs`: Windows' own clock; the preview tool and the probe can move it, the app never does |
@@ -5909,7 +5926,16 @@ week before in percent, and the seven days as bars in the colours of the bars in
 a bar for each. When the history does not reach back over the whole week before, the card says that there
 are no figures for it instead of a percentage. With file tracking off it says where to turn it on.
 Everything is read from the history that is there already (`DiskWrites.Week`), the days from the file or
-the archive like the bars in the view; the programs are those of files still kept one by one.
+the archive like the bars in the view; the programs are those of files still kept one by one. The disks
+come by letter, like the cards in the view.
+
+**As a picture.** The camera beside the ✕ saves the card as a PNG: header, texts, disks and programs on a
+solid ground, without the buttons and the shadow (`GhostCardForm.ComposePicture`; a card has the camera
+when it overrides `HasPicture`). It names programs and holds no paths.
+
+**At any time.** "Last week's summary" in Status → Disks, next to "Save or copy this view", and "Show last
+week now" in Settings open it without waiting, also with the switch off. Asked for again, the card on the
+screen is replaced.
 
 **When it comes** (`TrayContext.CheckDiskWeek`): from two minutes after the start, checked once a minute,
 once for each week. The Monday of the last week shown is kept in `AppSettings.DiskWeekShown`, which stays

@@ -2054,7 +2054,8 @@ internal static unsafe class DiskWrites
     /// <summary>
     /// A whole calendar week, Monday to Sunday: what was written to each connected disk, and the
     /// programs that wrote most to all of them together (none while no file was tracked). A disk
-    /// with nothing written that week is left out.
+    /// with nothing written that week is left out; the others come by letter, like the cards in
+    /// Status → Disks.
     /// </summary>
     public static (IReadOnlyList<WeekDisk> Disks, IReadOnlyList<(string Program, long Bytes)> Programs) Week(DateTime monday, int programs)
     {
@@ -2064,7 +2065,7 @@ internal static unsafe class DiskWrites
         var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         lock (_lock)
         {
-            disks = _disks.Where(d => d.Number < DetachedFrom).Select(d => (d.Number, d.Letters, d.Model)).ToList();
+            disks = _disks.Where(d => d.Number < DetachedFrom).OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).Select(d => (d.Number, d.Letters, d.Model)).ToList();
             foreach (var f in _files.Values)
             {
                 if (f.System || f.Program.Length == 0) continue;

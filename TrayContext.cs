@@ -3754,7 +3754,9 @@ public sealed class TrayContext : ApplicationContext
         ShowDiskWeek(monday, asked: false);
     }
 
-    /// <param name="asked">Opened from Settings: a week without figures gets a card that says so, and there is nothing to switch off on it.</param>
+    private Form? _diskWeekCard;   // the one on the screen: asked for again, it is replaced and not joined by a second
+
+    /// <param name="asked">Opened from Settings or Status → Disks: a week without figures gets a card that says so, and there is nothing to switch off on it.</param>
     private void ShowDiskWeek(DateTime monday, bool asked)
     {
         var (disks, programs) = DiskWrites.Week(monday, 3);
@@ -3764,9 +3766,11 @@ public sealed class TrayContext : ApplicationContext
             _settings.Save();
             if (disks.Count == 0) return;
         }
+        if (_diskWeekCard is { IsDisposed: false } open) open.Close();
         if (disks.Count == 0)
         {
             var none = new StatusPage.DiskCard(Lang.T("dwk_title"), Lang.T("dwk_none"));
+            _diskWeekCard = none;
             none.Show();
             none.Activate();
             return;
@@ -3779,6 +3783,7 @@ public sealed class TrayContext : ApplicationContext
             if (_main is { IsDisposed: false }) _main.RefreshActive();
         }
         var card = new DiskWeekForm(monday, disks, programs, _settings.DiskTrackFiles, Details, asked ? null : Stop);
+        _diskWeekCard = card;
         card.Show();
         if (asked) card.Activate();
     }

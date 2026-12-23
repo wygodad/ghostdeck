@@ -567,11 +567,7 @@ public sealed class SessionReportForm : Form
                 g.DrawLine(pen, x + w * .58f, y + h * .52f, x + w * .74f, y + h * .30f);
                 break;
             case 1:   // camera → save PNG
-                g.DrawPath(pen, RoundPath(new RectangleF(x + w * .20f, y + h * .32f, w * .60f, h * .42f), (int)(2 * k)));
-                g.DrawLine(pen, x + w * .38f, y + h * .32f, x + w * .44f, y + h * .22f);
-                g.DrawLine(pen, x + w * .44f, y + h * .22f, x + w * .58f, y + h * .22f);
-                g.DrawLine(pen, x + w * .58f, y + h * .22f, x + w * .64f, y + h * .32f);
-                g.DrawEllipse(pen, x + w * .40f, y + h * .40f, w * .20f, h * .26f);
+                Ui.DrawCamera(g, rc, ink, pen.Width);
                 break;
             case 2:   // arrow down → export data
                 g.DrawLine(pen, x + w * .5f, y + h * .22f, x + w * .5f, y + h * .60f);

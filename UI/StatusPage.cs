@@ -424,6 +424,7 @@ public sealed partial class StatusPage : ThemedPage
             _p.DrawHistCursor(e.Graphics);   // cheap per-paint overlay (crosshair on the history charts)
             _p.DrawDiskAnim(e.Graphics);     // Disks: the bars of a week that is sliding in
             _p.DrawDiskMapCursor(e.Graphics);   // Disks: the figure of the week map's square under the pointer
+            _p.DrawDiskBtnHot(e.Graphics);      // Disks: a card's button under the pointer, lit
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -431,6 +432,7 @@ public sealed partial class StatusPage : ThemedPage
             base.OnMouseMove(e);
             _p.HistMouse(e.Location);
             _p.DiskMapMouse(e.Location);
+            _p.DiskBtnMouse(e.Location);
             _p.ChartsMouse(this, e.Location);
         }
         protected override void OnMouseLeave(EventArgs e)
@@ -438,6 +440,7 @@ public sealed partial class StatusPage : ThemedPage
             base.OnMouseLeave(e);
             _p.HistMouse(null);
             _p.DiskMapMouse(null);
+            _p.DiskBtnMouse(null);
             _p.ChartsMouse(this, null);
         }
         protected override void OnMouseDown(MouseEventArgs e)

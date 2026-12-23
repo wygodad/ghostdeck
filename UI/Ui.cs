@@ -204,6 +204,16 @@ internal static class Ui
         g.DrawPath(pen, path);
     }
 
+    /// <summary>A camera drawn in lines inside a button's box: "save this as a picture".</summary>
+    public static void DrawCamera(Graphics g, RectangleF box, Color ink, float stroke)
+    {
+        float x = box.X, y = box.Y, w = box.Width, h = box.Height;
+        using var pen = new Pen(ink, stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using (var body = Theme.RoundRect(new RectangleF(x + w * .20f, y + h * .32f, w * .60f, h * .42f), w * .08f)) g.DrawPath(pen, body);
+        g.DrawLines(pen, new[] { new PointF(x + w * .38f, y + h * .32f), new PointF(x + w * .44f, y + h * .22f), new PointF(x + w * .58f, y + h * .22f), new PointF(x + w * .64f, y + h * .32f) });
+        g.DrawEllipse(pen, x + w * .39f, y + h * .42f, w * .22f, h * .22f);
+    }
+
     public static void Pill(Graphics g, string text, Point at, Color fg)
     {
         var font = Dpi.Font("Segoe UI", 9.5f, FontStyle.Bold);

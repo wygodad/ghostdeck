@@ -495,6 +495,7 @@ The last three need *Track files and programs*.
 
 **To show it to somebody**, use *Save or copy this view* under the drives' cards: a picture (PNG) of
 the drives, their days and hours and the programs, or the same figures as text for the clipboard.
+For one drive only, press the camera in the corner of its card; it has the same two choices.
 Your Windows user name is replaced by "…" in the folder paths. The names of other folders and of
 programs stay as they are, so look at the picture before you post it.
 
@@ -554,8 +555,12 @@ Yes, if you turn it on: Settings → Automation → *Weekly disk summary* → *S
 After a calendar week ends (Monday to Sunday) one card shows how much was written to each disk, how
 that compares with the week before, the seven days as bars and the three programs that wrote most.
 It takes no focus, waits while a game or another full-screen program is open, and comes once for a
-week. The first card is about the week in which you turned it on. *Show last week now* opens it at
-any time. The card's second button turns it off for good.
+week. The first card is about the week in which you turned it on. The card's second button turns it
+off for good.
+
+You do not have to wait for it: *Last week's summary* in Status → Disks (and *Show last week now*
+under the switch in Settings) opens it at any time, also with the switch off. The camera at the top
+of the card saves it as a picture (PNG).
 
 Two things to know when reading it. The figures cover the time GhostDeck was running. And programs
 are named only while *Track files and programs* is on (Status → Disks); without it the card has the

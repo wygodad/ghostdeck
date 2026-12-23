@@ -18,12 +18,12 @@ public sealed partial class StatusPage
     private int _diskRangeSel = 1;
     private readonly Button _diskExport = new() { Visible = false };
     private readonly Button _diskShare = new() { Visible = false };
+    private readonly Button _diskWeekCard = new() { Visible = false };   // last week's summary card, now
     // The bars: how many weeks before the current one each disk shows (a disk not in the map shows
     // the current week). With "all disks together" on, an arrow on one disk moves them all to
     // that disk's new week; with it off, only that disk moves.
     private readonly Dictionary<int, int> _diskWeekBack = new();
     private readonly ToggleSwitch _diskWeekLink = new() { Visible = false };
-    private readonly List<(Rectangle Hit, int Step, int Disk)> _diskNavHits = new();   // Step: 1 = a week back, -1 = a week forward, 0 = to today
     // A change of week slides: the bars of the week left behind move out, the new ones move in,
     // over DiskAnimMs. The page's buffer already holds the new week; while the slide runs, the
     // canvas paints the moving bars over the buffer (DrawDiskAnim), so a frame costs one small
@@ -98,13 +98,17 @@ public sealed partial class StatusPage
         _diskShare.Text = Lang.T("dw_share");
         _diskShare.Click += (_, _) => ShowDiskShareMenu();
         _canvas.Controls.Add(_diskShare);
+        Ui.StyleGhost(_diskWeekCard);
+        _diskWeekCard.Text = Lang.T("dw_week_card");
+        _diskWeekCard.Click += (_, _) => D.ShowDiskWeek?.Invoke();
+        _canvas.Controls.Add(_diskWeekCard);
     }
 
     // the view's own controls show with the Disks sub-tab; the switch for the weeks only when there is more than one disk (LayoutDisks)
     private void ShowDiskControls(bool on)
     {
         _diskTrack.Visible = _diskRange.Visible = _diskExport.Visible = on;
-        if (!on) _diskWeekLink.Visible = _diskShare.Visible = false;   // these two show when there is a disk to use them on (LayoutDisks)
+        if (!on) _diskWeekLink.Visible = _diskShare.Visible = _diskWeekCard.Visible = false;   // these show when there is a disk to use them on (LayoutDisks)
     }
 
     // Together: one position for every disk, so a disk plugged in later shows the same week at once.
@@ -132,6 +136,7 @@ public sealed partial class StatusPage
         _diskRange.SetItems(DiskRangeLabels(), _diskRangeSel);
         _diskExport.Text = DiskExportText();
         _diskShare.Text = Lang.T("dw_share");
+        _diskWeekCard.Text = Lang.T("dw_week_card");
     }
 
     // the button names the range it writes: the one picked above the list
@@ -235,7 +240,8 @@ public sealed partial class StatusPage
     /// <summary>
     /// Lays the view out and, with a Graphics, draws it. Returns the bottom edge. While
     /// _diskShotTop is set the drawing is a picture and not the page (ComposeDisksPng): it starts
-    /// there, has nothing to click, and ends with the programs instead of the list.
+    /// there, has nothing to click, and ends with the programs instead of the list; with
+    /// _diskShotOnly it is one disk's card and the line about the colours.
     /// </summary>
     private int LayoutDisks(Graphics? g, int avail)
     {
@@ -243,8 +249,8 @@ public sealed partial class StatusPage
         bool shot = _diskShotTop >= 0;
         int y = shot ? _diskShotTop : SecTop - 6;
         // in the order people know them by: C, D, ... then disks without a letter
-        var disks = DiskWrites.Disks().OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).ToList();
-        if (g != null) { _diskNavHits.Clear(); _diskBarRects.Clear(); }
+        var disks = DisksInOrder(shot ? _diskShotOnly : -1);
+        if (g != null) { _diskBtns.Clear(); _diskBarRects.Clear(); }
 
         // ---- one card per disk ----
         int cols = disks.Count > 1 && avail >= S(720) ? 2 : 1;
@@ -258,7 +264,7 @@ public sealed partial class StatusPage
         // under the bars: the week against the one before it, and the disk's biggest day
         int factLines = DiskFactLines(disks, cardW - pad * 2), factsH = factLines == 0 ? 0 : factLines * DkValF.Height + (factLines - 1) * S(2) + S(12);
         int cardH = pad + DkTitleF.Height + S(2) + DkSubF.Height + S(8) + DkBigF.Height + S(6) + DkSubF.Height + S(4) + sparkH + S(10) + kvH + S(12)
-            + DkSubF.Height + S(4) + daysH + S(12) + factsH + DkSubF.Height + (lifeH > 0 ? S(8) + lifeH : 0) + pad;
+            + DkSubF.Height + S(8) + daysH + S(12) + factsH + DkSubF.Height + (lifeH > 0 ? S(8) + lifeH : 0) + pad;
         for (int i = 0; i < disks.Count; i++)
         {
             var d = disks[i];
@@ -266,11 +272,13 @@ public sealed partial class StatusPage
             if (g == null) continue;
             Ui.FillCard(g, new RectangleF(x, top, cardW, cardH));
             int cx = x + pad, cy = top + pad, cw = cardW - pad * 2;
-            string title = string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString());
-            TextRenderer.DrawText(g, title, DkTitleF, new Rectangle(cx, cy, cw, DkLine(DkTitleF)), Theme.Text, DkLeft);
+            // the camera in the corner: this card alone, as a picture or as text
+            int headW = shot ? cw : cw - DiskBtnSize - S(10);
+            if (!shot) AddDiskBtn(g, new Rectangle(cx + cw - DiskBtnSize, cy, DiskBtnSize, DiskBtnSize), DiskBtn.Share, d.Number);
+            TextRenderer.DrawText(g, DiskTitle(d), DkTitleF, new Rectangle(cx, cy, headW, DkLine(DkTitleF)), Theme.Text, DkLeft);
             cy += DkTitleF.Height + S(2);
             string model = d.Model + (d.SizeGb > 0 ? ", " + DiskSize(d.SizeGb * 1e9).Replace(",00", "").Replace(".00", "") : "");
-            TextRenderer.DrawText(g, model, DkSubF, new Rectangle(cx, cy, cw, DkLine(DkSubF)), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a drive's model string, the card's width is all it gets
+            TextRenderer.DrawText(g, model, DkSubF, new Rectangle(cx, cy, headW, DkLine(DkSubF)), Theme.Faint, DkLeft | TextFormatFlags.EndEllipsis);   // dpi-ok: a drive's model string, the card's width is all it gets
             cy += DkSubF.Height + S(8);
             string now = DiskRateText(d.NowBytesPerSec);
             int nowW = TextRenderer.MeasureText(now, DkBigF, Size.Empty, DkLeft).Width, nowEnd = cx + nowW + S(8) + TextRenderer.MeasureText(Lang.T("dw_now"), DkCellF, Size.Empty, DkLeft).Width;
@@ -311,7 +319,7 @@ public sealed partial class StatusPage
             }
             int back = WeekBackOf(d.Number) * 7;
             DrawDiskWeekNav(g, cx, cy, cw, d.Number);
-            cy += DkSubF.Height + S(4);
+            cy += DkSubF.Height + S(8);
             var bars = new Rectangle(cx, cy, cw, daysH);
             _diskBarRects[d.Number] = bars;
             DrawDiskDays(g, bars, DiskWrites.Daily(d.Number, 7, back), back);
@@ -340,19 +348,25 @@ public sealed partial class StatusPage
         if (disks.Count == 0) y += S(10);
         else y += DiskLegend(g, Pad + pad, y, avail - pad * 2) + gap;
         // Under them, one row: with more than one disk the switch that says whether an arrow moves every
-        // disk's week or only that disk's, and at the right the button that makes a picture or a text of
-        // the view. Where the switch's sentence would be squeezed, the button takes a line of its own.
+        // disk's week or only that disk's, and at the right two buttons: last week's summary card, and a
+        // picture or a text of the view. Where the switch's sentence would be squeezed, the buttons take
+        // a line of their own, and where they do not fit beside each other, a line each.
+        if (shot && _diskShotOnly >= 0) return y;
         if (!shot)
         {
-            bool link = disks.Count > 1;
+            bool link = disks.Count > 1, week = D.ShowDiskWeek != null;
             int shareW = TextRenderer.MeasureText(_diskShare.Text, _diskShare.Font).Width + S(28), shareH = DkCellF.Height + S(12);
+            int weekW = week ? TextRenderer.MeasureText(_diskWeekCard.Text, _diskWeekCard.Font).Width + S(28) : 0;
+            int bothW = weekW + (week ? S(10) : 0) + shareW;
+            bool stack = week && bothW > avail - pad * 2;        // the buttons under each other
             int side = avail - pad * 2 - _diskWeekLink.Width - S(10);
-            bool own = link && side - shareW - S(16) < S(220);   // the button on a line of its own
+            bool own = link && side - bothW - S(16) < S(220);    // the buttons under the switch
             string linkText = Lang.T("dw_weeks_all");
-            int linkTextW = own ? side : side - shareW - S(16);
+            int linkTextW = own ? side : side - bothW - S(16);
             int linkTextH = link ? DkH(linkText, DkCellF, linkTextW) : 0;
             int linkRowH = link ? Math.Max(_diskWeekLink.Height, linkTextH) : 0;
-            if (!own && disks.Count > 0) linkRowH = Math.Max(linkRowH, shareH);
+            int btnsH = stack ? shareH * 2 + S(8) : shareH;
+            if (!own && disks.Count > 0) linkRowH = Math.Max(linkRowH, btnsH);
             if (g != null)
             {
                 if (link)
@@ -363,11 +377,15 @@ public sealed partial class StatusPage
                     TextRenderer.DrawText(g, linkText, DkCellF, new Rectangle(lb.Right + S(10), y + (linkRowH - linkTextH) / 2, linkTextW, linkTextH), Theme.Text, DkWrap);
                 }
                 if (_diskWeekLink.Visible != link) _diskWeekLink.Visible = link;
-                var sb = new Rectangle(Pad + avail - pad - shareW, own ? y + linkRowH + S(8) : y + (linkRowH - shareH) / 2, shareW, shareH);
+                int btnTop = own ? y + linkRowH + S(8) : y + (linkRowH - btnsH) / 2, btnRight = Pad + avail - pad;
+                var sb = new Rectangle(btnRight - shareW, stack ? btnTop + shareH + S(8) : btnTop, shareW, shareH);
                 if (_diskShare.Bounds != sb) _diskShare.Bounds = sb;
                 if (_diskShare.Visible != disks.Count > 0) _diskShare.Visible = disks.Count > 0;
+                var wb = new Rectangle((stack ? btnRight : sb.Left - S(10)) - weekW, btnTop, weekW, shareH);
+                if (week && _diskWeekCard.Bounds != wb) _diskWeekCard.Bounds = wb;
+                if (_diskWeekCard.Visible != (week && disks.Count > 0)) _diskWeekCard.Visible = week && disks.Count > 0;
             }
-            if (disks.Count > 0) y += linkRowH + (own ? S(8) + shareH : 0) + gap;
+            if (disks.Count > 0) y += linkRowH + (own ? S(8) + btnsH : 0) + gap;
         }
 
         // ---- an average day, the week map, and who writes to each disk (UI/StatusDisksCards.cs) ----
@@ -739,43 +757,34 @@ public sealed partial class StatusPage
         bool canBack = firstDay > 0 && firstDay < first.Year * 10000 + first.Month * 100 + first.Day;
         bool canForward = back > 0;
 
-        int box = DkSubF.Height + S(10);   // a click target taller than the text line
-        int hitY = y - S(5);
+        int box = DiskBtnSize, hitY = y - S(5);   // the buttons stand around the text line's middle
         int right = x + w;
         var next = new Rectangle(right - box, hitY, box, box);
-        var prev = new Rectangle(next.Left - box, hitY, box, box);
+        var prev = new Rectangle(next.Left - S(4) - box, hitY, box, box);
         bool shot = _diskShotTop >= 0;     // a picture has the days' caption and nothing to click
-        int textRight = shot ? right : prev.Left - S(6);
+        int textRight = shot ? right : prev.Left - S(8);
         if (!shot)
         {
-            DrawWeekArrow(g, prev, left: true, canBack);
-            DrawWeekArrow(g, next, left: false, canForward);
-            if (canBack) _diskNavHits.Add((prev, 1, disk));
-            if (canForward) _diskNavHits.Add((next, -1, disk));
+            AddDiskBtn(g, prev, DiskBtn.Older, disk, canBack);
+            AddDiskBtn(g, next, DiskBtn.Newer, disk, canForward);
         }
         if (canForward && !shot)
         {
-            string today = Lang.T("dw_today");
-            int tw = TextRenderer.MeasureText(today, DkSubF, Size.Empty, DkLeft).Width;
-            var back0 = new Rectangle(textRight - tw - S(12), hitY, tw + S(12), box);
-            TextRenderer.DrawText(g, today, DkSubF, new Rectangle(back0.Left + S(6), y, tw + S(2), DkLine(DkSubF)), Theme.Accent, DkLeft);
-            _diskNavHits.Add((back0, 0, disk));
-            textRight = back0.Left - S(6);
+            var today = new Rectangle(prev.Left - S(4) - DiskTodayWidth, hitY, DiskTodayWidth, box);
+            AddDiskBtn(g, today, DiskBtn.Today, disk);
+            textRight = today.Left - S(8);
         }
-        // the current week keeps its plain caption; an earlier one says which days it is (with the year when it is not this one)
-        string fmt = first.Year != Clock.Today.Year || last.Year != Clock.Today.Year ? "dd.MM.yyyy" : "dd.MM";
-        string caption = back == 0 ? Lang.T("dw_days") : string.Format(Lang.T("dw_days_range"), first.ToString(fmt), last.ToString(fmt));
-        TextRenderer.DrawText(g, caption, DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkLine(DkSubF)), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
+        TextRenderer.DrawText(g, DiskDaysCaption(back), DkSubF, new Rectangle(x, y, Math.Max(S(40), textRight - x), DkLine(DkSubF)), back == 0 ? Theme.Faint : Theme.Muted, DkLeft);
     }
 
-    private static void DrawWeekArrow(Graphics g, Rectangle r, bool left, bool enabled)
+    // The current week keeps its plain caption; an earlier one says which days it is (with the year when it is not this one).
+    private static string DiskDaysCaption(int back)
     {
-        var old = g.SmoothingMode;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        float s = r.Height * 0.36f, cx = r.Left + r.Width / 2f, cy = r.Top + r.Height / 2f, d = left ? -1 : 1;
-        using var b = new SolidBrush(enabled ? Theme.Muted : Theme.Border);
-        g.FillPolygon(b, new[] { new PointF(cx - d * s * 0.45f, cy - s), new PointF(cx - d * s * 0.45f, cy + s), new PointF(cx + d * s * 0.6f, cy) });
-        g.SmoothingMode = old;
+        if (back == 0) return Lang.T("dw_days");
+        var last = Clock.Today.AddDays(-back);
+        var first = last.AddDays(-6);
+        string fmt = first.Year != Clock.Today.Year || last.Year != Clock.Today.Year ? "dd.MM.yyyy" : "dd.MM";
+        return string.Format(Lang.T("dw_days_range"), first.ToString(fmt), last.ToString(fmt));
     }
 
     // Seven days as bars, the newest last: each bar in the colour of its level, its figure above it
@@ -974,6 +983,10 @@ public sealed partial class StatusPage
 
     private static string SharePct(double share) => share < 0.01 ? "<1 %" : (share * 100).ToString("0") + " %";
 
+    // The disks in the order people know them by: C, D, ... then those without a letter; only = one disk's number, -1 = all.
+    private static List<DiskWrites.DiskStat> DisksInOrder(int only = -1) =>
+        DiskWrites.Disks().Where(d => only < 0 || d.Number == only).OrderBy(d => d.Letters.Length == 0 ? "~" : d.Letters).ThenBy(d => d.Number).ToList();
+
     private static string DiskTitle(DiskWrites.DiskStat d) =>
         string.Format(Lang.T("dw_disk"), d.Letters.Length > 0 ? d.Letters.Replace(":", "") : d.Number.ToString());
 
@@ -1135,8 +1148,7 @@ public sealed partial class StatusPage
     /// </summary>
     private void DisksClick(Point p)
     {
-        foreach (var n in _diskNavHits)
-            if (n.Hit.Contains(p)) { MoveDiskWeek(n.Disk, n.Step); return; }
+        if (DiskBtnClick(p)) return;
         foreach (var s in _diskStoreHits)
             if (s.Hit.Contains(p)) { ClearDisks(s.Key, s.Label, s.Bytes); return; }
         if (!_diskRowHits.Any(h => h.Dots.Contains(p)))
@@ -1232,7 +1244,7 @@ public sealed partial class StatusPage
         if (D.DiskAlertChanged is { } changed) changed(); else D.SettingsChanged();
     }
 
-    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p)) || _diskNavHits.Any(h => h.Hit.Contains(p));
+    private bool DisksHot(Point p) => _diskRowHits.Any(h => h.Dots.Contains(p)) || _diskFoldHits.Any(h => h.Row.Contains(p)) || _diskStoreHits.Any(h => h.Hit.Contains(p)) || _diskBtns.Any(b => b.Box.Contains(p));
 
     /// <summary>The list grew or shrank since the page was laid out (a folder appeared, a range has fewer rows).</summary>
     private bool DisksHeightChanged() => _canvas.Height != Math.Max(SectionHeight(_canvas.Width, SubDisks), ClientSize.Height);

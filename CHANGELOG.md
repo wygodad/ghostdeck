@@ -25,20 +25,23 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Each drive's temperature** on its card in Status → Disks, beside the rate of writing; amber from 70 °C.
 - **Save or copy this view**, a button in Status → Disks: the drives, their days and hours and the programs as a picture
   (PNG), or the same figures as text in the clipboard, for a report or a forum post. Your Windows user name is replaced
-  by "…" in the folder paths; other folder names are shown as they are.
+  by "…" in the folder paths; other folder names are shown as they are. A camera in the corner of each drive's card does
+  the same for that one card.
 - **The disk write alert can watch a whole disk.** A third limit in Settings → Automation, for everything written to one
   disk since midnight by all programs together: 30, 50, 100, 200, 500 or 1000 GB, off by default. It needs no file
   tracking; with tracking on, the card also names the three programs that wrote most. Each disk is reported once a day.
 - **A weekly disk summary**, a card for the calendar week that ended: what was written to each disk, the change against
   the week before, the seven days as bars and the three programs that wrote most. Off by default (Settings → Automation →
-  *Weekly disk summary*); it waits while a game or another full-screen program is open, and *Show last week now* opens it
-  at any time.
+  *Weekly disk summary*); it waits while a game or another full-screen program is open. *Last week's summary* in Status →
+  Disks opens it at any time, and the camera on the card saves it as a picture (PNG).
 - **What is written to the disks, in the gaming overlay**: a new row *Disk write* in MB/s, all drives together (Settings →
   Gaming, off by default).
 - **What was written to the disks during a game**, in the report after the game: the amount and the average per second,
   all drives and all programs together. The JSON and CSV exports have it too (`diskWrittenBytes`, `disk_written_bytes`).
 
 ### Changed
+- **The arrows that move a drive's bars by a week are rounded buttons** that light up under the pointer, and so is
+  "Today" beside them.
 - **Settings → Automation is about equally long in both columns**: the alerts and the automation pause on the left; the
   scene schedule, the disk write alert and the weekly summary on the right.
 - **GhostDeck runs on .NET 10.** Microsoft ended support for .NET 8 on 10 November 2026; .NET 10 is its long-term support
