@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270127;
+    public const int DataVersion = 20270128;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1215,6 +1215,25 @@ public static class Devices
                 CreditIssues = Issues("otherpartsoftheworld-spec:91") },
         new() { Name = "MSI Venture 14 AI A2HMG",           FirmwarePrefixes = new[] { "14Q2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Venture A14 AI+ A3HMG",         FirmwarePrefixes = new[] { "14QKIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        // Venture 16 AI A2HMG (2612EMS1) - NEW prefix, absent from msi-ec; added from an owner's
+        // read-only per-scenario report (issue #435, a4havi-lab, firmware .301, MSI Center
+        // 1.1.60630.0, app 1.50.0). That MSI Center offers AI Engine / Balanced / Performance /
+        // ECO-Silent and no separate Silent. Shift 0xD2 read C1 / C1 / C4 / C2 and 0xEB
+        // 00 / 00 / 00 / 0F: Balanced, Extreme and Super Battery as this entry writes them,
+        // AI Engine holding Balanced's values at the capture. The vendor's ECO-Silent also
+        // set the fan byte 0xD4 to 1D (0D in the other three); the Super Battery recipe here
+        // writes 0D. Silent (C1 / 1D) is not on record from MSI Center.
+        //   Observations: 0xD3 reads C3 / C3 / C3 / C0, the C0 in ECO-Silent; 0xD6 reads 03 only
+        //   under Performance.
+        //   One fan: Notebookcheck's review of the Venture 16 AI A2HMTG shows the opened chassis
+        //   with a single fan, and the second tachometer (0xCA:CB) reads 00 in all four dumps.
+        //   RPM: 0xC9 holds a live divisor (C7 / C7 / CB / B6 = ~2410 / 2410 / 2365 / 2640 rpm),
+        //   high byte 0xC8 = 00. Fan tables sit at the family addresses (0x6A-0x6F 33 3A 41 45
+        //   49 4D, 0x72-0x78 00 27 2B 30 39 46 52) - unverified.
+        new() { Name = "MSI Venture 16 AI A2HMG",           FirmwarePrefixes = new[] { "2612EMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "a4havi-lab", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/435",
+                CreditIssues = Issues("a4havi-lab:435") },
         new() { Name = "MSI Prestige 14 Flip AI+ D3MTG",    FirmwarePrefixes = new[] { "14T2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Vector GP66 12UGS (1544EMS1) - owner captures (issues #249 + #250, MSI Center 2.0.48,
         // firmware .112). Per-scenario dump matches StdRecipes 1:1 in all four scenarios (shift
@@ -2179,10 +2198,17 @@ public static class Devices
         //   The factory fan tables sit at 0x73-0x79 / 0x8B-0x91, one byte past the shipped map,
         //   as on the Stealth A16 AI+ (15FLIMS1) - unverified, so the curve wizard should run
         //   before the curve editor.
-        new() { Name = "MSI Stealth A18 AI+ A3XWHG / A3XWJG", FirmwarePrefixes = new[] { "183KIMS1" }, Tier = Tier.Experimental,
+        //   TESTED on the same owner's two power tests (issue #464, app 1.48.0, extended runs,
+        //   23 Dec 2026): every phase's bytes read back, Balanced 100/101/100 and 100/100/100.
+        //   With graphics load Silent ran at 53 W / 3371 MHz / ~2430 rpm / 63 C against
+        //   Balanced's 91 W / 3733 MHz / ~2810 rpm / 75 C (90 % of its work), Extreme at 122 W /
+        //   ~3940 rpm / 90 C (103 %). Processor only: Silent 54 W with both fans standing still
+        //   for the whole phase at 52 C (91 %), Extreme 127 W (103 %). 0xD6 read 03 in the
+        //   Extreme phase and 05 in the others, GhostDeck writing only 0xD2 / 0xD4.
+        new() { Name = "MSI Stealth A18 AI+ A3XWHG / A3XWJG", FirmwarePrefixes = new[] { "183KIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "D4rXiD3", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/369",
-                CreditIssues = Issues("D4rXiD3:369") },
+                CreditIssues = Issues("D4rXiD3:369,464") },
 
         // Stealth 18 HX AI A2XW (1833EMS1) - NEW prefix, absent from msi-ec; added from one
         // owner's paired reports (issues #179/#180, an A2XWJG = Ultra 9 275HX + RTX 5090;
@@ -2380,9 +2406,19 @@ public static class Devices
         // C1/C1/C1/C4 and System[9] 0D/1D/0D/0D - the recipes of Balanced, Silent, Balanced and
         // Extreme, one column late, so Super Battery is not on record. Layout added so the path test
         // can run. The hardware checks were ticked while the app showed the model as unsupported.
+        //   Path test PASSED on 23 Dec 2026 (issue #453, app 1.50.0, no MSI software running):
+        //   every profile read back as written right after the write and after the hold, Super
+        //   Battery's C2 / 0D included, the original state confirmed afterwards, Super Battery
+        //   61 % of Extreme's work (1989 vs 3244 MHz). Tested once the owner confirms the two
+        //   checks the test cannot make.
         new() { Name = "MSI Bravo 15 B5DD", FirmwarePrefixes = new[] { "158KEMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #453
+                // Fan curve VERIFIED by the same path test: with every speed slot of the CPU table
+                // raised to 85 (table 0 55 64 73 76 82 88 | 38 43 48 54 60 70 85) and the fan mode at
+                // 0x8D, the fan went 2303 -> 5106 RPM while the CPU cooled, in the comfort shift
+                // mode already (5088 in turbo). Addressed by block slot as on the GE66 Raider 10SF.
+                FanCurve = new FanCurveSpec(0x8D, CpuTempBase: 0x69, CpuSpeedBase: 0x72, GpuTempBase: 0x81, GpuSpeedBase: 0x8A, Points: 6, Verified: true),
                 Credit = "merdow", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/453",
                 CreditIssues = Issues("merdow:453") },
         new() { Name = "MSI Alpha 15 B5EE / B5EEK", FirmwarePrefixes = new[] { "158LEMS1" }, Tier = Tier.Experimental,

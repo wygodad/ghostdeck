@@ -39,6 +39,15 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   @knyaz-ostrov (Katana GF76 12UE, [#217](../../issues/217) / [#218](../../issues/218)), @Jasper0122333 (Prestige 16 AI
   Evo B1MG, [#261](../../issues/261)), @Trl-gger (Vector GP66 12UGS, [#267](../../issues/267)) and @urbanitesinaframe
   (Creator 17 B11UE, [#346](../../issues/346)).
+- **Stealth A18 AI+ A3XWHG / A3XWJG is a tested model** (model database 20270128) - two power tests from @D4rXiD3
+  ([#464](../../issues/464)): every profile read back as written, Silent ran the processor at 53 W against Balanced's
+  91 W on slower fans, Extreme at 122 W.
+- **Venture 16 AI A2HMG recognised** (experimental, model database 20270128) - a new firmware, `2612EMS1`, from
+  @a4havi-lab's capture ([#435](../../issues/435)): Balanced, Extreme and Super Battery as GhostDeck writes them. The
+  laptop has one fan, so the curve editor shows one curve.
+- **Bravo 15 B5DD: the backup path test passed and the fan-curve editor is on** (model database 20270128) - @merdow's
+  test ([#453](../../issues/453)): every profile read back as written, Super Battery at 61 % of Extreme's work, and the
+  fan followed the raised table (about 2300 to 5100 rpm).
 
 ## [1.50.0] - 2026-12-23
 
