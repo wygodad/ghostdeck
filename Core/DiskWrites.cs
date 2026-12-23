@@ -197,7 +197,7 @@ internal static unsafe class DiskWrites
         try { Load(); } catch { }
         // an app that was closed while the history file was read goes straight to its way out
         if (_run) try { OpenDisks(); } catch { }
-        Tick(DateTime.Now);
+        Tick(Clock.Now);
         if (_run) try { ArchiveOldDays(); } catch { }   // days that left the thirty while the app was not running; the pass saves the list itself
         int archivedOn = _dayKey;
         var clock = Stopwatch.StartNew();
@@ -207,13 +207,18 @@ internal static unsafe class DiskWrites
             try
             {
                 long now = clock.ElapsedMilliseconds;
-                Tick(DateTime.Now);
+                Tick(Clock.Now);
                 if (_dayKey != archivedOn) { archivedOn = _dayKey; ArchiveOldDays(); }   // a new day: the oldest of the thirty moves to the archive
                 if (now - lastTopology >= 60_000) { lastTopology = now; OpenDisks(); }   // drives come and go; the letters with them
                 if (now - lastHealth >= 3600_000 || _healthDue) { lastHealth = now; _healthDue = false; ReadHealth(); }
                 SampleDisks();
                 Steer(now);
-                if (_alert.On && _mode != Mode.Off && now - lastAlert >= 60_000) { lastAlert = now; CheckAlert(); }
+                if (_alert.On && now - lastAlert >= 60_000)
+                {
+                    lastAlert = now;
+                    if (_mode != Mode.Off) CheckAlert();   // programs are known only while files are tracked
+                    CheckDiskLimit();                      // a whole disk's day comes from the disk's own counter
+                }
                 if (now - lastSave >= 600_000)
                 {
                     lastSave = now;
@@ -430,10 +435,32 @@ internal static unsafe class DiskWrites
         }
     }
 
+    // Bytes written to every connected drive together since this run of the engine began; -1 until
+    // the drives' counters answered for the first time. It only grows, so the difference of two
+    // readings is what was written between them (a game's report asks it at both ends of the game).
+    private static long _writtenTotal = -1;
+    /// <summary>A counter that only grows: what was written to all connected drives together since GhostDeck started; -1 = not measured. New every three seconds.</summary>
+    public static long WrittenTotal => Interlocked.Read(ref _writtenTotal);
+
+    /// <summary>What is being written right now to all connected drives together, bytes per second over the last three seconds; -1 = not measured.</summary>
+    public static double WritingNow()
+    {
+        lock (_lock)
+        {
+            double sum = 0;
+            bool any = false;
+            foreach (var d in _disks)
+                if (d.Number < DetachedFrom) { any = true; sum += d.NowBps; }
+            return any ? sum : -1;
+        }
+    }
+
     private static void SampleDisks()
     {
+        bool read = false;
+        long all = 0;
         long minute = Interlocked.Read(ref _minute);
-        var local = DateTime.Now;
+        var local = Clock.Now;
         long hourKey = local.Year * 1000000L + local.Month * 10000 + local.Day * 100 + local.Hour;
         byte* buf = stackalloc byte[96];
         lock (_lock)
@@ -453,6 +480,8 @@ internal static unsafe class DiskWrites
                 double seconds = d.PrevAt > 0 ? (at - d.PrevAt) / (double)Stopwatch.Frequency : SampleMs / 1000.0;
                 d.PrevAt = at;
                 d.NowBps = seconds > 0.05 ? delta / seconds : 0;
+                read = true;
+                all += delta;
                 if (delta == 0) continue;
                 d.Minutes[59] += delta;
                 d.Hours[hourKey] = (d.Hours.TryGetValue(hourKey, out long v) ? v : 0) + delta;
@@ -480,13 +509,14 @@ internal static unsafe class DiskWrites
                 foreach (var kv in _keyRec.Where(kv => over.Contains(kv.Value.Disk)).ToList()) _keyRec.Remove(kv.Key);
             }
         }
+        if (read) Interlocked.Exchange(ref _writtenTotal, Math.Max(0, Interlocked.Read(ref _writtenTotal)) + all);   // the worker is the only writer
     }
 
     private static long HourKey(DateTime t) => t.Year * 1000000L + t.Month * 10000 + t.Day * 100 + t.Hour;
-    private static int DayKey(DateTime t) => t.Year * 10000 + t.Month * 100 + t.Day;
+    public static int DayKey(DateTime t) => t.Year * 10000 + t.Month * 100 + t.Day;
     // "Seven days" is today and the six days before it, for the disks' totals and the files' alike,
     // and the bars on a disk's card show the same seven.
-    private static int WeekFrom() => DayKey(DateTime.Today.AddDays(-6));
+    private static int WeekFrom() => DayKey(Clock.Today.AddDays(-6));
 
     // moves a ring whose last cell is `at` forward to `now`
     private static void Advance(long[] ring, ref long at, long now)
@@ -541,7 +571,7 @@ internal static unsafe class DiskWrites
                     d.LifetimeTb = bytes / 1e12;
                     d.Wear = wear;
                     d.LifeBytes = bytes;
-                    if (d.BaseTicks == 0 || bytes < d.BaseBytes) { d.BaseTicks = DateTime.Now.Ticks; d.BaseBytes = bytes; }
+                    if (d.BaseTicks == 0 || bytes < d.BaseBytes) { d.BaseTicks = Clock.Now.Ticks; d.BaseBytes = bytes; }
                 }
             }
             catch { }
@@ -1416,7 +1446,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (IReadOnlyList<GroupStat> Groups, long Small, long Total) View(int disk, int range, int filesPerGroup)
     {
-        int today = DayKey(DateTime.Today);
+        int today = DayKey(Clock.Today);
         // The list gives what it has of the range's days (with their files); the archive gives the
         // days up to its marker (folders, no single files), whenever the range reaches back that
         // far. That is always so for a year and "everything", and for a shorter range only after
@@ -1499,15 +1529,15 @@ internal static unsafe class DiskWrites
     public const int RangeHour = 0, RangeToday = 1, RangeWeek = 2, RangeMonth = 3, RangeYear = 4, RangeAll = 5;
 
     // Thirty days are kept in detail (files, folders, programs): today and the 29 days before it.
-    private static int MonthFrom() => DayKey(DateTime.Today.AddDays(-29));
+    private static int MonthFrom() => DayKey(Clock.Today.AddDays(-29));
 
     // the first day of a range (yyyymmdd); the last hour has no day of its own and reads its rings
     private static int RangeFrom(int range) => range switch
     {
-        RangeHour or RangeToday => DayKey(DateTime.Today),
+        RangeHour or RangeToday => DayKey(Clock.Today),
         RangeWeek => WeekFrom(),
         RangeMonth => MonthFrom(),
-        RangeYear => DayKey(DateTime.Today.AddDays(-364)),
+        RangeYear => DayKey(Clock.Today.AddDays(-364)),
         _ => 0,
     };
 
@@ -1521,7 +1551,7 @@ internal static unsafe class DiskWrites
     public static long Total(int disk, int range)
     {
         long sum = 0;
-        int through, from = RangeFrom(range), today = DayKey(DateTime.Today);
+        int through, from = RangeFrom(range), today = DayKey(Clock.Today);
         lock (_lock)
         {
             var d = _disks.FirstOrDefault(x => x.Number == disk);
@@ -1558,7 +1588,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (IReadOnlyList<ProgramStat> Programs, long Unknown, long Total) Programs(int range, int count)
     {
-        int today = DayKey(DateTime.Today);
+        int today = DayKey(Clock.Today);
         bool deep;
         int from = RangeFrom(range);
         var sums = new Dictionary<string, ProgSum>(StringComparer.OrdinalIgnoreCase);
@@ -1627,19 +1657,32 @@ internal static unsafe class DiskWrites
     /// written to most in that time ("" = none known by name). Every figure is of one disk and one
     /// window, so the sentence made of them says what happened.
     /// </summary>
-    public sealed record WriteAlert(string Subject, bool Folder, bool Day, long Bytes, int Disk, string Letters, string Path);
+    public sealed record WriteAlert(string Subject, bool Folder, bool Day, long Bytes, int Disk, string Letters, string Path)
+    {
+        /// <summary>
+        /// Above 0: the report is about a whole disk, everything written to it today by all programs
+        /// together, and this is the limit it passed. Subject and Path are "" then, and Top has the
+        /// programs that wrote most to it today (empty while files are not tracked).
+        /// </summary>
+        public long DiskLimit { get; init; }
+        public IReadOnlyList<(string Program, long Bytes)> Top { get; init; } = Array.Empty<(string, long)>();
+    }
 
-    /// <summary>Raised on the worker thread, at most once a minute, and once a day for the same program or folder.</summary>
+    /// <summary>Raised on the worker thread. Once a minute at most for a program or folder, and once a day for the same one; once a day for each disk whose own limit was passed.</summary>
     public static event Action<WriteAlert>? Alert;
 
     // the alert's settings as one object, swapped whole: a check never sees the new limit with the old list
-    private sealed record AlertConfig(bool On, long Hour, long Day, string[] Skip);
-    private static volatile AlertConfig _alert = new(false, 0, 0, Array.Empty<string>());
-    private static readonly Dictionary<string, long> _alerted = new(StringComparer.OrdinalIgnoreCase);   // "P|program" / "F|folder" -> the minute it was reported (local ticks / minute, like _minute)
+    private sealed record AlertConfig(bool On, long Hour, long Day, string[] Skip, long WholeDisk);
+    private static volatile AlertConfig _alert = new(false, 0, 0, Array.Empty<string>(), 0);
+    private static readonly Dictionary<string, long> _alerted = new(StringComparer.OrdinalIgnoreCase);   // "P|program" / "F|folder" / "D|drive" -> the minute it was reported (local ticks / minute, like _minute)
 
-    /// <summary>Turns the alert on or off and sets its limits (bytes, 0 = no such limit) and the programs and folders it leaves alone.</summary>
-    public static void SetAlert(bool on, long hourBytes, long dayBytes, IEnumerable<string> skip) =>
-        _alert = new AlertConfig(on, Math.Max(0, hourBytes), Math.Max(0, dayBytes), skip.Select(s => s.Trim()).Where(s => s.Length > 0).ToArray());
+    /// <summary>
+    /// Turns the alert on or off and sets its limits (bytes, 0 = no such limit) and the programs and
+    /// folders it leaves alone. <paramref name="wholeDiskBytes"/> = the limit for a disk's whole day,
+    /// all programs together; it needs no file tracking and knows no exceptions.
+    /// </summary>
+    public static void SetAlert(bool on, long hourBytes, long dayBytes, IEnumerable<string> skip, long wholeDiskBytes = 0) =>
+        _alert = new AlertConfig(on, Math.Max(0, hourBytes), Math.Max(0, dayBytes), skip.Select(s => s.Trim()).Where(s => s.Length > 0).ToArray(), Math.Max(0, wholeDiskBytes));
 
     /// <summary>
     /// Is this program or folder on the list the alert leaves alone. A program is matched by its
@@ -1767,11 +1810,48 @@ internal static unsafe class DiskWrites
         try { Alert?.Invoke(hit); } catch { }
     }
 
+    // The worker, once a minute whether files are tracked or not: each connected disk's own day (its
+    // counter, from midnight) against the limit for a whole disk. It catches what the limits for one
+    // program cannot: ten programs that each write a little. A disk is reported once a day, by its
+    // identity, so a drive that comes back under another number is not reported twice.
+    private static void CheckDiskLimit()
+    {
+        var cfg = _alert;
+        if (!cfg.On || cfg.WholeDisk <= 0) return;
+        var hits = new List<WriteAlert>();
+        lock (_lock)
+        {
+            int today = _dayKey;
+            long nowMin = Interlocked.Read(ref _minute);
+            foreach (var k in _alerted.Where(kv => kv.Key.StartsWith("D|", StringComparison.Ordinal) && DayKey(new DateTime(kv.Value * TimeSpan.TicksPerMinute)) != today).Select(kv => kv.Key).ToList()) _alerted.Remove(k);
+            foreach (var d in _disks)
+            {
+                if (d.Number >= DetachedFrom || !d.Days.TryGetValue(today, out long bytes) || bytes < cfg.WholeDisk) continue;
+                if (!_alerted.TryAdd("D|" + (d.Id.Length > 0 ? d.Id : d.Number.ToString()), nowMin)) continue;
+                var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                if (_mode != Mode.Off)
+                    foreach (var f in _files.Values)
+                        if (f.Disk == d.Number && !f.System && f.Program.Length > 0 && f.Days.TryGetValue(today, out long v) && v > 0)
+                            sums[f.Program] = (sums.TryGetValue(f.Program, out long had) ? had : 0) + v;
+                hits.Add(new WriteAlert("", false, true, bytes, d.Number, d.Letters, "")
+                {
+                    DiskLimit = cfg.WholeDisk,
+                    Top = sums.OrderByDescending(kv => kv.Value).Take(3).Select(kv => (kv.Key, kv.Value)).ToList(),
+                });
+            }
+        }
+        if (hits.Count == 0) return;
+        foreach (var h in hits) Note($"alert: whole disk {h.Disk}, today {h.Bytes / 1048576} MB, limit {h.DiskLimit / 1048576} MB");
+        try { Save(); } catch { }
+        foreach (var h in hits)
+            try { Alert?.Invoke(h); } catch { }
+    }
+
     // ---------------- what the pages read ----------------
 
     public static IReadOnlyList<DiskStat> Disks()
     {
-        int today = DayKey(DateTime.Today), weekFrom = WeekFrom();
+        int today = DayKey(Clock.Today), weekFrom = WeekFrom();
         lock (_lock)
             return _disks.Where(d => d.Number < DetachedFrom).Select(d => new DiskStat(d.Number, d.Model, d.SizeGb, d.Letters, d.NowBps,
                 d.Minutes.Sum(),
@@ -1784,7 +1864,7 @@ internal static unsafe class DiskWrites
     private static double LifePerDay(DiskRec d)
     {
         if (d.BaseTicks <= 0 || d.LifeBytes <= d.BaseBytes) return 0;
-        double days = (DateTime.Now - new DateTime(d.BaseTicks)).TotalDays;
+        double days = (Clock.Now - new DateTime(d.BaseTicks)).TotalDays;
         return days >= LifeMinDays ? (d.LifeBytes - d.BaseBytes) / days : 0;
     }
     private const double LifeMinDays = 3;
@@ -1804,7 +1884,7 @@ internal static unsafe class DiskWrites
     /// </remarks>
     public static long[] Daily(int disk, int days, int back = 0)
     {
-        var last = DateTime.Today.AddDays(-Math.Max(0, back));
+        var last = Clock.Today.AddDays(-Math.Max(0, back));
         var first = last.AddDays(-(days - 1));
         var res = new long[days];
         string id = "";
@@ -1881,7 +1961,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (long[] Hours, long LastHour, DateTime At) HourlyOf(int hours, IReadOnlyCollection<int>? disks)
     {
-        var now = DateTime.Now;
+        var now = Clock.Now;
         var res = new long[hours];
         long last = 0;
         lock (_lock)
@@ -1904,7 +1984,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (double[] Average, int Days) HourOfDay()
     {
-        var hour = DateTime.Today.AddHours(DateTime.Now.Hour);
+        var hour = Clock.Today.AddHours(Clock.Now.Hour);
         var sum = new long[24];
         var seen = new int[24];
         lock (_lock)
@@ -1919,7 +1999,7 @@ internal static unsafe class DiskWrites
                 older |= d.Days.Any(kv => kv.Key < week && kv.Value > 0);
                 foreach (var kv in d.Hours) if (kv.Value > 0 && kv.Key < first) first = kv.Key;
             }
-            var from = DateTime.Today.AddDays(-6);
+            var from = Clock.Today.AddDays(-6);
             // no day before this week holds anything: the history is younger than a week and the
             // average starts at its first hour (the archive marker says nothing about that, it can
             // stand thirty days back before anything was archived)
@@ -1935,8 +2015,72 @@ internal static unsafe class DiskWrites
                 seen[t.Hour]++;
                 foreach (var d in live) if (d.Hours.TryGetValue(key, out long v)) sum[t.Hour] += v;
             }
-            return (sum.Select((v, h) => seen[h] > 0 ? v / (double)seen[h] : 0).ToArray(), from >= hour ? 0 : (DateTime.Today - from.Date).Days + 1);
+            return (sum.Select((v, h) => seen[h] > 0 ? v / (double)seen[h] : 0).ToArray(), from >= hour ? 0 : (Clock.Today - from.Date).Days + 1);
         }
+    }
+
+    /// <summary>
+    /// One disk's last seven days hour by hour: [day, clock hour], the oldest day first, today last.
+    /// 0 = nothing was counted in that hour (nothing written, or GhostDeck was not running),
+    /// -1 = an hour of today that has not begun.
+    /// </summary>
+    public static long[,] WeekHours(int disk)
+    {
+        var res = new long[7, 24];
+        var now = Clock.Now;
+        lock (_lock)
+        {
+            var rec = _disks.FirstOrDefault(d => d.Number == disk);
+            for (int day = 0; day < 7; day++)
+                for (int h = 0; h < 24; h++)
+                {
+                    var t = now.Date.AddDays(day - 6).AddHours(h);
+                    res[day, h] = t > now ? -1 : rec != null && rec.Hours.TryGetValue(HourKey(t), out long v) ? v : 0;
+                }
+        }
+        return res;
+    }
+
+    /// <summary>The Monday of the last calendar week that is over.</summary>
+    public static DateTime LastWeek()
+    {
+        var today = Clock.Today;
+        return today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 7);
+    }
+
+    /// <summary>One disk in the summary of a week: Days = Monday to Sunday, Before = the week before it, -1 = this disk's history does not reach back that far.</summary>
+    public sealed record WeekDisk(int Number, string Letters, string Model, long Bytes, long Before, long[] Days);
+
+    /// <summary>
+    /// A whole calendar week, Monday to Sunday: what was written to each connected disk, and the
+    /// programs that wrote most to all of them together (none while no file was tracked). A disk
+    /// with nothing written that week is left out.
+    /// </summary>
+    public static (IReadOnlyList<WeekDisk> Disks, IReadOnlyList<(string Program, long Bytes)> Programs) Week(DateTime monday, int programs)
+    {
+        monday = monday.Date;
+        int back = (Clock.Today - monday.AddDays(6)).Days, from = DayKey(monday), to = DayKey(monday.AddDays(6)), earlier = DayKey(monday.AddDays(-7));
+        List<(int Number, string Letters, string Model)> disks;
+        var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        lock (_lock)
+        {
+            disks = _disks.Where(d => d.Number < DetachedFrom).Select(d => (d.Number, d.Letters, d.Model)).ToList();
+            foreach (var f in _files.Values)
+            {
+                if (f.System || f.Program.Length == 0) continue;
+                long v = f.Days.Where(kv => kv.Key >= from && kv.Key <= to).Sum(kv => kv.Value);
+                if (v > 0) sums[f.Program] = (sums.TryGetValue(f.Program, out long had) ? had : 0) + v;
+            }
+        }
+        var res = new List<WeekDisk>();
+        foreach (var (number, letters, model) in disks)
+        {
+            var days = Daily(number, 7, back);
+            if (days.Sum() <= 0) continue;
+            int first = FirstDay(number);
+            res.Add(new WeekDisk(number, letters, model, days.Sum(), first > 0 && first <= earlier ? Daily(number, 7, back + 7).Sum() : -1, days));
+        }
+        return (res, sums.OrderByDescending(kv => kv.Value).Take(Math.Max(0, programs)).Select(kv => (kv.Key, kv.Value)).ToList());
     }
 
     /// <summary>The day one disk was written to most, in the current list and the archive (Day = yyyymmdd, 0 = nothing yet).</summary>
@@ -1999,7 +2143,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     public static (IReadOnlySet<string> Programs, long Least) YesterdayTop(int count)
     {
-        int day = DayKey(DateTime.Today.AddDays(-1));
+        int day = DayKey(Clock.Today.AddDays(-1));
         var sums = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         lock (_lock)
             foreach (var f in _files.Values)
@@ -2201,7 +2345,7 @@ internal static unsafe class DiskWrites
         _passSaved = false;
         string dir = ArchiveDir;
         if (dir.Length == 0 || _historyHold.Length > 0) return false;   // a list that was not read from its file moves nothing
-        var date = DateTime.Today;   // one look at the date for all three days, also a moment before midnight
+        var date = Clock.Today;   // one look at the date for all three days, also a moment before midnight
         int first = DayKey(date.AddDays(-29)), target = DayKey(date.AddDays(-30)), giveUp = DayKey(date.AddDays(-ArchiveOwedDays - 1));
         var days = new SortedDictionary<int, ArchDay>();
         var pictured = new Dictionary<int, long>();
@@ -2539,7 +2683,7 @@ internal static unsafe class DiskWrites
             rows++;
         }
         sb.Append(string.Join(sep, "period", "day", "disk", "folder", "file", "program", "bytes")).Append("\r\n");
-        int today = DayKey(DateTime.Today);
+        int today = DayKey(Clock.Today);
         bool deep;
         // The list gives what it has of the range's days, with their files; the days up to the
         // archive's marker come from the archive below (folders only), whenever the range reaches
@@ -2653,7 +2797,7 @@ internal static unsafe class DiskWrites
                     {
                         d.Hours.Clear(); d.Days.Clear(); Array.Clear(d.Minutes);
                         // "everything" also starts the drive's own average anew, from its reading of now
-                        if (key == "all") { d.BaseTicks = d.LifeBytes > 0 ? DateTime.Now.Ticks : 0; d.BaseBytes = d.LifeBytes; }
+                        if (key == "all") { d.BaseTicks = d.LifeBytes > 0 ? Clock.Now.Ticks : 0; d.BaseBytes = d.LifeBytes; }
                     }
                     _disks.RemoveAll(d => d.Number >= DetachedFrom);   // a drive that is not connected had nothing but its history
                     _regWait.Clear();      // registry writes that waited for their key's name belonged to the history that is gone
@@ -2733,7 +2877,7 @@ internal static unsafe class DiskWrites
     /// </summary>
     internal static void SeedForPreview()
     {
-        var now = DateTime.Now;
+        var now = Clock.Now;
         Tick(now);
         lock (_lock)
         {
@@ -2749,9 +2893,13 @@ internal static unsafe class DiskWrites
             long[] earlier = { 96, 41, 22, 157, 18, 27 };
             // each spread over the hours of a day the way a day goes: little at night, most around midday (the parts are of 100)
             int[] ofDay = { 3, 2, 1, 0, 0, 0, 0, 1, 3, 6, 9, 8, 7, 11, 9, 6, 5, 4, 4, 5, 5, 5, 3, 3 };
+            // and no two days alike, so the week map has something to show; a day's hours still add up to its bar
             for (int i = 0; i < earlier.Length; i++)
+            {
+                var part = ofDay.Select((v, h) => v * (0.25 + (h * 7 + i * 13) % 10 / 6.0) + (i == 3 && h >= 20 ? 14 : i == 1 && h < 9 ? -v : 0)).ToArray();
                 for (int h = 0; h < 24; h++)
-                    if (ofDay[h] > 0) c.Hours[HourKey(now.Date.AddDays(-(i + 1)).AddHours(h))] = earlier[i] * ofDay[h] * 10_000_000L;
+                    if (part[h] > 0) c.Hours[HourKey(now.Date.AddDays(-(i + 1)).AddHours(h))] = (long)(earlier[i] * 1e9 * part[h] / part.Sum());
+            }
             d.Hours[HourKey(now.Date.AddDays(-2).AddHours(12))] = 3_000_000_000;
             foreach (var disk in new[] { c, d })
                 foreach (var h in disk.Hours) { int dk = (int)(h.Key / 100); disk.Days[dk] = (disk.Days.TryGetValue(dk, out long dv) ? dv : 0) + h.Value; }
@@ -2760,13 +2908,14 @@ internal static unsafe class DiskWrites
             // the drive's own average: first read twelve days ago, about 60 GB a day since
             c.LifeBytes = (long)(168.7e12); c.BaseTicks = now.AddDays(-12).Ticks; c.BaseBytes = c.LifeBytes - 12 * 60_000_000_000L;
             _disks.Add(d); _disks.Add(c);
+            Perf.DiskTempsForTest = new() { [c.Number] = 47, [d.Number] = 38 };
             void F(string path, string program, double hourGb, double todayGb, int disk = 1)
             {
                 var r = new FileRec { Path = path, Program = program, Disk = disk, System = IsSystemFile(path), SlotAt = Interlocked.Read(ref _slot5) };
                 r.Slots[11] = (long)(hourGb * 1e9);
                 r.Days[_dayKey] = (long)(todayGb * 1e9);
                 // the same files wrote on the days before, in step with the disk's own days; the game on D: is of today only
-                for (int i = 0; disk == 1 && i < earlier.Length; i++) r.Days[DayKey(now.Date.AddDays(-(i + 1)))] = (long)(todayGb * earlier[i] / 118 * 1e9);
+                for (int i = 0; disk == 1 && i < 13; i++) r.Days[DayKey(now.Date.AddDays(-(i + 1)))] = (long)(todayGb * (i < earlier.Length ? earlier[i] : 12 + (i + 1) * 37 % 110) / 118 * 1e9);
                 _files[KeyOf(path, r.Disk)] = r;
             }
             F(@"C:\Users\Alex\AppData\Local\Packages\MicrosoftWindows.CrossDevice_cw5n1h2txyewy\LocalCache\Indexed\System\Database\8f850e3a\device.phone_files_metadata_cache.db", "CrossDeviceService", 6.1, 15.8);
@@ -2980,7 +3129,7 @@ internal static unsafe class DiskWrites
     {
         string spare = BackupFile;
         if (spare.Length == 0) return;
-        int today = DayKey(DateTime.Today), marker;
+        int today = DayKey(Clock.Today), marker;
         lock (_lock) marker = _archivedThrough;
         bool readBack = false;
         try
@@ -3167,13 +3316,13 @@ internal static unsafe class DiskWrites
             // before the first of them too.
             if (sf.ArchV < 2)
             {
-                _archivedThrough = Math.Min(_archivedThrough, DayKey(DateTime.Today.AddDays(-30)));
+                _archivedThrough = Math.Min(_archivedThrough, DayKey(Clock.Today.AddDays(-30)));
                 if (sf.ArchDirty is { Count: > 0 }) _archivedThrough = Math.Min(_archivedThrough, DayBefore(sf.ArchDirty.Min()));
             }
             if (sf.AlertedAt != null) foreach (var a in sf.AlertedAt) _alerted[a.Key] = a.Value;
             // a file of the first builds with the alert: a report of today stays a report of today
-            long loadMinute = DateTime.Now.Ticks / TimeSpan.TicksPerMinute;
-            if (sf.Alerted != null) foreach (var a in sf.Alerted) if (a.Value == DayKey(DateTime.Today) && !_alerted.ContainsKey(a.Key)) _alerted[a.Key] = loadMinute;
+            long loadMinute = Clock.Now.Ticks / TimeSpan.TicksPerMinute;
+            if (sf.Alerted != null) foreach (var a in sf.Alerted) if (a.Value == DayKey(Clock.Today) && !_alerted.ContainsKey(a.Key)) _alerted[a.Key] = loadMinute;
             foreach (var kv in sf.Disks)
             {
                 if (!int.TryParse(kv.Key, out int n)) continue;

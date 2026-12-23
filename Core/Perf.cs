@@ -373,6 +373,18 @@ internal static class Perf
         return _reading.List;
     }
 
+    /// <summary>The preview tool: temperatures by drive number instead of this computer's own; null = read them.</summary>
+    internal static Dictionary<int, int>? DiskTempsForTest { get; set; }
+
+    /// <summary>One drive's temperature in °C by the number Windows gives it (PhysicalDrive n), -1 = the drive reports none. For the window thread: never waits.</summary>
+    public static int DiskTemp(int number)
+    {
+        if (DiskTempsForTest is { } given) return given.TryGetValue(number, out int t) ? t : -1;
+        foreach (var d in DisksCached())
+            if (d.Index == number) return d.TempC;
+        return -1;
+    }
+
     /// <summary>Battery time left for the window thread - same rule as <see cref="DisksCached"/>.</summary>
     public static int BatteryMinutesLeftCached()
     {

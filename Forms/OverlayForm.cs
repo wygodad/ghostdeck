@@ -22,7 +22,8 @@ public readonly record struct OverlaySample(
     int SsdTemp2 = -1,                         // second disk's temp (dual-SSD laptops), -1 = none
     int IgpuUsage = -1, string CpuName = "",   // integrated card's load (-1 = no such card); processor model
     bool HwLost = false,                        // hardware readings unavailable (Ec.ReadsLost): EC values show "--"
-    double CpuWatts = -1);                      // processor package power from the Energy Meter counters, -1 = none (1.46)
+    double CpuWatts = -1,                       // processor package power from the Energy Meter counters, -1 = none (1.46)
+    double DiskWrite = -1);                     // bytes per second written to all disks together (3 s average), -1 = not measured
 
 /// <summary>
 /// Detachable, always-on-top mini status panel for gaming: temps / fan RPM / profile / load, in a
@@ -157,6 +158,11 @@ public sealed class OverlayForm : Form
         : new Font("Segoe UI", 9f * U);
     private string HeaderText => !_s.Known ? "MSI · n/a" : "MSI · " + _s.ProfileLabel;
 
+    // Always in MB/s up to a gigabyte, so the row does not change its unit from one second to the next.
+    private static string DiskRate(double bytesPerSec) => bytesPerSec < 0 ? "--"
+        : bytesPerSec >= 1e9 ? $"{bytesPerSec / 1e9:0.0} GB/s"
+        : bytesPerSec >= 1e7 ? $"{bytesPerSec / 1e6:0} MB/s" : $"{bytesPerSec / 1e6:0.0} MB/s";
+
     // Metric cells (icon, label, value) picked by the settings flags. Profile/Cooler live in the header.
     // Labels stay English in every UI language (the overlay's compact, gaming-style convention), but
     // say what they show: "CPU%" next to "GPU%", "Frametime", "Time left", "Charge limit" (discussion #150).
@@ -177,6 +183,7 @@ public sealed class OverlayForm : Form
         Add(OverlayMetric.SsdTemp, IconKind.Ram, "SSD",
             _s.SsdTemp2 > 0 && _s.SsdTemp > 0 ? $"{_s.SsdTemp}/{_s.SsdTemp2}°"
             : _s.SsdTemp > 0 ? $"{_s.SsdTemp}°" : _s.SsdTemp2 > 0 ? $"{_s.SsdTemp2}°" : "--");
+        Add(OverlayMetric.DiskWrite, IconKind.Ram, "Disk write", DiskRate(_s.DiskWrite));
         Add(OverlayMetric.CpuRpm, IconKind.Fan, "CPU fan", _s.CpuRpm > 0 ? $"{_s.CpuRpm}" : "--");
         Add(OverlayMetric.GpuRpm, IconKind.Fan, "GPU fan", _s.GpuRpm > 0 ? $"{_s.GpuRpm}" : "--");
         Add(OverlayMetric.FanPct, IconKind.Fan, "Curve target", _s.HwLost ? "--" : $"{_s.CpuFanPct}/{_s.GpuFanPct}%");

@@ -24,14 +24,20 @@ public readonly record struct FpsTick(int Pid, string Process, int Fps, bool For
 /// Frame pacing (#6), all from the whole session's histogram: MedianMs / P95Ms = 50th / 95th
 /// percentile frametime, P01LowFps = "0.1% low" (0 under 1000 frames), FrameHist = frame counts
 /// in 1 ms bins 0..49 ms plus one last bin for 50 ms and slower (51 values). All default to
-/// "none" so a sessions.json written before them still loads; the popup then hides the block.</summary>
+/// "none" so a sessions.json written before them still loads; the popup then hides the block.
+/// DiskBytes = what was written to all disks together from the game's start to its last frame,
+/// by the game and everything else that ran (the disks' own counters); -1 = not known.</summary>
 public sealed record GameSession(
     string Process, DateTime Start, DateTime End,
     int AvgFps, int MinFps, int MaxFps, int P1LowFps, long Frames, long Stutters,
     int MaxCpuTemp = 0, int MaxGpuTemp = 0, int AvgCpuRpm = 0, int AvgGpuRpm = 0, string Profile = "",
     float[]? Spark = null, float[]? SparkPeak = null,
-    float MedianMs = 0, float P95Ms = 0, int P01LowFps = 0, int[]? FrameHist = null)
+    float MedianMs = 0, float P95Ms = 0, int P01LowFps = 0, int[]? FrameHist = null, long DiskBytes = -1)
 {
+    /// <summary>Bytes written per second over the game, 0 for a game without a length or a figure.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double DiskBytesPerSec => DiskBytes > 0 && (End - Start).TotalSeconds >= 1 ? DiskBytes / (End - Start).TotalSeconds : 0;
+
     /// <summary>True when the session carries the frame-pacing numbers (older saved sessions do not).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasPacing => MedianMs > 0 && FrameHist is { Length: > 1 };
@@ -166,7 +172,9 @@ public static class FpsMonitor
         public readonly List<(long Qpc, float Ms)> Frames = new();   // trimmed to WindowSeconds
         public DateTime Start = DateTime.Now;
         public DateTime LastFrameAt = DateTime.Now;
-        public long TotalFrames;                 // bumped in the ETW callback
+        public readonly long WrittenAtStart = DiskWrites.WrittenTotal;   // the disks' counter when the game was first seen, -1 = not measured yet
+        public long WrittenAtLast = -1;                                  // and at its last frame
+        public long TotalFrames;                // bumped in the ETW callback
         public long CountedFrames;               // consumed by the per-second tick (stutter/session math)
         public int ActiveSeconds;
         public int MinFps = int.MaxValue, MaxFps;
@@ -407,6 +415,7 @@ public static class FpsMonitor
                     if (newFrames > 0)
                     {
                         st.LastFrameAt = DateTime.Now;
+                        st.WrittenAtLast = DiskWrites.WrittenTotal;
                         st.ActiveSeconds++;
                         st.IdleTicks = 0;
                     }
@@ -476,7 +485,8 @@ public static class FpsMonitor
                 MedianMs: PercentileMsFromHisto(st.Histo, st.HistoCount, 0.50),
                 P95Ms: PercentileMsFromHisto(st.Histo, st.HistoCount, 0.95),
                 P01LowFps: P01FromHisto(st.Histo, st.HistoCount),
-                FrameHist: CompactHisto(st.Histo));
+                FrameHist: CompactHisto(st.Histo),
+                DiskBytes: st.WrittenAtStart >= 0 && st.WrittenAtLast >= st.WrittenAtStart ? st.WrittenAtLast - st.WrittenAtStart : -1);
             // the live count follows a moving median; the saved one uses the whole game's, so
             // the number matches the red bars of the game's frame spread
             done.Add(gs.HasPacing ? gs with { Stutters = gs.StutterCount } : gs);

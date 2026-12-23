@@ -2612,7 +2612,8 @@ public sealed class TrayContext : ApplicationContext
             Perf.GpuUsage(), Perf.VramUsedMb(), Perf.CpuClockMhz(),
             FpsMonitor.Current?.Fps ?? -1, FpsMonitor.Current?.FrameTimeMs ?? -1,
             Perf.DiskTemps2().First, Perf.BatteryMinutesLeft(), Perf.DiskTemps2().Second,
-            Perf.IgpuUsage(), SysInfo.CpuShortName(), lost, Perf.CpuWatts());
+            Perf.IgpuUsage(), SysInfo.CpuShortName(), lost, Perf.CpuWatts(),
+            _settings.HasMetric(OverlayMetric.DiskWrite) ? DiskWrites.WritingNow() : -1);
     }
 
     private void ShowOsd(ProfileId id)
@@ -2904,7 +2905,8 @@ public sealed class TrayContext : ApplicationContext
         SetMic = on => SetMicState(on, ChangeSource.Panel),
         SetTouchpad = on => SetTouchpadState(on, ChangeSource.Panel),
         OpenScenSettings = () => { OpenMain(MainTab.Settings); _main!.FocusScenVisibility(); },
-        OpenDiskAlertSettings = () => { OpenMain(MainTab.Settings); _main!.FocusDiskAlert(); },
+        OpenDiskAlertSettings = OpenDiskAlertSettings,
+        ShowDiskWeek = () => ShowDiskWeek(DiskWrites.LastWeek(), asked: true),
         DiskAlertChanged = ApplyDiskAlert,
         RunScene = s => ApplyScene(s, ChangeSource.Panel),          // (#21)
         HasFanCurve = () => _device?.FanCurve != null,
@@ -3681,16 +3683,17 @@ public sealed class TrayContext : ApplicationContext
     // ---------------- disk write alert ----------------
     // The engine (Core/DiskWrites.cs) compares every program's writes of the last hour and of
     // today with the two limits, once a minute while files are tracked, and reports one program
-    // (or, where the program is not known, one folder) at most once a day. Here the report becomes
+    // (or, where the program is not known, one folder) at most once a day. A third limit is for a
+    // whole disk, everything written to it today; it needs no tracking. Here the report becomes
     // what the user chose in Settings → Automation: the on-screen message, the card, and always a
     // line in the change history. Nothing is stopped and nothing leaves the computer.
     private void ApplyDiskAlert() =>
-        DiskWrites.SetAlert(_settings.DiskAlertEnabled, _settings.DiskAlertHourGb * 1_000_000_000L, _settings.DiskAlertDayGb * 1_000_000_000L, _settings.DiskAlertSkip);
+        DiskWrites.SetAlert(_settings.DiskAlertEnabled, _settings.DiskAlertHourGb * 1_000_000_000L, _settings.DiskAlertDayGb * 1_000_000_000L, _settings.DiskAlertSkip, _settings.DiskAlertDiskGb * 1_000_000_000L);
 
     private void OnWriteAlert(DiskWrites.WriteAlert a)
     {
         if (!_settings.DiskAlertEnabled) return;
-        if (DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) return;   // put on the list since the engine looked
+        if (a.DiskLimit > 0 ? _settings.DiskAlertDiskGb == 0 : DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) return;   // put on the list since the engine looked
         string text = StatusPage.DiskAlertText(a);
         if (_settings.DiskAlertOsd) _osd.ShowProfile(OsdPrefix + Lang.T("da_title"), text, Theme.Amber, minSeconds: 5);
         if (_settings.DiskAlertCard)
@@ -3714,17 +3717,70 @@ public sealed class TrayContext : ApplicationContext
         {
             var (a, at) = _diskAlertWaiting.Dequeue();
             if (!_settings.DiskAlertEnabled || !_settings.DiskAlertCard) { _diskAlertWaiting.Clear(); return; }   // switched off while cards waited
-            if (DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) continue;                 // put on the list while it waited
+            if (a.DiskLimit > 0 ? _settings.DiskAlertDiskGb == 0 : DiskWrites.AlertSkipped(_settings.DiskAlertSkip, a.Subject, a.Folder)) continue;   // put on the list, or the limit switched off, while it waited
             // the card names the file written to most, opens the list, or puts the program on the list of exceptions
             void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
             string when = (DateTime.Now - at).TotalMinutes >= 2 ? at.ToShortTimeString() : "";
-            var card = StatusPage.DiskAlertCard(a, Details, () => SkipDiskAlert(a.Subject, a.Folder), when);
+            void Second() { if (a.DiskLimit > 0) OpenDiskAlertSettings(); else SkipDiskAlert(a.Subject, a.Folder); }
+            var card = StatusPage.DiskAlertCard(a, Details, Second, when);
             _diskAlertCard = card;
             // the next card comes once this one's closing is over, not from inside it
             card.FormClosed += (_, _) => { _diskAlertCard = null; (_ui ?? SynchronizationContext.Current)?.Post(_ => ShowNextDiskAlertCard(), null); };
             card.Show();
             return;
         }
+    }
+
+    private void OpenDiskAlertSettings() { OpenMain(MainTab.Settings); _main!.FocusDiskAlert(); }
+
+    // ---------------- the weekly summary of the disks (roadmap #Z13) ----------------
+    // Once for every calendar week that ended, when the user turned it on: from the figures the
+    // engine has already counted, nothing is read for it. It comes a while after the start, not on
+    // top of a game or another full-screen program, and not behind an alert's card.
+    private long _diskWeekNext = Environment.TickCount64 + 120_000;
+
+    [System.Runtime.InteropServices.DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+
+    /// <summary>Windows says a full-screen program, a presentation or the locked screen is in front (1 to 4), so a card would land on it.</summary>
+    private static bool ScreenTaken() => SHQueryUserNotificationState(out int state) == 0 && state is >= 1 and <= 4;
+
+    private void CheckDiskWeek()
+    {
+        if (!_settings.DiskWeekCard || Environment.TickCount64 < _diskWeekNext) return;
+        _diskWeekNext = Environment.TickCount64 + 60_000;
+        var monday = DiskWrites.LastWeek();
+        if (_settings.DiskWeekShown == DiskWrites.DayKey(monday) || _diskAlertCard is { IsDisposed: false } || ScreenTaken()) return;
+        if (DiskWrites.HistoryHold.Length > 0) return;   // the history could not be read in this run: the card waits for a run that can
+        ShowDiskWeek(monday, asked: false);
+    }
+
+    /// <param name="asked">Opened from Settings: a week without figures gets a card that says so, and there is nothing to switch off on it.</param>
+    private void ShowDiskWeek(DateTime monday, bool asked)
+    {
+        var (disks, programs) = DiskWrites.Week(monday, 3);
+        if (!asked)
+        {
+            _settings.DiskWeekShown = DiskWrites.DayKey(monday);
+            _settings.Save();
+            if (disks.Count == 0) return;
+        }
+        if (disks.Count == 0)
+        {
+            var none = new StatusPage.DiskCard(Lang.T("dwk_title"), Lang.T("dwk_none"));
+            none.Show();
+            none.Activate();
+            return;
+        }
+        void Details() { OpenMain(MainTab.Status); if (_main is { IsDisposed: false }) _main.ShowStatusDisks(); }
+        void Stop()
+        {
+            _settings.DiskWeekCard = false;
+            _settings.Save();
+            if (_main is { IsDisposed: false }) _main.RefreshActive();
+        }
+        var card = new DiskWeekForm(monday, disks, programs, _settings.DiskTrackFiles, Details, asked ? null : Stop);
+        card.Show();
+        if (asked) card.Activate();
     }
 
     /// <summary>Puts a program (by name) or a folder (by path) on the list the disk write alert leaves alone.</summary>
@@ -3906,6 +3962,7 @@ public sealed class TrayContext : ApplicationContext
             _lastPower = power;
         }
 
+        CheckDiskWeek();       // a week is over -> the disks' summary card, when it is turned on
         CheckTravelMode();     // travel date passed -> previous charge limit comes back
         CheckAutomationPause();   // pause time passed -> the two engines below act again
         if (!AutomationPaused)

@@ -100,13 +100,14 @@ public static class GameSessions
         p95FrametimeMs = s.HasPacing ? Math.Round(s.P95Ms, 2) : (double?)null,
         p01LowFps = s.HasPacing ? s.P01LowFps : (int?)null,
         frametimeHistogram1ms = s.FrameHist,   // frames per 1 ms bin from 0 ms; the last bin is 50 ms and slower
+        diskWrittenBytes = s.DiskBytes >= 0 ? s.DiskBytes : (long?)null,   // all disks, all programs, over the game
     }, new JsonSerializerOptions { WriteIndented = true });
 
     public static string ToCsv(GameSession s)
     {
         var inv = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
-        sb.AppendLine("game,start,end,duration_s,avg_fps,min_fps,max_fps,p1_low_fps,frames,stutters,max_cpu_temp_c,max_gpu_temp_c,avg_cpu_rpm,avg_gpu_rpm,profile,median_frametime_ms,p95_frametime_ms,p01_low_fps,frametime_hist_1ms");
+        sb.AppendLine("game,start,end,duration_s,avg_fps,min_fps,max_fps,p1_low_fps,frames,stutters,max_cpu_temp_c,max_gpu_temp_c,avg_cpu_rpm,avg_gpu_rpm,profile,median_frametime_ms,p95_frametime_ms,p01_low_fps,frametime_hist_1ms,disk_written_bytes");
         sb.Append(s.Process).Append(',').Append(s.Start.ToString("yyyy-MM-dd HH:mm:ss")).Append(',')
           .Append(s.End.ToString("yyyy-MM-dd HH:mm:ss")).Append(',').Append((int)(s.End - s.Start).TotalSeconds).Append(',')
           .Append(s.AvgFps).Append(',').Append(s.MinFps).Append(',').Append(s.MaxFps).Append(',')
@@ -117,7 +118,8 @@ public static class GameSessions
           .Append(s.HasPacing ? s.MedianMs.ToString("0.00", inv) : "").Append(',')
           .Append(s.HasPacing ? s.P95Ms.ToString("0.00", inv) : "").Append(',')
           .Append(s.HasPacing ? s.P01LowFps.ToString(inv) : "").Append(',')
-          .Append(s.FrameHist is { } h ? string.Join(';', h) : "").AppendLine();
+          .Append(s.FrameHist is { } h ? string.Join(';', h) : "").Append(',')
+          .Append(s.DiskBytes >= 0 ? s.DiskBytes.ToString(inv) : "").AppendLine();
         return sb.ToString();
     }
 

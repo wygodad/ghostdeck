@@ -246,7 +246,19 @@ public sealed class SessionReportForm : Form
             hAxis = Ce(axisF.GetHeight(mg)) + Ce(2 * k);
         }
         int yBars = yPace + hPaceLine + (pace ? Ce(6 * k) : 0);
-        int yFoot = yBars + hBars + hAxis + Ce(10 * k), hFoot = Ce(30 * k);
+        // what was written to the disks during the game: one line in the style of the pacing line;
+        // a session saved before it was counted has none and the line takes no room
+        bool disk = _s.DiskBytes >= 0;
+        int yDisk = yBars + hBars + hAxis, hDisk = 0;
+        if (disk)
+        {
+            using var mb = new Bitmap(1, 1);
+            mb.SetResolution(dpi, dpi);
+            using var mg = Graphics.FromImage(mb);
+            yDisk += Ce(10 * k);
+            hDisk = Ce(Math.Max(paceLblF.GetHeight(mg), paceValF.GetHeight(mg)));
+        }
+        int yFoot = yDisk + hDisk + Ce(10 * k), hFoot = Ce(30 * k);
         int H = yFoot + hFoot + Ce(12 * k);
         int tailW = Ce(24 * k), tailH = Ce(15 * k), tailX = W - Ce(56 * k);
 
@@ -371,23 +383,41 @@ public sealed class SessionReportForm : Form
                 ("0.1% LOW", _s.P01LowFps > 0 ? _s.P01LowFps.ToString() : "-", ""),
             };
             float third = cw / 3f;
-            for (int i = 0; i < pairs.Length; i++)
-            {
-                float px0 = cx + i * third;
-                var (label, value, unit) = pairs[i];
-                float lw = g.MeasureString(label, paceLblF, PointF.Empty, StringFormat.GenericTypographic).Width;
-                float lh = paceLblF.GetHeight(g), vh = paceValF.GetHeight(g);
-                g.DrawString(label, paceLblF, mutedB, px0, yPace + (hPaceLine - lh) / 2f + 1 * k);
-                float vx = px0 + lw + 7 * k;
-                g.DrawString(value, paceValF, whiteB, vx, yPace + (hPaceLine - vh) / 2f);
-                if (unit.Length > 0)
-                {
-                    float vw = g.MeasureString(value, paceValF, PointF.Empty, StringFormat.GenericTypographic).Width;
-                    float uh = unitF.GetHeight(g);
-                    g.DrawString(unit, unitF, mutedB, vx + vw + 4 * k, yPace + (hPaceLine - uh) / 2f + 1 * k);
-                }
-            }
+            for (int i = 0; i < pairs.Length; i++) Pair(cx + i * third, yPace, hPaceLine, pairs[i].label, pairs[i].value, pairs[i].unit);
             DrawPacingHist(g, new RectangleF(cx, yBars, cw, hBars), yBars + hBars + Ce(2 * k), axisF, k);
+        }
+
+        // ---- the disks: how much was written during the game, and the average rate ----
+        if (disk)
+        {
+            var (written, unit) = Amount(_s.DiskBytes);
+            float at = Pair(cx, yDisk, hDisk, "DISK WRITTEN", written, unit) + 22 * k;
+            var (rate, rateUnit) = Amount(_s.DiskBytesPerSec);
+            Pair(at, yDisk, hDisk, "AVG", rate, rateUnit + "/s");
+        }
+
+        // one label with its value and unit on a line of its own height; returns where it ends
+        float Pair(float px0, int top, int height, string label, string value, string unit)
+        {
+            float lw = g.MeasureString(label, paceLblF, PointF.Empty, StringFormat.GenericTypographic).Width;
+            float lh = paceLblF.GetHeight(g), vh = paceValF.GetHeight(g);
+            g.DrawString(label, paceLblF, mutedB, px0, top + (height - lh) / 2f + 1 * k);
+            float vx = px0 + lw + 7 * k;
+            g.DrawString(value, paceValF, whiteB, vx, top + (height - vh) / 2f);
+            float end = vx + g.MeasureString(value, paceValF, PointF.Empty, StringFormat.GenericTypographic).Width;
+            if (unit.Length == 0) return end;
+            float uh = unitF.GetHeight(g);
+            g.DrawString(unit, unitF, mutedB, end + 4 * k, top + (height - uh) / 2f + 1 * k);
+            return end + 4 * k + g.MeasureString(unit, unitF, PointF.Empty, StringFormat.GenericTypographic).Width;
+        }
+
+        // decimal units like everywhere in the app; a dot for the decimals like the card's other figures
+        static (string Value, string Unit) Amount(double bytes)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return bytes >= 1e12 ? ((bytes / 1e12).ToString("0.00", inv), "TB")
+                : bytes >= 1e9 ? ((bytes / 1e9).ToString(bytes >= 1e11 ? "0" : "0.0", inv), "GB")
+                : ((bytes / 1e6).ToString(bytes >= 1e7 ? "0" : "0.0", inv), "MB");
         }
 
         // ---- footer: profile + counters, action buttons on the right ----

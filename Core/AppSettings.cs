@@ -19,6 +19,7 @@ public enum OverlayMetric
     SsdTemp = 65536, BatteryTime = 131072,
     IgpuUsage = 262144, CpuName = 524288,
     CpuWatts = 1048576,                      // processor package power (W), roadmap #116 (1.46)
+    DiskWrite = 2097152,                     // what is being written to all disks together (MB/s), roadmap #Z17
 }
 
 public sealed class HotkeyDef
@@ -296,6 +297,13 @@ public sealed class AppSettings
     public bool DiskAlertOsd { get; set; } = true;
     public bool DiskAlertCard { get; set; } = true;
     public List<string> DiskAlertSkip { get; set; } = new();           // program names and folder paths the alert leaves alone
+    // The same alert for a whole disk: everything written to it today, all programs together, in GB;
+    // 0 = off. From the disk's own counter, so it works without file tracking.
+    public int DiskAlertDiskGb { get; set; }
+    // ---- The weekly summary of the disks: a card once a week, for the calendar week that ended.
+    // Off by default. DiskWeekShown = the Monday (yyyymmdd) of the last week a card was shown for.
+    public bool DiskWeekCard { get; set; }
+    public int DiskWeekShown { get; set; }
 
     // ---- karta "Zasilanie Windows" (#141; roadmapa #109 + #36) ----
     // (discussion #101) kolejnosc profili widziana przez uzytkownika: klucze profili; pusta = standardowa.
@@ -730,6 +738,7 @@ public sealed class AppSettings
         if (SsdAlertDegrees is < 45 or > 90) SsdAlertDegrees = 70;
         if (DiskAlertHourGb is < 0 or > 1000) DiskAlertHourGb = 5;
         if (DiskAlertDayGb is < 0 or > 10000) DiskAlertDayGb = 20;
+        if (DiskAlertDiskGb is < 0 or > 100000) DiskAlertDiskGb = 0;
         DiskAlertSkip ??= new();
         DiskAlertSkip = DiskAlertSkip.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
         if (TravelPrevLimit != 0 && !ChargeManaged(TravelPrevLimit)) TravelPrevLimit = 0;
@@ -914,6 +923,8 @@ public sealed class AppSettings
         DiskAlertOsd = src.DiskAlertOsd;
         DiskAlertCard = src.DiskAlertCard;
         DiskAlertSkip = new List<string>(src.DiskAlertSkip ?? new());
+        DiskAlertDiskGb = src.DiskAlertDiskGb;
+        DiskWeekCard = src.DiskWeekCard;                   // the switch yes; which week was shown last belongs to this computer
         PowerModeSync = src.PowerModeSync;
         PowerModePrev = src.PowerModePrev;
         PowerModeMap = new Dictionary<string, int>(src.PowerModeMap);
@@ -1061,6 +1072,9 @@ public sealed class AppSettings
             DiskAlertOsd = DiskAlertOsd,
             DiskAlertCard = DiskAlertCard,
             DiskAlertSkip = new List<string>(DiskAlertSkip),
+            DiskAlertDiskGb = DiskAlertDiskGb,
+            DiskWeekCard = DiskWeekCard,
+            DiskWeekShown = DiskWeekShown,
             PowerModeSync = PowerModeSync,
             PowerModePrev = PowerModePrev,
             BoostAttrOriginal = BoostAttrOriginal,

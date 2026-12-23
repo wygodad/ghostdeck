@@ -321,12 +321,13 @@ public sealed partial class SettingsPage : ThemedPage
     }
     private static readonly int[] DaHourGb = { 0, 1, 2, 5, 10, 20, 50, 100 };
     private static readonly int[] DaDayGb = { 0, 10, 20, 50, 100, 200, 500 };
+    private static readonly int[] DaDiskGb = { 0, 30, 50, 100, 200, 500, 1000 };
 
     private CardSection BuildDiskAlert()
     {
         var da = new CardSection(Lang.T("da_enable"), "");   // MDL2 HardDrive, the glyph of Status → Disks
         da.AddRow(null, new NoteBox(Lang.T("da_box_title"),
-            new[] { Lang.T("da_box_counts"), Lang.T("da_box_warns"), Lang.T("da_box_only") }) { Name = "wp-wide" });
+            new[] { Lang.T("da_box_counts"), Lang.T("da_box_warns"), Lang.T("da_box_disk"), Lang.T("da_box_only") }) { Name = "wp-wide" });
         // programs are known only while files are tracked: say so where the alert is switched on
         _daNeedTrack = new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 9f), Tag = "warn", Text = "⚠  " + string.Format(Lang.T("da_need_track"), Lang.T("menu_status"), Lang.T("st_sub_disks"), Lang.T("dw_track")), Visible = !D.Settings.DiskTrackFiles };
         da.AddRow(null, _daNeedTrack);
@@ -339,6 +340,10 @@ public sealed partial class SettingsPage : ThemedPage
         var day = Combo(DaDayGb.Select(Gb).ToArray(), Nearest(DaDayGb, D.Settings.DiskAlertDayGb));
         day.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertDayGb = DaDayGb[Math.Max(0, day.SelectedIndex)]; DiskAlertSaved(); };
         da.AddRow(Lang.T("da_day"), day);
+        // a disk's whole day, whoever wrote: the one limit here that needs no file tracking
+        var whole = Combo(DaDiskGb.Select(Gb).ToArray(), Nearest(DaDiskGb, D.Settings.DiskAlertDiskGb));
+        whole.SelectedIndexChanged += (_, _) => { D.Settings.DiskAlertDiskGb = DaDiskGb[Math.Max(0, whole.SelectedIndex)]; DiskAlertSaved(); };
+        da.AddRow(Lang.T("da_disk"), whole);
         da.AddRow(Lang.T("alert_osd"), Toggle(D.Settings.DiskAlertOsd, v => { D.Settings.DiskAlertOsd = v; D.SaveSettings(); }));
         da.AddRow(Lang.T("alert_card"), Toggle(D.Settings.DiskAlertCard, v => { D.Settings.DiskAlertCard = v; D.SaveSettings(); }));
         da.AddRow(null, new SepLine());
@@ -357,9 +362,31 @@ public sealed partial class SettingsPage : ThemedPage
         return da;
     }
 
+    // "Weekly disk summary": the card that comes once a week, its switch and a look at it now.
+    private ToggleSwitch? _dwkOn;
+    private CardSection BuildDiskWeek()
+    {
+        var dw = new CardSection(Lang.T("dwk_set"), "\uE9F9");   // MDL2 ReportDocument
+        dw.AddRow(null, new Label { AutoSize = true, Font = Dpi.Font("Segoe UI", 9f), Tag = "muted", Text = Lang.T("dwk_desc") });
+        _dwkOn = Toggle(D.Settings.DiskWeekCard, v =>
+        {
+            D.Settings.DiskWeekCard = v;
+            // switched on today: the first card is for the week that is running, not for one that ended before it
+            if (v) D.Settings.DiskWeekShown = DiskWrites.DayKey(DiskWrites.LastWeek());
+            D.SaveSettings();
+        });
+        dw.AddRow(Lang.T("dwk_enable"), _dwkOn);
+        var show = new Button { Text = Lang.T("dwk_show"), AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
+        Ui.StyleGhost(show);
+        show.Click += (_, _) => D.ShowDiskWeek?.Invoke();
+        dw.AddRow("", show);
+        return dw;
+    }
+
     private void SyncDiskAlert()
     {
         bool moved = false;
+        if (_dwkOn is { IsDisposed: false } week && week.Checked != D.Settings.DiskWeekCard) week.Checked = D.Settings.DiskWeekCard;   // switched off on the card itself
         if (_daChips is { IsDisposed: false } chips && !chips.Items.SequenceEqual(D.Settings.DiskAlertSkip))
         {
             int before = chips.Height;
@@ -1294,6 +1321,7 @@ public sealed partial class SettingsPage : ThemedPage
         alerts.AddRow("", alertsReset);
         _gLeft[SubNotif].Add(alerts);
         _gLeft[SubNotif].Add(_daCard = BuildDiskAlert());
+        _gLeft[SubNotif].Add(BuildDiskWeek());
         // (the game-session report options live in the Gaming-overlay panel, next to the feature)
 
         var upd = new CardSection(Lang.T("set_grp_updates"), "");

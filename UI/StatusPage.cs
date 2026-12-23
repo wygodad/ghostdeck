@@ -423,18 +423,21 @@ public sealed partial class StatusPage : ThemedPage
             }
             _p.DrawHistCursor(e.Graphics);   // cheap per-paint overlay (crosshair on the history charts)
             _p.DrawDiskAnim(e.Graphics);     // Disks: the bars of a week that is sliding in
+            _p.DrawDiskMapCursor(e.Graphics);   // Disks: the figure of the week map's square under the pointer
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
             _p.HistMouse(e.Location);
+            _p.DiskMapMouse(e.Location);
             _p.ChartsMouse(this, e.Location);
         }
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
             _p.HistMouse(null);
+            _p.DiskMapMouse(null);
             _p.ChartsMouse(this, null);
         }
         protected override void OnMouseDown(MouseEventArgs e)
@@ -1079,7 +1082,7 @@ public sealed partial class StatusPage : ThemedPage
     // "No game detected" hint (y, j, ę) against the stat boxes below it.
     private static int GmHeadH => Math.Max(24, Math.Max(GmHeadF.Height, GmDiagF.Height) + 4);
     private static int GmRowH => Math.Max(40, GCell.Height + 6);   // #172: session rows grow with the text
-    private const int GmSessRows = 11;
+    private const int GmSessRows = 12;
 
     private void RenderGaming(Graphics g, int avail)
     {
@@ -1268,6 +1271,8 @@ public sealed partial class StatusPage : ThemedPage
             (Lang.T("gm_stut"), s.StutterCount.ToString("N0"), true),
             (Lang.T("gm_temp_max"), s.MaxCpuTemp > 0 ? $"CPU {s.MaxCpuTemp}°  ·  GPU {s.MaxGpuTemp}°" : "-", false),
             (Lang.T("gm_rpm_avg"), s.AvgCpuRpm > 0 || s.AvgGpuRpm > 0 ? $"CPU {s.AvgCpuRpm}  ·  GPU {s.AvgGpuRpm}" : "-", false),
+            // all disks and all programs together, from the disks' own counters; "-" for a game saved before it was counted
+            (Lang.T("gm_disk"), s.DiskBytes >= 0 ? string.Format(Lang.T("gm_disk_row"), DiskSize(s.DiskBytes), DiskRateText(s.DiskBytesPerSec)) : "-", false),
             (Lang.T("gm_profile"), s.Profile.Length > 0 ? s.Profile : "-", false),
         };
         var card = new RectangleF(Pad, y, avail, GmSessRows * GmRowH + 14);
