@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [1.50.0] - RELEASE-DATE
+## [1.50.0] - 2026-12-23
 
 > **Updating from 1.46 or earlier?** Download this version by hand from the Releases page. From this version the release
 > file is named `GhostDeck-win-x64-net10.exe`, so the updater in 1.46 and earlier opens the release page instead of
