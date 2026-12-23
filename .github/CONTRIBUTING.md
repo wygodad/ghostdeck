@@ -10,8 +10,7 @@ Use:
 
 - Issues for reproducible bugs,
 - Discussions → Ideas for feature proposals,
-- Discussions → Q&A for support questions,
-- Pull Requests for concrete code changes.
+- Discussions → Q&A for support questions.
 
 ## Bug reports
 
@@ -53,17 +52,6 @@ Share source code through a public repository. Use screenshots, GIFs, or videos 
 
 See the full [Attachment policy](https://github.com/wygodad/ghostdeck/wiki/Attachment-policy).
 
-## Pull Requests
+## Code changes
 
-Before opening a Pull Request:
-
-1. Create or reference an existing Issue or Discussion.
-2. Keep the change focused on one problem.
-3. Follow the existing code style.
-4. Build and test the application locally. CI also runs `python tools/lang-check.py` (every text
-   in all 15 languages) and `python tools/dpi-check.py` (display scaling rules and no long dashes
-   in interface text, see `docs/RENDERING.md` section 12); both should pass before you open the PR.
-5. Describe what was changed and how it was tested.
-6. Do not include generated binaries, build output, credentials, or unrelated formatting changes.
-
-Submitting a Pull Request does not guarantee that the change will be merged.
+Since 23 December 2026 this repository does not accept pull requests from outside contributors. Describe the change in an Issue (bugs) or in Discussions → Ideas (features). You can paste a code snippet or link your fork there.
