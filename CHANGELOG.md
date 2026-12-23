@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **A frametime chart in the gaming overlay** (roadmap #8): a new item *Frametime chart (10 s)* under Settings → Gaming, off by
+  default, in the card and in the bar. It draws the last ten seconds of the game's frametimes: a low, level line is a smooth
+  game, a spike with a red dot is one stutter, and a line that moved up and stayed there is a game that got slower. The FPS
+  number is an average over three seconds, so a single long frame hardly moves it. No extra readings: the chart uses the
+  frames the FPS counter already collects ([TECHNICAL.md §29.4](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+
 ### Fixed
 - **The gaming overlay no longer pauses when it refreshes the drive temperatures** - the overlay
   asked Windows for the drive list on the window thread once every ten seconds (twenty with the

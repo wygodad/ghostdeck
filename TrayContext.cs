@@ -2371,7 +2371,7 @@ public sealed class TrayContext : ApplicationContext
     private void UpdateFpsActive()
     {
         bool overlayWants = OverlayVisible &&
-            (_settings.HasMetric(OverlayMetric.Fps) || _settings.HasMetric(OverlayMetric.FrameTime));
+            _settings.HasMetric(OverlayMetric.Fps | OverlayMetric.FrameTime | OverlayMetric.FrameChart);
         FpsMonitor.SetActive(overlayWants || _statusWantsFps);
     }
 
@@ -2613,7 +2613,8 @@ public sealed class TrayContext : ApplicationContext
             FpsMonitor.Current?.Fps ?? -1, FpsMonitor.Current?.FrameTimeMs ?? -1,
             Perf.DiskTemps2().First, Perf.BatteryMinutesLeftCached(), Perf.DiskTemps2().Second,
             Perf.IgpuUsage(), SysInfo.CpuShortName(), lost, Perf.CpuWatts(),
-            _settings.HasMetric(OverlayMetric.DiskWrite) ? DiskWrites.WritingNow() : -1);
+            _settings.HasMetric(OverlayMetric.DiskWrite) ? DiskWrites.WritingNow() : -1,
+            _settings.HasMetric(OverlayMetric.FrameChart) ? FpsMonitor.Trace() : null);
     }
 
     private void ShowOsd(ProfileId id)

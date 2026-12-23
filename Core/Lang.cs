@@ -831,6 +831,7 @@ public static class Lang
         // ---- FPS / gaming (overlay metrics, Status → Gaming, game-session report) ----
         m["ov_m_fps"]       = new[] { "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS" };
         m["ov_m_frametime"] = new[] { "Frametime", "Czas klatki", "Frametime", "Temps d'image", "Tiempo de fotograma", "帧生成时间", "Tempo de quadro", "Время кадра", "フレームタイム", "프레임 타임", "畫格時間", "Kare süresi", "Frametime", "Frametime", "Frametime" };
+        m["ov_m_framechart"] = new[] { "Frametime chart (10 s)", "Wykres czasu klatek (10 s)", "Frametime-Diagramm (10 s)", "Graphique du temps d'image (10 s)", "Gráfico del tiempo de fotograma (10 s)", "帧生成时间图表（10 秒）", "Gráfico do tempo de quadro (10 s)", "График времени кадра (10 с)", "フレームタイムのグラフ（10 秒）", "프레임 타임 그래프(10초)", "畫格時間圖表（10 秒）", "Kare süresi grafiği (10 sn)", "Biểu đồ frametime (10 s)", "Grafik frametime (10 dtk)", "Grafico del frametime (10 s)" };
         m["st_sub_gaming"]  = new[] { "Gaming", "Gry", "Gaming", "Jeu", "Juegos", "游戏", "Jogos", "Игры", "ゲーム", "게임", "遊戲", "Oyun", "Chơi game", "Gaming", "Gaming" };
         m["st_hist_fps"]    = new[] { "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS", "FPS" };
         m["gm_game"]        = new[] { "Game: {0}", "Gra: {0}", "Spiel: {0}", "Jeu : {0}", "Juego: {0}", "游戏：{0}", "Jogo: {0}", "Игра: {0}", "ゲーム：{0}", "게임: {0}", "遊戲：{0}", "Oyun: {0}", "Game: {0}", "Game: {0}", "Gioco: {0}" };

@@ -95,6 +95,11 @@ Interaction: `WS_EX_LAYERED` is permanent; click-through toggles `WS_EX_TRANSPAR
 handled while unlocked and the position is saved. Card vs. bar layout and which metrics show are
 driven by settings flags.
 
+The **frametime chart** (`DrawTrace`, TECHNICAL.md §29.4) is part of the content layer: a rounded
+half-transparent black panel, the line and the stutter dots, all sized from the panel's height, which
+itself comes from the label font. It therefore follows the display scaling and the overlay's size setting
+without a scale factor of its own.
+
 Why it looks great: correct-DPI bitmap + GDI+ text + 1 : 1 layered blit + a drop-shadow.
 
 The **crosshair** ([`CrosshairForm.cs`](../Forms/CrosshairForm.cs), v1.39) is a second window of

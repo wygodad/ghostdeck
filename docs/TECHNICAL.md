@@ -1609,6 +1609,49 @@ The toast reads e.g. `FPS dropped to 41 (your threshold 60) · CPU 97 °C · GPU
 temperatures are the newest sample of the 3 s hardware poll (`HwHistory`, not older than 10 s),
 so the alert costs no EC read and writes nothing. It is also logged as a `Game` entry.
 
+### 29.4 The frametime chart in the gaming overlay (roadmap #8)
+
+`OverlayMetric.FrameChart` (bit 22, "Frametime chart (10 s)" in Settings → Gaming, off by default). The
+FPS and Frametime numbers are averages over three seconds, so one 60 ms frame at 120 FPS moves them by
+two or three; the chart shows it as a spike.
+
+![A smooth game, one stutter, a game that slowed down, and the chart in the bar](images/overlay_frametime_chart.png)
+
+**The data.** `FpsMonitor.Trace()` cuts the last ten seconds of the frame list the monitor keeps anyway
+into 120 slices and returns the longest frame of each. Peaks, not averages: a slow frame between ten fast
+ones would disappear in an average. A slice in which no frame ended is `NaN` (a game under 12 FPS, or the
+seconds before the game started) and is skipped by the line. The window ends at the newest frame, not at
+the clock, because the real-time ETW session hands events over up to about a second late and the right
+edge would otherwise always be empty. The method takes 0.05-0.1 ms at 300 FPS, once a second, and only
+while the item is on; the item also counts as an FPS item for starting the ETW session
+(`UpdateFpsActive`).
+
+**The scale.** The full height is `max(33.3 ms, 2 x median, 1.15 x longest frame)`, capped at
+`max(100 ms, 4 x median)` (`OverlayForm.TraceCeiling`). The lower bound keeps a smooth game a low, level
+line instead of blowing up differences of a tenth of a millisecond; the cap keeps one loading pause from
+flattening everything else, and a longer frame then ends at the top edge. A red dot marks a frame over
+`max(25 ms, 2 x median)`, the rule of the stutter counter and with the same 30 s median.
+
+![A loading pause, a steady 30 FPS, a game that has just started, and no game](images/overlay_frametime_cases.png)
+
+**The layout.** In the card the chart is a band of the card's full width under the FPS and Frametime
+numbers (at the top when neither is on), at least nine label heights wide; in the bar it is a chip after
+them. Next to the Frametime number it has no caption; without that number it carries the label
+"Frametime" itself. The panel keeps its size and shows "--" without a game, so the overlay does not jump
+when a game starts. It has its own half-transparent dark ground, so the line stays readable with the
+overlay's background switched off.
+
+![The chart alone, with FPS, without the overlay's background, and alone in the bar](images/overlay_frametime_layouts.png)
+
+**What a refresh costs.** Measuring, drawing, composing and handing the whole overlay to Windows takes a
+median of 12 ms at 100 % display scaling and 23 ms at 140 % with eight items and the chart (10 and 17 ms
+without it), on the window thread of the reference GE78HX. Once a second that is one to two percent of one
+core. A chart that moves ten times a second would need a cheaper way to redraw than the whole overlay.
+
+**What it does not do.** It moves in one-second steps and shows a stutter one to two seconds after it
+happened. Overlays that hook the game (RivaTuner, Steam, MangoHud) draw inside the game's own frame and can
+move with every frame; GhostDeck draws in a window of its own and injects nothing (§29).
+
 ## 30. Profile restore around sleep / startup (v1.23, opt-in)
 
 Observed on the GE78HX: the EC sometimes comes back from S3/hibernation - and occasionally from
@@ -1974,7 +2017,8 @@ All three stay inside the project's "no kernel driver" rule - plain WMI, admin o
 
 `OverlayMetric` gained `SsdTemp = 65536` and `BatteryTime = 131072`; `OverlaySample` carries
 both values from `BuildOverlaySample` so a refused EC read still leaves OS-side metrics intact.
-(`OverlayMetric.DiskWrite`, bit 21, "Disk write" in MB/s, is described in §91.10.)
+(`OverlayMetric.DiskWrite`, bit 21, "Disk write" in MB/s, is described in §91.10; `FrameChart`, bit 22, the
+frametime chart, in §29.4.)
 
 ## 39. Telemetry-only mode: MSI WMI sensor blocks (v1.24.x, issue #48)
 

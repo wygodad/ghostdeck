@@ -569,6 +569,22 @@ disks and their days.
 
 ![The weekly card](images/disks_week_card.png)
 
+## What does the frametime chart in the overlay show?
+
+How long each of the game's frames took, over the last ten seconds. Turn it on under Settings → Gaming
+with *Frametime chart (10 s)*; it is off by default.
+
+- **A low, level line**: the game is smooth.
+- **A spike with a red dot**: one stutter. The FPS number is an average over three seconds, so it hardly
+  moves when a single frame hangs, although you feel it.
+- **A line that moved up and stayed there**: the game got slower, for example in a heavier scene.
+
+A stutter appears on the chart one to two seconds after it happened. Windows hands the frame times over
+with a short delay, and the overlay refreshes once a second. Overlays built into the game's own picture
+can be faster, but they do it by loading their code into the game; GhostDeck does not touch the game.
+
+![A smooth game, one stutter, a game that slowed down, and the chart in the bar](images/overlay_frametime_chart.png)
+
 ## What does "disk written" mean in the overlay and in the report after a game?
 
 The overlay's *Disk write* row (Settings → Gaming, off by default) is what is being written to all

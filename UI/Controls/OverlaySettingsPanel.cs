@@ -50,6 +50,7 @@ public sealed class OverlaySettingsPanel : Panel
         }
         AddMetric("ov_m_fps", OverlayMetric.Fps);
         AddMetric("ov_m_frametime", OverlayMetric.FrameTime);
+        AddMetric("ov_m_framechart", OverlayMetric.FrameChart);
         AddMetric("ov_m_temp", OverlayMetric.CpuTemp | OverlayMetric.GpuTemp);
         AddMetric("ov_m_ssd", OverlayMetric.SsdTemp);
         AddMetric("ov_m_diskwrite", OverlayMetric.DiskWrite);

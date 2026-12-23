@@ -17,6 +17,12 @@ public readonly record struct FpsSnapshot(
 /// 10 s and is not a browser / shell process).</summary>
 public readonly record struct FpsTick(int Pid, string Process, int Fps, bool Foreground, bool Game);
 
+/// <summary>The last <see cref="FpsMonitor.TraceSeconds"/> seconds of the game's frametimes for the
+/// overlay's small chart (roadmap #8). PeakMs: the longest frame of every time slice, oldest first,
+/// NaN where no frame ended in the slice. StutterFromMs: the length from which a frame counts as a
+/// stutter, the same rule and the same median as <see cref="FpsSnapshot.Stutters30s"/>.</summary>
+public sealed record FrameTrace(float[] PeakMs, float MedianMs, float StutterFromMs);
+
 /// <summary>Summary of one finished game session (FPS side filled by the monitor; the EC side —
 /// temps / RPM / profile from <see cref="HwHistory"/> — is added by the tray before publishing).
 /// Spark/SparkPeak: averaged / peak frametime buckets of the session's closing window, feeding
@@ -144,6 +150,33 @@ public static class FpsMonitor
         return list;
     }
 
+    /// <summary>The overlay's small chart: the game's frametimes over the last ten seconds, or null
+    /// when nothing is presenting (the overlay then shows "--", as it does for the numbers).</summary>
+    public static FrameTrace? Trace()
+    {
+        lock (_lock)
+            return _current is { } c && _watch.TryGetValue(c.Pid, out var st) ? BuildTrace(st.Frames, st.MedianMs) : null;
+    }
+
+    // The window ends at the newest frame, not at the clock: Windows hands the events over up to
+    // about a second late, and a window ending "now" would leave its right edge empty all the time.
+    // Peaks rather than averages, so one slow frame between fast neighbours stays visible.
+    private static FrameTrace? BuildTrace(List<(long Qpc, float Ms)> frames, float median)
+    {
+        if (frames.Count < 2 || median <= 0) return null;
+        long end = frames[^1].Qpc, span = TraceSeconds * Stopwatch.Frequency;
+        var peak = new float[TraceSlices];
+        Array.Fill(peak, float.NaN);
+        for (int i = frames.Count - 1; i >= 0; i--)   // chronological list, newest last
+        {
+            long age = end - frames[i].Qpc;
+            if (age >= span) break;
+            int s = TraceSlices - 1 - (int)(age * TraceSlices / span);
+            if (!(peak[s] >= frames[i].Ms)) peak[s] = frames[i].Ms;   // also true for NaN
+        }
+        return new FrameTrace(peak, median, Math.Max(25f, 2f * median));
+    }
+
     // ---------------- state ----------------
 
     private const string SessionName = "GhostDeck-Present";
@@ -151,6 +184,8 @@ public static class FpsMonitor
     private const int ChartSeconds = 65;         // frames kept in memory for the 60 s chart
     private const int RateWindowSeconds = 3;     // FPS/frametime window (event timestamps, lag-proof)
     private const int FreshSeconds = 5;          // newest frame at most this old to count as "playing"
+    public const int TraceSeconds = 10;          // the overlay's small chart
+    private const int TraceSlices = 120;         // its points, 12 per second
     private const int PromoteSeconds = 10;       // continuous presenting before a PID becomes a session
     private const int MinSessionSeconds = 45;    // shorter runs are not reported
     private const int MinSessionFrames = 500;
@@ -186,6 +221,7 @@ public static class FpsMonitor
         public int IdleTicks;
         public int CurFps;                       // rate over the last RateWindowSeconds (event time)
         public double CurFrameMs;
+        public float MedianMs;                   // over WindowSeconds, set by the per-second tick
         public bool CurFresh;                    // newest frame recent enough to be "live"
         public long ScanQpc;                     // stutter accumulator high-water mark
     }
@@ -392,6 +428,7 @@ public static class FpsMonitor
                     int n = 0; double sumMs = 0; long first = 0, last = 0;
                     float median = MedianLocked(st.Frames, statCut);
                     float stutterAt = Math.Max(25f, 2f * median);
+                    st.MedianMs = median;
                     foreach (var (qpc, ms) in st.Frames)
                     {
                         if (qpc < rateWin) continue;

@@ -20,6 +20,7 @@ public enum OverlayMetric
     IgpuUsage = 262144, CpuName = 524288,
     CpuWatts = 1048576,                      // processor package power (W), roadmap #116 (1.46)
     DiskWrite = 2097152,                     // what is being written to all disks together (MB/s), roadmap #Z17
+    FrameChart = 4194304,                    // the last ten seconds of frametimes as a small chart, roadmap #8
 }
 
 public sealed class HotkeyDef

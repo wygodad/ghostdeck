@@ -23,7 +23,8 @@ public readonly record struct OverlaySample(
     int IgpuUsage = -1, string CpuName = "",   // integrated card's load (-1 = no such card); processor model
     bool HwLost = false,                        // hardware readings unavailable (Ec.ReadsLost): EC values show "--"
     double CpuWatts = -1,                       // processor package power from the Energy Meter counters, -1 = none (1.46)
-    double DiskWrite = -1);                     // bytes per second written to all disks together (3 s average), -1 = not measured
+    double DiskWrite = -1,                      // bytes per second written to all disks together (3 s average), -1 = not measured
+    FrameTrace? Trace = null);                  // the game's frametimes over the last ten seconds, null = no game / chart off
 
 /// <summary>
 /// Detachable, always-on-top mini status panel for gaming: temps / fan RPM / profile / load, in a
@@ -44,6 +45,8 @@ public sealed class OverlayForm : Form
 
     private static readonly Color White = Color.FromArgb(0xF4, 0xF6, 0xF9);
     private static readonly Color Muted = Color.FromArgb(0x98, 0xA0, 0xAE);
+    private static readonly Color ChartLine = Color.FromArgb(0x3D, 0xE3, 0xFF);    // as on the report after a game
+    private static readonly Color ChartStutter = Color.FromArgb(0xFF, 0x2F, 0x7D);
 
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -151,6 +154,10 @@ public sealed class OverlayForm : Form
         : _settings.OverlayAccentFromProfile && _s.ProfileColor.A != 0 ? _s.ProfileColor : Color.FromArgb(0x17, 0xC0, 0xEB);
 
     private bool ShowHeader => _settings.HasMetric(OverlayMetric.Profile);
+    private bool ShowChart => _settings.HasMetric(OverlayMetric.FrameChart);
+    // Next to the Frametime number the chart needs no caption; on its own it carries that label itself.
+    private bool ChartLabelled => !_settings.HasMetric(OverlayMetric.FrameTime);
+    private const string ChartLabel = "Frametime";
     // Optional heavier + larger metric labels — improves legibility when the overlay is scaled down.
     // Semibold alone was too subtle against the muted grey, so the toggle uses full Bold at a bumped size.
     private Font LabelFont() => _settings.OverlayBoldText
@@ -339,7 +346,12 @@ public sealed class OverlayForm : Form
         int lvGap = Ceil(labelH * 0.10f), rowGap = Ceil(labelH * 0.60f), colGap = Ceil(labelH * 1.5f);
         var cells = Cells();
         int cols = cells.Count <= 3 ? 1 : 2;
-        int rows = Math.Max(1, (int)Math.Ceiling(cells.Count / (double)cols));
+        // the frametime chart is a full-width band of its own, right under the FPS / Frametime numbers
+        bool chart = ShowChart;
+        int rows = cells.Count == 0 && chart ? 0 : Math.Max(1, (int)Math.Ceiling(cells.Count / (double)cols));
+        int chartAfter = (int)Math.Ceiling(cells.Count(c => c.icon == IconKind.Fps) / (double)cols);
+        int chartCap = chart && ChartLabelled ? labelH + Ceil(labelH * 0.30f) : 0;
+        int chartH = Ceil(labelH * 2.7f), chartBand = chart ? chartCap + chartH : 0;
 
         int cellW = 0;
         foreach (var (ic, label, value) in cells)
@@ -359,9 +371,11 @@ public sealed class OverlayForm : Form
         }
 
         int innerW = Math.Max(cols * cellW + (cols - 1) * colGap, headW);
+        if (chart) innerW = Math.Max(innerW, labelH * 9);
         int headBlock = ShowHeader ? headH + Ceil(labelH * 0.65f) : 0;
         int w = pad + innerW + pad;
-        int h = pad + headBlock + rows * cellH + (rows - 1) * rowGap + pad;
+        int bands = rows + (chart ? 1 : 0);
+        int h = pad + headBlock + rows * cellH + chartBand + (bands - 1) * rowGap + pad;
 
         if (draw)
         {
@@ -384,10 +398,20 @@ public sealed class OverlayForm : Form
             {
                 int col = i % cols, row = i / cols;
                 int cx = pad + col * (cellW + colGap);
-                int cy = y + row * (cellH + rowGap);
+                int cy = y + row * (cellH + rowGap) + (chart && row >= chartAfter ? chartBand + rowGap : 0);
                 DrawIcon(g, cells[i].icon, new RectangleF(cx, cy + (labelH - icon) / 2f, icon, icon), accent, stroke);
                 g.DrawString(cells[i].label, labelF, mutedB, cx + icon + iconGap, cy);
                 g.DrawString(cells[i].value, valueF, whiteB, cx, cy + labelH + lvGap);
+            }
+            if (chart)
+            {
+                int ty = y + chartAfter * (cellH + rowGap);
+                if (ChartLabelled)
+                {
+                    DrawIcon(g, IconKind.Fps, new RectangleF(pad, ty + (labelH - icon) / 2f, icon, icon), accent, stroke);
+                    g.DrawString(ChartLabel, labelF, mutedB, pad + icon + iconGap, ty);
+                }
+                DrawTrace(g, new RectangleF(pad, ty + chartCap, innerW, chartH), labelF);
             }
         }
         return new Size(w, h);
@@ -438,8 +462,29 @@ public sealed class OverlayForm : Form
                 using (var sp = new Pen(Color.FromArgb(48, 255, 255, 255), Math.Max(1f, U)))
                 { int sh = Ceil(rowH * 0.6f); g.DrawLine(sp, x - chipGap / 2, midY - sh / 2, x - chipGap / 2, midY + sh / 2); }
         }
-        for (int i = 0; i < cells.Count; i++)
+        bool chart = ShowChart;
+        int chartAt = cells.Count(c => c.icon == IconKind.Fps);   // right after the FPS / Frametime chips
+        for (int i = 0; i <= cells.Count; i++)
         {
+            if (chart && i == chartAt)
+            {
+                if (ChartLabelled)
+                {
+                    if (draw) DrawIcon(g, IconKind.Fps, new RectangleF(x, midY - icon / 2f, icon, icon), accent, stroke);
+                    x += icon + iconGap;
+                }
+                int cw = uH * 8;
+                if (draw) DrawTrace(g, new RectangleF(x, midY - rowH / 2f, cw, rowH), labelF);
+                x += cw;
+                if (ChartLabelled)
+                {
+                    x += Ceil(uH * 0.25f);
+                    if (draw) g.DrawString(ChartLabel, labelF, mutedB, x, midY - labelH / 2f);
+                    x += Ceil(g.MeasureString(ChartLabel, labelF).Width);
+                }
+                x += chipGap;
+            }
+            if (i == cells.Count) break;
             var (ic, label, value) = cells[i];
             if (draw) DrawIcon(g, ic, new RectangleF(x, midY - icon / 2f, icon, icon), accent, stroke);
             x += icon + iconGap;
@@ -448,8 +493,65 @@ public sealed class OverlayForm : Form
             if (draw) g.DrawString(label, labelF, mutedB, x, midY - labelH / 2f);
             x += Ceil(g.MeasureString(label, labelF).Width) + chipGap;
         }
-        int w = (cells.Count > 0 ? x - chipGap : x) + padH;
+        int w = (cells.Count > 0 || chart ? x - chipGap : x) + padH;
         return new Size(w, h);
+    }
+
+    // The game's frametimes over the last ten seconds (roadmap #8): low and level = smooth, a spike
+    // with a dot = one stutter, a line that moved up and stayed = the game got slower. The panel has
+    // the same size with and without a game, so the overlay does not jump when one starts.
+    private void DrawTrace(Graphics g, RectangleF r, Font noteF)
+    {
+        using (var bg = new SolidBrush(Color.FromArgb(110, 0, 0, 0)))
+        using (var p = RoundPath(r, Ceil(r.Height * 0.10f)))
+            g.FillPath(bg, p);
+
+        if (_s.Trace is not { } t)
+        {
+            using var mb = new SolidBrush(Muted);
+            using var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString("--", noteF, mb, r, mid);
+            return;
+        }
+
+        float px = r.Height * 0.08f, py = r.Height * 0.08f, w = r.Width - 2 * px, h = r.Height - 2 * py;
+        float top = TraceCeiling(t);
+        PointF At(int i) => new(r.X + px + w * i / (t.PeakMs.Length - 1), r.Bottom - py - h * Math.Min(t.PeakMs[i], top) / top);
+
+        // A slice without a frame (a slow game) is skipped, so the line joins the frames around it.
+        // Before a stutter it stays level up to the slow frame: a pause is a jump, not a slope.
+        var pts = new List<PointF>(t.PeakMs.Length);
+        for (int i = 0, last = -1; i < t.PeakMs.Length; i++)
+        {
+            if (float.IsNaN(t.PeakMs[i])) continue;
+            var p = At(i);
+            if (last >= 0 && i - last > 1 && t.PeakMs[i] > t.StutterFromMs) pts.Add(new PointF(At(i - 1).X, pts[^1].Y));
+            pts.Add(p);
+            last = i;
+        }
+        if (pts.Count < 2) return;
+        using (var pen = new Pen(ChartLine, Math.Max(1.2f, r.Height * 0.035f)) { LineJoin = LineJoin.Round })
+            g.DrawLines(pen, pts.ToArray());
+
+        float dot = Math.Max(1.8f, r.Height * 0.065f);
+        using var red = new SolidBrush(ChartStutter);
+        for (int i = 0; i < t.PeakMs.Length; i++)
+            if (t.PeakMs[i] > t.StutterFromMs)
+            {
+                var c = At(i);
+                g.FillEllipse(red, c.X - dot, c.Y - dot, dot * 2, dot * 2);
+            }
+    }
+
+    /// <summary>The chart's full height in ms. At least 33 ms (30 FPS) and twice the usual frame, so a
+    /// smooth game stays a low, level line and small differences are not blown up; it grows to fit a
+    /// spike, but only to 100 ms (or four usual frames), so one loading pause does not flatten the rest.</summary>
+    internal static float TraceCeiling(FrameTrace t)
+    {
+        float max = 0;
+        foreach (float v in t.PeakMs) if (v > max) max = v;
+        float top = Math.Max(33.3f, Math.Max(2f * t.MedianMs, max * 1.15f));
+        return Math.Min(top, Math.Max(100f, 4f * t.MedianMs));
     }
 
     // Minimalist monochrome vector icons (no icon-font dependency; scale with the given rect).
