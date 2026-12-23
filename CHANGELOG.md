@@ -48,7 +48,7 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   release, with fixes until November 2028. GhostDeck now needs the .NET 10 Desktop Runtime instead of .NET 8. Updating
   from 1.47 or 1.48 in the app: if the computer does not have .NET 10 yet, a card offers to install it together with the
   update, to open Microsoft's download page, or to cancel and keep the current version. The download stays one small
-  file, now named `GhostDeck-win-x64-net10.exe` ([FAQ](docs/FAQ.md#why-does-ghostdeck-149-need-net-10)).
+  file, now named `GhostDeck-win-x64-net10.exe` ([FAQ](docs/FAQ.md#why-does-ghostdeck-150-need-net-10)).
 - **Ready for the next .NET move.** Before an update that needs a newer .NET, the app now checks the place Microsoft's
   .NET itself starts from (an install location set in `DOTNET_ROOT` counts too) and needs both parts of the runtime in a
   released version, so a preview build of .NET no longer counts as installed. When Microsoft's .NET installer finishes but

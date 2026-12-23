@@ -382,9 +382,9 @@ dies at once is not detected. If you still run
 a version older than v1.42.0, install this one by hand from the releases page: the updater in older
 versions does not verify what it downloads.
 
-## Why does GhostDeck 1.49 need .NET 10?
+## Why does GhostDeck 1.50 need .NET 10?
 
-GhostDeck runs on Microsoft's .NET Desktop Runtime. Versions 1.35 to 1.48 ran on .NET 8, which Microsoft stopped supporting on 10 November 2026: it keeps working, but gets no more security fixes. From 1.49, GhostDeck runs on .NET 10, Microsoft's long-term support release, which gets fixes until November 2028.
+GhostDeck runs on Microsoft's .NET Desktop Runtime. Versions 1.35 to 1.48 ran on .NET 8, which Microsoft stopped supporting on 10 November 2026: it keeps working, but gets no more security fixes. From 1.50, GhostDeck runs on .NET 10, Microsoft's long-term support release, which gets fixes until November 2028.
 
 What this means for you depends on the version you have:
 
@@ -395,7 +395,7 @@ Your settings, scenes and Dashboard stay as they are: they live in your profile 
 
 ## After updating, a Microsoft window asks me to install .NET instead of starting GhostDeck
 
-That window comes from Microsoft's .NET, not from GhostDeck. It means GhostDeck 1.49 or newer was started on a computer without the **.NET 10 Desktop Runtime (x64)**, for example after downloading the file by hand. Nothing is broken:
+That window comes from Microsoft's .NET, not from GhostDeck. It means GhostDeck 1.50 or newer was started on a computer without the **.NET 10 Desktop Runtime (x64)**, for example after downloading the file by hand. Nothing is broken:
 
 1. Click **Yes** in the window. It opens Microsoft's download page.
 2. Download and install the **.NET Desktop Runtime 10** for **Windows x64**.

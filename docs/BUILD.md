@@ -5,7 +5,7 @@
 > needs an MSI laptop (the EC/WMI interface) and elevation (UAC).
 
 ## Prerequisites
-- .NET 10 SDK (`dotnet --list-sdks` shows a 10.0.x entry), from 1.49.0. The release workflow
+- .NET 10 SDK (`dotnet --list-sdks` shows a 10.0.x entry), from 1.50.0. The release workflow
   pins the exact SDK (`release.yml`); versions 1.35.0 to 1.48.x were built with the .NET 8 SDK.
 
 ## Compile check (fast)

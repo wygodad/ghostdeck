@@ -343,11 +343,11 @@ Every message from the tray is a GhostDeck card (an update, an announcement, the
 ## Download
 
 Grab the latest **`GhostDeck-win-x64-net10.exe`** from the [**Releases**](../../releases) page.
-It's a single file, no install. GhostDeck 1.49.0+ requires the **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** (1.35.0 to 1.48.x: .NET 8) - many machines already have it, and Windows offers the download if it is missing. Run it and approve the UAC prompt (EC access requires administrator).
+It's a single file, no install. GhostDeck 1.50.0+ requires the **[.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)** (1.35.0 to 1.48.x: .NET 8) - many machines already have it, and Windows offers the download if it is missing. Run it and approve the UAC prompt (EC access requires administrator).
 
 > **Updating from 1.47 or 1.48?** The Updates tab does it. If the computer does not have .NET 10 yet, a card offers to install it together with the update, to open Microsoft's download page, or to cancel ([FAQ](docs/FAQ.md#does-ghostdeck-install-anything-on-my-computer)).
 >
-> **Updating from 1.46 or earlier?** Download 1.49.0 by hand from the Releases page. The release file is named differently from 1.49.0 on, so the in-app updater in these versions opens the release page instead of replacing your copy. If the new version does not start and a Microsoft window asks for .NET instead, install the .NET 10 Desktop Runtime from Microsoft's page linked above ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
+> **Updating from 1.46 or earlier?** Download 1.50.0 by hand from the Releases page. The release file is named differently from 1.50.0 on, so the in-app updater in these versions opens the release page instead of replacing your copy. If the new version does not start and a Microsoft window asks for .NET instead, install the .NET 10 Desktop Runtime from Microsoft's page linked above ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 >
 > **Upgrading from v1.34.x or earlier?** Install v1.35.0 or later by hand, as above.
 
