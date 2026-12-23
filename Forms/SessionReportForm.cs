@@ -423,10 +423,18 @@ public sealed class SessionReportForm : Form
         // ---- footer: profile + counters, action buttons on the right ----
         float fy = yFoot + (hFoot - 12 * k) / 2f;
         using (var db = new SolidBrush(Blue)) g.FillEllipse(db, cx, fy + 1 * k, 9 * k, 9 * k);
-        using var footF = Dpi.Font("Segoe UI", 11.5f * k, FontStyle.Bold, GraphicsUnit.Pixel);
-        string foot = (_s.Profile.Length > 0 ? _s.Profile + "  ·  " : "") +
-                      $"{Lang.T("gm_stut")}: {_s.StutterCount:N0}  ·  {Lang.T("gm_frames")}: {_s.Frames:N0}";
-        g.DrawString(foot, footF, mutedB, cx + 14 * k, yFoot + (hFoot - footF.GetHeight(g)) / 2f);
+        // The line ends before the buttons: a long one gets smaller letters, and if that is not enough
+        // it goes without the count of frames (the Gaming tab has it).
+        string footShort = (_s.Profile.Length > 0 ? _s.Profile + "  ·  " : "") + $"{Lang.T("gm_stut")}: {_s.StutterCount:N0}";
+        string footFull = footShort + $"  ·  {Lang.T("gm_frames")}: {_s.Frames:N0}";
+        float footRoom = cw - 14 * k - (screenshot ? 0 : Ce(29 * k) * 4 + Ce(7 * k) * 3 + 10 * k);
+        foreach (var (foot, size) in new[] { (footFull, 11.5f), (footFull, 10.5f), (footFull, 9.8f), (footShort, 11.5f), (footShort, 10f) })
+        {
+            using var footF = Dpi.Font("Segoe UI", size * k, FontStyle.Bold, GraphicsUnit.Pixel);
+            if (g.MeasureString(foot, footF).Width > footRoom && !(foot == footShort && size == 10f)) continue;
+            g.DrawString(foot, footF, mutedB, cx + 14 * k, yFoot + (hFoot - footF.GetHeight(g)) / 2f);
+            break;
+        }
 
         if (!screenshot)
         {

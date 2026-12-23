@@ -19,8 +19,28 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   A card under the list names the eight single files written to most in seven days, each with its program and folder. All
   of it is read from the history the app already keeps; "who writes", the mark and the files need *Track files and
   programs*.
+- **Status → Disks: the last seven days hour by hour.** A card per drive with one square for every hour of the last seven
+  days: the more was written, the brighter the square, in fixed steps from under 100 MB to over 20 GB. Pointing at a
+  square names its day, hour and amount.
+- **Each drive's temperature** on its card in Status → Disks, beside the rate of writing; amber from 70 °C.
+- **Save or copy this view**, a button in Status → Disks: the drives, their days and hours and the programs as a picture
+  (PNG), or the same figures as text in the clipboard, for a report or a forum post. Your Windows user name is replaced
+  by "…" in the folder paths; other folder names are shown as they are.
+- **The disk write alert can watch a whole disk.** A third limit in Settings → Automation, for everything written to one
+  disk since midnight by all programs together: 30, 50, 100, 200, 500 or 1000 GB, off by default. It needs no file
+  tracking; with tracking on, the card also names the three programs that wrote most. Each disk is reported once a day.
+- **A weekly disk summary**, a card for the calendar week that ended: what was written to each disk, the change against
+  the week before, the seven days as bars and the three programs that wrote most. Off by default (Settings → Automation →
+  *Weekly disk summary*); it waits while a game or another full-screen program is open, and *Show last week now* opens it
+  at any time.
+- **What is written to the disks, in the gaming overlay**: a new row *Disk write* in MB/s, all drives together (Settings →
+  Gaming, off by default).
+- **What was written to the disks during a game**, in the report after the game: the amount and the average per second,
+  all drives and all programs together. The JSON and CSV exports have it too (`diskWrittenBytes`, `disk_written_bytes`).
 
 ### Changed
+- **Settings → Automation is about equally long in both columns**: the alerts and the automation pause on the left; the
+  scene schedule, the disk write alert and the weekly summary on the right.
 - **GhostDeck runs on .NET 10.** Microsoft ended support for .NET 8 on 10 November 2026; .NET 10 is its long-term support
   release, with fixes until November 2028. GhostDeck now needs the .NET 10 Desktop Runtime instead of .NET 8. Updating
   from 1.47 or 1.48 in the app: if the computer does not have .NET 10 yet, a card offers to install it together with the
@@ -35,6 +55,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   starting ([FAQ](docs/FAQ.md#after-updating-a-microsoft-window-asks-me-to-install-net-instead-of-starting-ghostdeck)).
 
 ### Fixed
+- **The report after a game no longer writes its last line under the buttons** when the figures are long: the line gets
+  smaller letters, or goes without the number of frames, which Status → Gaming shows.
 - **Check now without a connection says that GitHub could not be reached**, instead of "You're on the latest version".
   Such a check no longer counts as done either, so the next start of the app checks again.
 - **A download that stops halfway ends with an error after a minute without data**, for the update and for Microsoft's

@@ -37,7 +37,8 @@ public sealed partial class StatusPage
         try { bmp.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Png); }
         catch (Exception ex)
         {
-            MessageBox.Show(FindForm(), string.Format(Lang.T("bk_err"), ex.Message), "GhostDeck", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            using var failed = new DiskCard(Lang.T("err"), string.Format(Lang.T("bk_err"), ex.Message));
+            failed.ShowOver(FindForm());
             return;
         }
         using var done = new DiskCard(Lang.T("dw_share_saved"), dlg.FileName + "\n\n" + Lang.T("dw_share_note"));

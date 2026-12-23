@@ -1095,7 +1095,9 @@ public sealed partial class StatusPage
     // wider than a plain message card: its body carries a file path and its second button a whole sentence
     private sealed class DiskAlertForm : GhostCardForm
     {
-        public DiskAlertForm(string body, string skip, Action onDetails) : base("//DISK-WRITE", Lang.T("da_title"), body, Lang.T("da_btn_details"), skip, onDetails) { }
+        public DiskAlertForm(string body, string skip, Action onDetails) : base("//DISK-WRITE", Lang.T("da_title"), Whole(body), Lang.T("da_btn_details"), skip, onDetails) { }
+        // an amount and its unit stay on one line (a space the text does not break at)
+        private static string Whole(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\d) (?=[kMGT]B\b)", "\u00A0");
         protected override int CardWidth => 600;
     }
 

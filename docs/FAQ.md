@@ -480,7 +480,11 @@ Some questions the view answers at a glance:
 - **Is it more than last week?** The percentage under a drive's bars. Next to it: the day the
   drive was written to most.
 - **When does it happen?** The card *At what hour the most is written*, an average day of the last
-  seven.
+  seven, and under it *The last seven days hour by hour*: one square per hour, brighter where more
+  was written. Point at a square to read its day, hour and amount. A grey square means that nothing
+  was written in that hour, or that GhostDeck was not running.
+- **Does the drive get warm while it is written to?** Its temperature stands beside the rate, and
+  turns amber from 70 °C.
 - **Is it my programs or Windows?** The card *Who writes to disk C*. "Program not identified" are
   files too small or too rare to look up, and what no file accounts for.
 - **What is new today?** The mark "new" beside a program that was not among yesterday's ten.
@@ -488,6 +492,11 @@ Some questions the view answers at a glance:
   folder of each.
 
 The last three need *Track files and programs*.
+
+**To show it to somebody**, use *Save or copy this view* under the drives' cards: a picture (PNG) of
+the drives, their days and hours and the programs, or the same figures as text for the clipboard.
+Your Windows user name is replaced by "…" in the folder paths. The names of other folders and of
+programs stay as they are, so look at the picture before you post it.
 
 The switch is off by default because it starts a listening session on Windows' own events about
 disk writes (ETW, the mechanism the FPS counter uses for frames). Nothing is injected into any
@@ -514,20 +523,56 @@ Task Manager's "I/O write bytes" column counts everything a program sends out, n
 
 ## How does the disk write alert work?
 
-It is off until you turn it on in Settings → Automation, and it needs *Track files and programs*,
-because without tracking no program is known. Once a minute GhostDeck adds up what every program
-wrote to each disk in the last hour and since midnight and compares it with two limits (5 GB an
-hour and 20 GB a day unless you change them; 0 turns a limit off). The program furthest above its
-limit is reported once, and not again the same day. When the program behind a file is not known,
-the folder is named instead.
+It is off until you turn it on in Settings → Automation. It watches two different things.
 
-The message says who wrote how much to which disk and names the file written to most. It comes
+**One program.** Once a minute GhostDeck adds up what every program wrote to each disk in the last
+hour and since midnight and compares it with two limits (5 GB an hour and 20 GB a day unless you
+change them; 0 turns a limit off). The program furthest above its limit is reported once, and not
+again the same day. When the program behind a file is not known, the folder is named instead. This
+part needs *Track files and programs*, because without tracking no program is known.
+
+**A whole disk.** *Daily limit, whole disk* is for everything written to one disk since midnight, by
+all programs together. It catches a day on which ten programs each wrote a little. It is off until
+you pick an amount, works without file tracking, and reports each disk once a day. With tracking on,
+the card also names the three programs that wrote most.
+
+The message about a program says who wrote how much to which disk and names the file written to
+most. It comes
 as the on-screen message, as a card and as a line in the change history. The card has *Show
 details* (opens Status → Disks) and *Don't alert for this program*; the same exception can be
 made from the ⋯ menu of a row on Status → Disks, or in the settings, where *+ Add* offers the
-programs seen writing in the last thirty days. The alert stops nothing and sends nothing.
+programs seen writing in the last thirty days. The card about a whole disk has *Alert settings* in
+that place, since there is no program to leave out. The alert stops nothing and sends nothing.
 
 ![The alert's card](images/disks_alert_card.png)
+
+![The card for a whole disk](images/disks_alert_disk_card.png)
+
+## Can GhostDeck sum up the week's disk writes for me?
+
+Yes, if you turn it on: Settings → Automation → *Weekly disk summary* → *Show the card every week*.
+After a calendar week ends (Monday to Sunday) one card shows how much was written to each disk, how
+that compares with the week before, the seven days as bars and the three programs that wrote most.
+It takes no focus, waits while a game or another full-screen program is open, and comes once for a
+week. The first card is about the week in which you turned it on. *Show last week now* opens it at
+any time. The card's second button turns it off for good.
+
+Two things to know when reading it. The figures cover the time GhostDeck was running. And programs
+are named only while *Track files and programs* is on (Status → Disks); without it the card has the
+disks and their days.
+
+![The weekly card](images/disks_week_card.png)
+
+## What does "disk written" mean in the overlay and in the report after a game?
+
+The overlay's *Disk write* row (Settings → Gaming, off by default) is what is being written to all
+drives together right now, in MB/s, averaged over three seconds. The report after a game has the
+amount written from the game's start to its last frame, and the average per second. Both come from
+the drives' own counters, so they include everything that ran in that time: the game, its shader
+cache, a recording, a download in the background and Windows itself. To see which program it was,
+open Status → Disks with *Track files and programs* on.
+
+![The report after a game with what was written to the disks](images/gaming_session_popup_disk.png)
 
 ## What does GhostDeck send, and why? (anonymous statistics)
 

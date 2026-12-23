@@ -1541,6 +1541,10 @@ whether they are there.
   and `frametimeHistogram1ms`; CSV columns `median_frametime_ms`, `p95_frametime_ms`,
   `p01_low_fps`, `frametime_hist_1ms` (the 51 bins in one cell, separated by `;`). Decimals use a
   dot regardless of the Windows language.
+- **Disk writes** during the game are a line of their own under the histogram (§91.10).
+- **The last line** of the popup (profile, stutters, frames) ends before the four buttons: it is
+  measured, takes smaller letters when it is too long, and goes without the count of frames when
+  that is not enough either.
 
 ### 29.2 FPS snapshot shortcut (roadmap #35)
 
@@ -1764,6 +1768,9 @@ from ten mockups - sub-tabs like the Status page, with icons and a tile start pa
 - Group assignment: General = Appearance, Interface, Application icon; Power = Power + Display;
   Notifications = alerts/OSD; Hotkeys = shortcuts; System = Startup & tray, Updates, Tray
   menu, Backup.
+- (1.50) Automation has two columns of about the same height: the alerts and the automation pause on
+  the left, the scene schedule, the disk write alert (§91.5) and the weekly disk summary (§91.9) on
+  the right.
 - (v1.37) The Notifications group is now **Automation** (title key `set_sub_auto`, glyph E9F5
   Processing; the constant is still `SubNotif`): it holds the alerts card and the scene
   schedule, which moved here from Power. Power = Windows power alone in the left column (it
@@ -1967,6 +1974,7 @@ All three stay inside the project's "no kernel driver" rule - plain WMI, admin o
 
 `OverlayMetric` gained `SsdTemp = 65536` and `BatteryTime = 131072`; `OverlaySample` carries
 both values from `BuildOverlaySample` so a refused EC read still leaves OS-side metrics intact.
+(`OverlayMetric.DiskWrite`, bit 21, "Disk write" in MB/s, is described in §91.10.)
 
 ## 39. Telemetry-only mode: MSI WMI sensor blocks (v1.24.x, issue #48)
 
@@ -5443,13 +5451,13 @@ connected)" (`ArchiveSums`). The per-drive list shows connected drives only.
 
 ### 91.4 The view
 
-One card per drive: the rate now, the last hour as a line with its caption and its highest
+One card per drive: the rate now and the drive's temperature, the last hour as a line with its caption and its highest
 minute, the last hour / today / since new, seven days as bars, the drive's wear, and a sentence on
 the endurance left. Under the cards a line says what the three colours of a day's figure mean:
 up to 30 GB, 30 to 100 GB, above (`DayTypicalBytes`, `DayHighBytes`). These are levels of "how
 much", not a verdict on the drive.
 
-![Status → Disks: a card per drive, the legend of the levels, the average day, who writes to each drive](images/disks_view.png)
+![Status → Disks: a card per drive, the legend of the levels, the average day, the last seven days hour by hour](images/disks_view.png)
 
 ![The same view in the light theme](images/disks_view_light.png)
 
@@ -5460,9 +5468,20 @@ there already; nothing more is counted or stored for them.
 
 ![The six parts added after 1.48, each with a number and a frame](images/disks_new_parts.png)
 
+1.50 added to the view the temperature, the week map and the button that makes a picture or a text of
+it, all three below; to the alert the limit for a whole disk (§91.5); and outside the view the weekly
+card (§91.9) and the writes in the gaming overlay and in the report after a game (§91.10).
+
 The main parts of the view and its three Dashboard widgets (§91.6) on one sheet:
 
-![Six pictures on one sheet: the drives, the average day and who writes, the widgets, the programs, the single files, one week back](images/disks_overview.png)
+![Eight pictures on one sheet: the drives, the week map, the average day, the widgets, the programs, who writes, the single files, one week back](images/disks_overview.png)
+
+**The temperature** (`DrawDiskTemp`) stands at the card's right edge on the line of "writing now": a
+drive warms up when it is written to, so the two are read together. It is the reading the Status
+rings use (`Perf.DiskTemp`, by the number Windows gives the drive), taken from what is already in
+memory, so the view waits for no drive. Amber from 70 °C, as for the drives in the other views. A
+drive that reports none has nothing there. Where the word "temperature" would run into the rate (a
+narrow card, a long language), the figure stands alone.
 
 **The bars** show seven days, the newest last. Two arrows in their caption move the window by
 seven days at a time; the caption then names the days ("16.11 - 22.11"), and "Today" brings the
@@ -5521,6 +5540,29 @@ off; the hour that is running is left out, since it is not over. A history young
 from the second day on: one day is no average. It works with file tracking off, the hours come
 from the drive's counter.
 
+**The week map** (`DiskWrites.WeekHours`, the card "The last seven days hour by hour"), a card per
+connected drive: seven days down, twenty-four hours across, one square per hour. It shows what the
+average day cannot: whether the busy hour is every day's or one evening's.
+
+- *The steps* are fixed amounts (`DiskMapFrom`: up to 100 MB, 1, 5, 20 GB and above) and not parts of
+  the drive's own highest hour, so one colour means one amount on every drive, in every week and in a
+  picture somebody else sends. One hue from pale to full, mixed from the accent and the card's colour,
+  so both themes keep the order.
+- *A grey square* means nothing was counted: nothing was written, or GhostDeck was not running. The
+  history does not tell the two apart, and the line under the heading says so. The hours of today that
+  have not begun have no square.
+- *The line above the squares* names the highest hour of the seven days. With the pointer on a square
+  it names that square instead, in the accent colour, and the square gets a frame (`DiskMapMouse`,
+  `DrawDiskMapCursor`): painted over the page's buffer, with only that map's part of the canvas
+  repainted.
+- *The days* stand in two columns, name and date, each as wide as its widest text, so the dates are
+  under each other in every language.
+- The figures come from the drive's counter, so the map works with file tracking off. A drive with
+  nothing counted in the seven days has no map. Clock hours are kept for seven days (§91.2), so the
+  map does not follow the arrows of the bars into earlier weeks.
+
+![The last seven days hour by hour on two drives, one square pointed at](images/disks_week_map.png)
+
 **Who writes to a drive** (`DiskWrites.Who`), a card per drive with file tracking on: a bar of
 three parts of what the drive's own counter says for the last seven days.
 
@@ -5535,7 +5577,7 @@ sum is the total, files without a known program included. A drive with less than
 be the largest one, as in the list below: a program is known only for a file that has written
 enough to be looked at in a full window (§91.1).
 
-![The average day with its highest hour, and a card per drive with who writes to it](images/disks_hours_who.png)
+![The average day with its highest hour, the week map, and a card per drive with who writes to it](images/disks_hours_who.png)
 
 **Endurance left** (`DiskLifeText`) comes from the drive's own figures: it has used *w* percent
 after *T* written, so the rest is *T* × (100 − *w*) / *w*. It is shown from 3 percent of wear up.
@@ -5593,7 +5635,28 @@ small files whose names are not kept. The menu behind "···" is the one of a f
 
 ![Eight files, each with the program that writes it, its folder and its seven days](images/disks_single_files.png)
 
-**The figures of whole days** (under the bars, the average day, who writes, the single files,
+**Save or copy this view** (`UI/StatusDisksShare.cs`), a button in the row under the drives' cards with a
+menu of two lines:
+
+- *Save as a picture (PNG)*: the drives' cards, the average day, the week map, who writes, and the
+  programs of the range picked above the list. It is drawn by the page's own `LayoutDisks`, told to
+  start lower and to leave out what can be clicked (`_diskShotTop`), so the picture cannot drift from
+  the page. The theme and the width are the page's. The drawing goes to a memory surface of the
+  screen's kind and is copied from there: text drawn straight on a bitmap has its edges mixed with
+  black, which shows in the light theme.
+- *Copy as text*: the same figures as lines beginning with "- ", a list on GitHub and readable
+  anywhere else.
+
+Both begin with a line that lets them stand on their own: GhostDeck's version, the laptop, the
+firmware, the date and time. In folder paths the folder under `Users` becomes "…", and so does the
+account's name wherever else it stands as a word, as in "OneDrive - Name" (`HideUser`). Other folder
+names, the names of programs and the drives' models are left as they are, and the card shown afterwards
+says so. The list of folders, the single files and the card "Stored data" are in neither. Nothing is
+sent: the picture is a file where the user puts it, the text is in the clipboard.
+
+![The picture the button saves](images/disks_saved_picture.png)
+
+**The figures of whole days** (under the bars, the average day, the week map, who writes, the single files,
 yesterday's ten) change slowly, so the view asks the engine for them at most every ten seconds
 (`DiskSlowNow`), and both passes of a refresh, the height and the drawing, use the same answer.
 "Delete" empties them at once.
@@ -5610,9 +5673,10 @@ model and "(not connected)". "Current" is the current file with its spare copy (
 
 ### 91.5 The alert
 
-Off by default (`AppSettings.DiskAlertEnabled`), set in Settings → Automation, and working only
-while files are tracked: without tracking no program is known. The card there says so in an amber
-line when tracking is off.
+Off by default (`AppSettings.DiskAlertEnabled`), set in Settings → Automation. Its two limits for one
+program work only while files are tracked: without tracking no program is known. The card there says so
+in an amber line when tracking is off. The limit for a whole disk, at the end of this section, needs no
+tracking.
 
 **What is compared.** Once a minute the worker adds up, for every program and every disk, what
 the program wrote to that disk in the last hour and today (`CheckAlert`). A file whose program is
@@ -5622,7 +5686,8 @@ compared with two limits, one for the last hour and one for today (`DiskAlertHou
 `DiskAlertDayGb` 20; 0 turns a limit off). A limit is about one program on one disk, like the
 levels of the view, so the report can name a disk and every figure in it is of that disk and of
 one window. "Today" is the calendar day, the same day the list shows, not the last 24 hours; the
-setting is labelled "Daily limit (from midnight)". The settings reach the engine as one object
+settings are labelled "Limit for one hour, one program" and "Daily limit, one program (from
+midnight)". The settings reach the engine as one object
 swapped whole (`AlertConfig`), so a check never sees a new limit with the old list, and a check
 that finds the alert switched off reports and remembers nothing. A program's name is one program
 however it is spelled: the sums, the memory of reports and the exceptions all compare it without
@@ -5653,6 +5718,20 @@ When both limits are passed, the report speaks of the last hour.
 `DiskWrites.Alert` is raised on the worker thread; `TrayContext.OnWriteAlert` posts it to the
 window thread and turns it into what the user chose: the on-screen message, the card, and always
 a line in the change history (`ChangeSource.Disk`). Nothing is stopped and nothing is sent.
+
+**A whole disk** (`AppSettings.DiskAlertDiskGb`, "Daily limit, whole disk (from midnight)": 30, 50, 100,
+200, 500 or 1000 GB; 0 = off, the default). The limits above are about one program, so a day on which
+ten programs each write a little passes them unseen. This one compares what the drive's own counter
+says was written to it since midnight, by everything together (`CheckDiskLimit`, in the same minute's
+pass). It therefore works with file tracking off and knows no exceptions. A disk is reported once a
+day, remembered by its identity and not by its number (`"D|…"` in `_alerted`, kept in the history file
+like the other reports), so neither a restart nor a drive that comes back under another number repeats
+it; at midnight it is forgotten. The report (`WriteAlert.DiskLimit` above 0) names the disk, the amount
+and the limit, and with tracking on the three programs that wrote most to that disk today
+(`WriteAlert.Top`). It takes the same three ways: the on-screen message, the card, the line in the
+change history. The card's second button is "Alert settings", since there is no program to leave out.
+
+![The card for a whole disk: the amount, the limit, the three programs that wrote most](images/disks_alert_disk_card.png)
 
 **What stays on the computer and what a report takes.** The alert's line in the change history
 holds the program's name and the file's path, and the list of exceptions holds folder paths; both
@@ -5691,7 +5770,7 @@ guess a name; its last line asks for a name or a folder path by hand (`AddDiskAl
 row menus' "settings" line opens Settings → Automation, brings the alert's card into view and
 flashes it (`MainDeps.OpenDiskAlertSettings`, `SettingsPage.FocusDiskAlert`).
 
-![Settings → Automation: the alert's card with its limits and the list of exceptions](images/disks_alert_settings.png)
+![Settings → Automation: the alert's card with its three limits and the list of exceptions, and the weekly summary](images/disks_alert_settings.png)
 
 ### 91.6 The Dashboard widgets
 
@@ -5741,6 +5820,12 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
 ### 91.7 Known limits
 
 - A file's last hour is 12 cells of five minutes, a drive's is 60 minutes.
+- The week map cannot tell an hour without writes from an hour in which GhostDeck was not running, and
+  it does not go further back than seven days.
+- 1.50's additions were checked in the isolated probe (the hours of the map, the borders of the week,
+  the turn of the year, the alert across a restart and midnight, old saved games) and in the preview
+  tool. The weekly card arriving by itself on a Monday, and a whole disk's limit passed on a real
+  machine, have not been seen yet.
 - The program of a file is the first one seen writing to it; bytes are not split between programs.
 - A registry file of one user and of another are told apart only by the pattern of the hive's
   name.
@@ -5799,9 +5884,67 @@ panel are `core.diskToday`, `core.diskHours`, `core.diskTop` in the panel's `WID
 | --- | --- |
 | counters, session, books, files, archive, export, clearing, the programs, the alert's check | `Core/DiskWrites.cs` |
 | the view, the week slide, the alert's card | `UI/StatusDisks.cs` (drawn on the Status canvas), the sub-tab in `UI/StatusPage.cs` |
-| the figures under the bars, the average day, who writes, the single files | `UI/StatusDisksCards.cs`; the columns with rounded tops: `Theme.FillBar` (`UI/Theme.cs`), used by the widgets too |
+| the button "Save or copy this view", its picture and its text | `UI/StatusDisksShare.cs` |
+| the weekly card (§91.9) | `Forms/DiskWeekForm.cs`, `DiskWrites.Week`, `TrayContext.CheckDiskWeek`, `SettingsPage.BuildDiskWeek` |
+| the writes in the overlay and in a game's report (§91.10) | `DiskWrites.WritingNow`, `DiskWrites.WrittenTotal`; `Forms/OverlayForm.cs`; `Core/FpsMonitor.cs`, `Forms/SessionReportForm.cs`, `Core/GameSessions.cs` |
+| the time the history and its views go by | `Core/Clock.cs`: Windows' own clock; the preview tool and the probe can move it, the app never does |
+| the figures under the bars, the temperature, the average day, the week map, who writes, the single files | `UI/StatusDisksCards.cs`; the columns with rounded tops: `Theme.FillBar` (`UI/Theme.cs`), used by the widgets too |
 | the Dashboard widgets | `UI/Dash/Widgets/DiskWidgets.cs`, registered in `UI/Dash/DashRegistry.cs` |
 | the alert's settings | `SettingsPage.BuildDiskAlert` (Settings → Automation), the chips in `UI/Controls/ChipList.cs` |
-| the switches | `AppSettings.DiskTrackFiles` (off by default), `DiskWeeksTogether`, `DiskAlert*`; `TrayContext` starts and stops the engine, hands it the alert's limits and keeps both in step with imported settings |
-| texts | `Core/Lang.cs`, keys `dw_*` (the view) and `da_*` (the alert) |
+| the switches | `AppSettings.DiskTrackFiles` (off by default), `DiskWeeksTogether`, `DiskAlert*`, `DiskWeekCard`; `TrayContext` starts and stops the engine, hands it the alert's limits and keeps both in step with imported settings |
+| texts | `Core/Lang.cs`, keys `dw_*` (the view), `da_*` (the alert) and `dwk_*` (the weekly card) |
 | test log | `%AppData%\GhostDeck\disk-writes.log`, written by builds x.y.90 and up; at 2 MB it becomes `disk-writes.log.old` and a new one starts |
+
+### 91.9 The weekly card
+
+One card for the calendar week that ended, Monday to Sunday (`DiskWeekForm`, tag `//DISKS`). Off by
+default: Settings → Automation → "Weekly disk summary" → "Show the card every week"
+(`AppSettings.DiskWeekCard`).
+
+![The weekly card: one disk with its week, the three programs that wrote most](images/disks_week_card.png)
+
+**What it shows.** For every connected disk with writes in that week: the total, the change against the
+week before in percent, and the seven days as bars in the colours of the bars in the view, up to 30 GB,
+30 to 100 GB, above. Below, the three programs that wrote most to all disks together, with the length of
+a bar for each. When the history does not reach back over the whole week before, the card says that there
+are no figures for it instead of a percentage. With file tracking off it says where to turn it on.
+Everything is read from the history that is there already (`DiskWrites.Week`), the days from the file or
+the archive like the bars in the view; the programs are those of files still kept one by one.
+
+**When it comes** (`TrayContext.CheckDiskWeek`): from two minutes after the start, checked once a minute,
+once for each week. The Monday of the last week shown is kept in `AppSettings.DiskWeekShown`, which stays
+on the computer and is not taken over from an imported settings file. It waits
+
+- while Windows says that a full-screen program, a presentation or the locked screen is in front
+  (`SHQueryUserNotificationState` 1 to 4),
+- while an alert's card is open,
+- when the history file could not be read in this run (§91.3); the week is then not marked as shown and
+  the card comes in a run that can read it.
+
+A week in which nothing was counted is marked as shown without a card. Turning the switch on marks the
+last ended week as shown, so the first card is about the week that is running, not about one from before.
+The card takes no focus and stays until it is closed.
+
+**Its buttons.** "Show details" opens Status → Disks, "Stop showing this card" turns the switch off.
+"Show last week now" in the settings opens the same card at once; its second button then only closes it,
+and a week without figures gets a card that says so.
+
+### 91.10 In the gaming overlay and in the report after a game
+
+**The overlay's row** "Disk write" (`OverlayMetric.DiskWrite`, bit 21, off by default, chosen in
+Settings → Gaming): what is being written to all connected drives together, over the engine's last three
+seconds (`DiskWrites.WritingNow`). It is written in MB/s up to a gigabyte, so the unit does not change
+from one second to the next. The label stays in English like the other labels of the overlay. The sample
+asks for the figure only while the row is switched on.
+
+![The overlay with every item on, "Disk write" among them](images/overlay_items.png)
+
+**The report after a game** has the line "DISK WRITTEN 12.4 GB · AVG 4.4 MB/s": what was written to all
+drives from the game's start to its last frame (`GameSession.DiskBytes`), and the average over that time.
+The figure is the difference of two readings of one counter that only grows (`DiskWrites.WrittenTotal`),
+so a drive plugged in or taken out during the game does not make it negative. It counts everything that
+ran in that time, not the game alone. The line is absent when the counters had not answered yet at the
+game's start, and in games saved by an earlier version (`DiskBytes` = -1). JSON: `diskWrittenBytes` (null
+when not known); CSV: a last column `disk_written_bytes` (empty when not known).
+
+![The report after a game: average FPS, 1 % low, frame pacing, what was written to the disks](images/gaming_session_popup_disk.png)

@@ -959,7 +959,7 @@ public sealed partial class SettingsPage : ThemedPage
             return ap;
         }
         _buildPause = BuildPause;
-        _gRight[SubNotif].Add(_pauseCard = BuildPause());
+        _pauseCard = BuildPause();   // placed under the alerts, below
 
         // Scene schedule: different settings for work hours, nights and weekends. Rules are
         // edited in a small dialog; the card alone is rebuilt after a change.
@@ -1319,9 +1319,12 @@ public sealed partial class SettingsPage : ThemedPage
             RefreshTiles();
         };
         alerts.AddRow("", alertsReset);
+        // two columns of about the same height: the alerts and the pause on the left; the schedule
+        // (added above) and the two cards about the disks on the right
         _gLeft[SubNotif].Add(alerts);
-        _gLeft[SubNotif].Add(_daCard = BuildDiskAlert());
-        _gLeft[SubNotif].Add(BuildDiskWeek());
+        _gLeft[SubNotif].Add(_pauseCard);
+        _gRight[SubNotif].Add(_daCard = BuildDiskAlert());
+        _gRight[SubNotif].Add(BuildDiskWeek());
         // (the game-session report options live in the Gaming-overlay panel, next to the feature)
 
         var upd = new CardSection(Lang.T("set_grp_updates"), "");

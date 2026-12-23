@@ -2888,7 +2888,7 @@ internal static unsafe class DiskWrites
             d.Minutes[12] = 9_000_000; d.Minutes[44] = 14_000_000;
             long[] hours = { 11_000, 13_700, 7_100, 14_900, 9_400, 6_200, 12_300, 8_200, 7_000, 18_700, 4_600, 4_700 };
             for (int i = 0; i < hours.Length; i++) c.Hours[HourKey(now.AddHours(-(hours.Length - 1 - i)))] = hours[i] * 1_000_000L;
-            d.Hours[HourKey(now)] = 23_000_000_000;
+            d.Hours[HourKey(now.Date.AddHours(Math.Max(0, now.Hour - 3)))] = 23_000_000_000;   // the game was downloaded three hours ago
             // the six days before today, so the seven-day bars show all three levels
             long[] earlier = { 96, 41, 22, 157, 18, 27 };
             // each spread over the hours of a day the way a day goes: little at night, most around midday (the parts are of 100)
@@ -2936,13 +2936,13 @@ internal static unsafe class DiskWrites
             F(@"C:\Users\Alex\ntuser.dat.LOG1", "System", 0.01, 0.12);
             F(@"C:\Users\Alex\AppData\Roaming\Opera Software\*", "", 0.04, 0.5);
             F(SmallPath, "", 0.1, 3.4);
-            // disk D: a game being downloaded, most of its files no longer kept one by one
-            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_016.vpk", "steam", 0.80, 0.80, 0);
-            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_015.vpk", "steam", 0.64, 0.64, 0);
-            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_002.vpk", "steam", 0.59, 0.59, 0);
-            F(@"D:\Gry\SteamLibrary\steamapps\downloading\*", "", 20.5, 20.5, 0);
-            F(@"D:\$LogFile", "", 0.03, 0.03, 0);
-            F(@"D:\$Mft", "", 0.02, 0.02, 0);
+            // disk D: a game that was downloaded, most of its files no longer kept one by one
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_016.vpk", "steam", 0.006, 0.80, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_015.vpk", "steam", 0.005, 0.64, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\362890\bms\bms_maps_002.vpk", "steam", 0.004, 0.59, 0);
+            F(@"D:\Gry\SteamLibrary\steamapps\downloading\*", "", 0, 20.5, 0);
+            F(@"D:\$LogFile", "", 0.005, 0.03, 0);
+            F(@"D:\$Mft", "", 0.003, 0.02, 0);
             _reg.Clear();
             void R(string hive, string program, long ops, string key)
             {

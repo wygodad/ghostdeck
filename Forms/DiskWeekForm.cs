@@ -16,9 +16,9 @@ internal sealed class DiskWeekForm : GhostCardForm
     private readonly DateTime _monday;
     private readonly bool _tracked;
 
-    // the colours of a day's level on the cards' fixed dark ground: ordinary, a lot, very much
-    private static readonly Color Ordinary = Color.FromArgb(0x46, 0xC9, 0x7B);
-    private static Color Level(long day) => day > DiskWrites.DayHighBytes ? SoftRed : day > DiskWrites.DayTypicalBytes ? Amber : Ordinary;
+    // a day's level in the colours of the bars in Status → Disks (Theme's dark set: a card is dark in both themes)
+    private static readonly Color Ordinary = Color.FromArgb(0x61, 0xE7, 0xA4), VeryMuch = Color.FromArgb(0xFF, 0x2F, 0x7D);
+    private static Color Level(long day) => day > DiskWrites.DayHighBytes ? VeryMuch : day > DiskWrites.DayTypicalBytes ? Amber : Ordinary;
 
     /// <param name="tracked">Files are tracked, so programs can be named; without it the card says what is missing.</param>
     /// <param name="onStop">The second button: no such card any more. null = the card was asked for from Settings, and the button only closes it.</param>
@@ -117,7 +117,7 @@ internal sealed class DiskWeekForm : GhostCardForm
                     float lineY = y + (rowH - textF.GetHeight(g)) / 2f;
                     using (var b = new SolidBrush(White)) g.DrawString(StatusPage.ProgramName(p.Program), textF, b, new RectangleF(x, lineY, nameW, rowH), oneLine);
                     using (var path = RoundPath(new Rectangle(Ce(x + barX), Ce(y + (rowH - barH) / 2f), Math.Max(Ce(barH), (int)(barRoom * p.Bytes / most)), Ce(barH)), Ce(barH / 2f)))
-                    using (var fill = new SolidBrush(Fill))
+                    using (var fill = new SolidBrush(Cyan))   // like the share bars of the list in Status → Disks
                         g.FillPath(fill, path);
                     string size = StatusPage.DiskSize(p.Bytes);
                     Text(size, textF, White, x + width - W(size, textF), lineY);
