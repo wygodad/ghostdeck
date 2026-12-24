@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270128,
+  "dataVersion": 20270129,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -7010,7 +7010,7 @@
       "prefixes": [
         "158KEMS1"
       ],
-      "tier": "Experimental",
+      "tier": "Tested",
       "shiftMode": "0xF2",
       "fanMode": "0xF4",
       "chargeCtrl": "0xEF",
@@ -7054,6 +7054,7 @@
         ]
       },
       "added": "2026-06-29",
+      "tested": "2026-12-24",
       "recipes": {
         "Silent": [
           "0xF2=0xC1",

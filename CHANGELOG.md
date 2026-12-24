@@ -74,6 +74,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Bravo 15 B5DD: the backup path test passed and the fan-curve editor is on** (model database 20270128) - @merdow's
   test ([#453](../../issues/453)): every profile read back as written, Super Battery at 61 % of Extreme's work, and the
   fan followed the raised table (about 2300 to 5100 rpm).
+- **Bravo 15 B5DD is a tested model** (model database 20270129) - after the passed path test @merdow confirmed the two
+  things the test cannot measure ([#453](../../issues/453)): Silent is clearly quieter than Balanced under a light
+  load, and switching profiles is stable. The 70th tested model.
 
 ## [1.50.0] - 2026-12-23
 

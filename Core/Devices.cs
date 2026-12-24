@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270128;
+    public const int DataVersion = 20270129;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2411,9 +2411,11 @@ public static class Devices
         //   Path test PASSED on 23 Dec 2026 (issue #453, app 1.50.0, no MSI software running):
         //   every profile read back as written right after the write and after the hold, Super
         //   Battery's C2 / 0D included, the original state confirmed afterwards, Super Battery
-        //   61 % of Extreme's work (1989 vs 3244 MHz). Tested once the owner confirms the two
-        //   checks the test cannot make.
-        new() { Name = "MSI Bravo 15 B5DD", FirmwarePrefixes = new[] { "158KEMS1" }, Tier = Tier.Experimental,
+        //   61 % of Extreme's work (1989 vs 3244 MHz).
+        //   TESTED (issue #453): on 23 Dec 2026 the owner confirmed the two checks the path test
+        //   cannot make - Silent clearly quieter than Balanced under a light load, and switching
+        //   stable.
+        new() { Name = "MSI Bravo 15 B5DD", FirmwarePrefixes = new[] { "158KEMS1" }, Tier = Tier.Tested,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks,   // block report in issue #453
                 // Fan curve VERIFIED by the same path test: with every speed slot of the CPU table
