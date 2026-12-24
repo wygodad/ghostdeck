@@ -12,7 +12,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   frames the FPS counter already collects ([TECHNICAL.md §29.4](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **A crosshair or a scene for each game** (roadmap #1 and #120): Settings → Gaming → *Games*. Add a game, pick a crosshair
   or a scene for it, and it comes on by itself when the game starts. After the game the laptop goes back to what was on
-  before; for a scene there is a switch per game that turns this off. Games are picked from the ones played recently, the
+  before: the settings the scene changed go back, the rest stays as you left it. For a scene there is a switch per game
+  that turns this off. Games are picked from the ones played recently, the
   installed ones (Steam, GOG, Epic, Ubisoft, EA, Battle.net and your own folders, only after you agree), the programs
   running now, or a file ([TECHNICAL.md §92](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **A crosshair button in the report after a game**: amber, with *Pick a crosshair* above it, while the game has none. One
@@ -44,9 +45,16 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 - **A profile or a fan curve picked while Fan Boost runs now stays after it.** Switching Fan Boost off put back the fan
   mode from before it, so Silent picked in the meantime lost its quiet fans and its power limit, although GhostDeck still
-  showed Silent. The same happened with a curve switched on during Fan Boost.
+  showed Silent. The same happened with a curve switched on during Fan Boost, and with a profile another program set.
 - **Closing GhostDeck during a fan test waits until the fans are back.** The measurement on the *Fan curve* page and the
-  check of the second fan table put the fan curve back when they end; the program could be gone before they did.
+  check of the second fan table put the fan curve back when they end; the program could be gone before they did. The
+  profile the test had to leave, Silent for example, comes back too, and an update installed from the *Updates* tab waits
+  the same way.
+- **A scene switches HDR on every display and the microphone on every device it is meant for.** With two HDR displays and
+  one of them already on, the other one stayed off.
+- **A curve assigned to a profile that the laptop refuses is named in the change history**, instead of being left out
+  without a word.
+- **The profile from before sleep does not replace one you pick in the first seconds after waking the laptop.**
 - **The battery time disappears as soon as you plug in the charger**, in the overlay, on Status and in the tray icon's
   text. It stayed for up to 15 seconds.
 - **The overlay opens also when the laptop does not answer at that moment.** It then shows dashes and fills in with the
@@ -54,8 +62,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - **The diagnostic package leaves out the games and the paths**: `settings.json` in the package says how many games there
-  are, not which ones or where they are installed. The lines about games in the change history lose their text, and the
-  error log goes in without file and folder paths.
+  are, not which ones or where they are installed. The lines about games in the change history lose their text, the file
+  name of an FPS snapshot loses the game's name, and the error log goes in without file and folder paths.
 - **Ten more owners in the model credits** (model database 20270127) - their captures or power tests confirmed how
   GhostDeck's profiles work on their laptops: @Sheidy007 (Stealth 17 Studio A13VI, [#82](../../issues/82) /
   [#83](../../issues/83)), @remi-scarlet-1 and @robynny169 (Stealth 16 AI Studio A1VFG, [#96](../../issues/96) /

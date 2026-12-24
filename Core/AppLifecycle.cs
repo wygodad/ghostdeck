@@ -98,7 +98,36 @@ public static class AppLifecycle
     /// account's name, and in the search for games the games themselves.
     /// </summary>
     internal static string WithoutPaths(string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text, @"(?:\b[A-Za-z]:[\\/]|\\\\)(?:[^'""<>|?*\r\n]|'(?=\w))*?(?='(?!\w)|[""<>|?*\r\n]|:line \d|$)", "(path)");
+        System.Text.RegularExpressions.Regex.Replace(text, @"[^\r\n]+", line => LineWithoutPaths(line.Value));
+
+    private static readonly System.Text.RegularExpressions.Regex PathStart = new(@"\b[A-Za-z]:[\\/]|\\\\");
+
+    // A name can hold spaces, commas and apostrophes, so where a path ends is only certain at a double
+    // quote and at a colon. In single quotes it ends at the last one of the line; without quotes
+    // everything up to a colon, or to the end of the line, goes. Rather too much than half a name.
+    private static string LineWithoutPaths(string line)
+    {
+        var sb = new System.Text.StringBuilder();
+        int at = 0;
+        while (PathStart.Match(line, at) is { Success: true } m)
+        {
+            sb.Append(line, at, m.Index - at).Append("(path)");
+            char before = m.Index > 0 ? line[m.Index - 1] : ' ';
+            int end = -1;
+            if (before == '\'')
+            {
+                for (int i = line.Length - 1; i > m.Index && end < 0; i--)
+                    if (line[i] == '\'' && (i + 1 == line.Length || !char.IsLetterOrDigit(line[i + 1]))) end = i;
+                if (end > 0 && line.IndexOfAny(new[] { '\\', '/' }, end) >= 0) end = -1;   // the path goes on behind it
+            }
+            else
+                for (int i = m.Index + 2; i < line.Length && end < 0; i++)
+                    if (line[i] == '"' || line[i] == ':' && before != '"' && (i + 1 == line.Length || line[i + 1] is not ('\\' or '/'))) end = i;
+            if (end < 0) return sb.ToString();
+            at = end;
+        }
+        return sb.Append(line, at, line.Length - at).ToString();
+    }
 
     /// <summary>Swallow a transient failure, record anything else. Never throws.</summary>
     /// <param name="paths">False = the entry is written without file and folder paths.</param>
@@ -110,7 +139,7 @@ public static class AppLifecycle
             Directory.CreateDirectory(AppSettings.Dir);
             if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes) File.Delete(LogPath);
             File.AppendAllText(LogPath,
-                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] {(paths ? ex.ToString() : WithoutPaths(ex.ToString()))}{Environment.NewLine}{Environment.NewLine}");
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{where}] (0x{ex.HResult:X8}) {(paths ? ex.ToString() : WithoutPaths(ex.ToString()))}{Environment.NewLine}{Environment.NewLine}");
         }
         catch { }
     }

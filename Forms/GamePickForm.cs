@@ -29,6 +29,9 @@ public sealed class GamePickForm : ScrollCardForm
     private int _kb = -1;                             // what the keyboard is on: a game on the list, or a button of the view; -1 = nothing yet
     private bool _kbMoved;                            // the next paint brings it into sight
     private int _kbCount, _rowH, _rowStep;            // from the last paint
+    private List<Row> _shown = new();                 // the games drawn by it: only those can be picked with the keyboard
+    private string? _marked;                          // the game the keyboard was on then; a new list may have another one in its place
+    private int _fileAsk;                             // the file picked last: an answer about an earlier one is dropped
     private bool _wholeDisk;                          // a whole disk was picked as the folder: the card says why it was not added
 
     /// <summary>The game picked: a rule already on the list, or a new one that is not on it yet. Null = the card was closed.</summary>
@@ -67,6 +70,7 @@ public sealed class GamePickForm : ScrollCardForm
             if (Query.Length > 0 && _s.GameScanAllowed && GameLibrary.Last == null && !GameLibrary.Busy) StartSearch();
             _scroll.Reset();
             _kb = Query.Length > 0 ? 0 : -1;   // Enter takes the first game found, so it is marked
+            _marked = null;
             Rerender();
         };
         _search.Wheel += WheelBy;
@@ -96,13 +100,14 @@ public sealed class GamePickForm : ScrollCardForm
             case Keys.Control | Keys.Tab: case Keys.Right when !text: OpenView((View)(((int)_view + 1) % 4)); return true;
             case Keys.Control | Keys.Shift | Keys.Tab: case Keys.Left when !text: OpenView((View)(((int)_view + 3) % 4)); return true;
             case Keys.Enter when _kb >= 0: case Keys.Space when _kb >= 0 && !typing: Choose(); return true;
+            case Keys.Enter: if (!typing) Step(1); return true;   // nothing is marked: show where the keyboard is, and never close the card
             default: return false;
         }
     }
 
     private void Step(int by)
     {
-        int n = ListView ? Rows()?.Count ?? 0 : _kbCount;
+        int n = ListView ? _shown.Count : _kbCount;
         if (n == 0) return;
         _kb = _kb < 0 ? by > 0 ? 0 : n - 1 : Math.Clamp(_kb + by, 0, n - 1);
         _kbMoved = true;
@@ -112,7 +117,7 @@ public sealed class GamePickForm : ScrollCardForm
     private void Choose()
     {
         if (!ListView) { if (_kb < _kbCount) _zones[_zones.Count - _kbCount + _kb].Run(); }
-        else if (Rows() is { } rows && _kb < rows.Count) Take(rows[_kb].Game);
+        else if (_kb < _shown.Count) Take(_shown[_kb].Game);
     }
 
     // ---------------- the views ----------------
@@ -120,6 +125,7 @@ public sealed class GamePickForm : ScrollCardForm
     private void OpenView(View v)
     {
         _view = v;
+        _fileAsk++;
         _scroll.Reset();
         _kb = -1;
         if (_search is { IsDisposed: false }) _search.Box.Text = "";
@@ -207,6 +213,7 @@ public sealed class GamePickForm : ScrollCardForm
 
     private void PickFile()
     {
+        int ask = ++_fileAsk;
         using var dlg = new OpenFileDialog { Filter = Lang.T("gr_file_filter") + " (*.exe)|*.exe", CheckFileExists = true, Title = Lang.T("gr_pick_title") };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         string file = dlg.FileName, p = GameRule.ProcessOf(file);
@@ -215,7 +222,7 @@ public sealed class GamePickForm : ScrollCardForm
         Task.Run(() =>
         {
             string name = GameLibrary.NameOf(file, p);
-            void Done() { if (!IsDisposed && DialogResult == DialogResult.None) Take(New(name, p, file, null)); }
+            void Done() { if (!IsDisposed && ask == _fileAsk && DialogResult == DialogResult.None) Take(New(name, p, file, null)); }
             if (ui != null) ui.Post(_ => Done(), null); else Done();
         });
     }
@@ -224,8 +231,30 @@ public sealed class GamePickForm : ScrollCardForm
     {
         using var dlg = new FolderBrowserDialog { ShowNewFolderButton = false };
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.SelectedPath.Length == 0) return;
-        _wholeDisk = GameLibrary.IsWholeDisk(dlg.SelectedPath);
-        if (!_wholeDisk && !_folders.Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase)) _folders.Add(dlg.SelectedPath);
+        string folder = dlg.SelectedPath;
+        // whether a folder is a whole disk in disguise is asked of the disk, and that one can take its time
+        var ui = GameLibrary.WindowThread();
+        Task.Run(() =>
+        {
+            bool disk = GameLibrary.IsDiskRoot(folder);
+            void Done()
+            {
+                if (IsDisposed) return;
+                _wholeDisk = disk;
+                if (!disk && !_folders.Contains(folder, StringComparer.OrdinalIgnoreCase)) _folders.Add(folder);
+                Rerender();
+            }
+            if (ui != null) ui.Post(_ => Done(), null); else Done();
+        });
+    }
+
+    private void RemoveFolder(string folder)
+    {
+        _folders.Remove(folder);
+        _wholeDisk = false;
+        // The buttons below move up into the place of the one just pressed, and the last of them is the
+        // agreement: the keyboard goes to "Add a folder", which comes right after the stores.
+        if (_kb >= 0) { _kb = GameLibrary.Stores.Length; _kbMoved = true; }
         Rerender();
     }
 
@@ -373,8 +402,15 @@ public sealed class GamePickForm : ScrollCardForm
         {
             string text = Lang.T(rows == null || busy ? "gr_busy" : "gr_nothing");
             g.DrawString(text, noteF, mutedB, new RectangleF(view.X, view.Y + 4 * k, view.Width, view.Height));
+            _shown = new();
             return 0;
         }
+        // a list that changed on its own (a search came back): the mark stays on its game, or goes
+        static string Id(Row r) => r.Name + "|" + r.Game.Process + "|" + r.Exe;
+        if (_kb >= 0 && !_kbMoved && _marked != null) _kb = rows.FindIndex(r => Id(r) == _marked) is >= 0 and var same ? same : Query.Length > 0 ? 0 : -1;
+        _kb = Math.Min(_kb, rows.Count - 1);
+        _marked = _kb >= 0 ? Id(rows[_kb]) : null;
+        _shown = rows;
         int icon = Ce(38 * k), pad = Ce(8 * k), gap = Ce(6 * k);
         int nameH = Ce(nameF.GetHeight(g)), subH = Ce(noteF.GetHeight(g));
         int h = Math.Max(icon, nameH + subH + Ce(1 * k)) + pad * 2;
@@ -477,7 +513,7 @@ public sealed class GamePickForm : ScrollCardForm
                 var rr = new Rectangle(view.X + width - remW, y, remW, btnH);
                 int fw = width - remW - Ce(12 * k), fh = Ce(g.MeasureString(f, noteF, fw).Height);
                 g.DrawString(f, noteF, inkB, new RectangleF(view.X, y + Math.Max(0, (btnH - fh) / 2), fw, fh + k));
-                PaintButton(g, rr, rem, zone(rr, () => { _folders.Remove(f); _wholeDisk = false; Rerender(); }), tint: SoftRed);
+                PaintButton(g, rr, rem, zone(rr, () => RemoveFolder(f)), tint: SoftRed);
                 y += Math.Max(btnH, fh);
             }
         }

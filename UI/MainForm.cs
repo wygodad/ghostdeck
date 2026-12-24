@@ -522,6 +522,16 @@ public sealed class MainForm : Form
         if (_pages.TryGetValue(MainTab.FanCurve, out var p) && p is FanCurvePage fc) fc.SyncExternalPreset(name);
     }
 
+    /// <summary>What the fan-curve editor shows now; null while the page has not been built.</summary>
+    public FanCurvePage.Shown? CurvePageShows =>
+        _pages.TryGetValue(MainTab.FanCurve, out var p) && p is FanCurvePage fc ? fc.Showing : null;
+
+    /// <summary>The curve a game's scene brought (<paramref name="scene"/>) is gone again: so it is from the editor.</summary>
+    public void PutBackCurvePage(FanCurvePage.Shown? before, FanCurvePreset? scene)
+    {
+        if (_pages.TryGetValue(MainTab.FanCurve, out var p) && p is FanCurvePage fc) fc.PutBack(before, scene);
+    }
+
     /// <summary>A newer model database went live: let every page re-read what it derived from it.</summary>
     public void OnDeviceDbChanged()
     {

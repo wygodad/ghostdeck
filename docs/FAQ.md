@@ -346,19 +346,25 @@ scene, if the game had one.
 ![No crosshair yet, the list to pick from, and the crosshair set](images/games-after-game-crosshair.png)
 
 **What happens after the game?** The crosshair you had before is back (or off, if it was off). With a scene, every
-setting the scene changed goes back to what it was, and only those. If you want the scene to stay, switch off *After
-the game, go back to what was on before* for that game. If you plugged the charger in or out during the game and you
-use the AC / battery switch, the profile of the new power source is used instead. A setting GhostDeck could not
-read before the game is left alone, because it could not be put back; the change history names it. When you close
-GhostDeck during a game, the settings go back at that moment.
+setting the scene changed goes back to what it was, and only those: a microphone that was on already when the scene
+asked for it is not touched, so if you mute it during the game, it stays muted. If you want the scene to stay, switch
+off *After the game, go back to what was on before* for that game. If you plugged the charger in or out during the game
+and you use the AC / battery switch, the profile of the new power source is used instead; a battery rule or a schedule
+that acted during the game comes into force again after it. A setting GhostDeck could not read before the game is left
+alone, because it could not be put back; the change history names it, and also anything that did not go back. When you
+close GhostDeck during a game, the settings go back at that moment. When you shut Windows down or restart it during a
+game, they do not: the scene's settings stay, as after a scene you switched on by hand.
 
 **When does a game count as started?** When it is in front, within about two seconds. Switching to the desktop does
 not end it; closing the game does. Closing another program of the same game, for example a mod manager from its
-folder, does not end it either. When you switch to another game from the list, that one takes over.
+folder, does not end it either, and one that you leave open does not start the scene again. When you switch to another
+game from the list, that one takes over. A program that was in front for less than half a minute can have been only the
+starter of the game, so after it closes GhostDeck waits up to 20 seconds for the game itself before it goes back.
 
 **It does not come on.** Check the program name under the game on the list: some games start through a small launcher
-and the game itself is another program. Start the game, switch to GhostDeck and add it from *Running now*. The
-crosshair needs windowed or borderless mode, see the question above.
+and the game itself is another program. Start the game, switch to GhostDeck and add it from *Running now*. The same
+helps when two games on the list have a program of the same name (*game.exe*) and one of them was moved or is on a
+disk that is not connected: GhostDeck switches nothing on when it cannot tell which one is running. The crosshair needs windowed or borderless mode, see the question above.
 
 ## Does GhostDeck look through my disks to find games?
 
@@ -367,18 +373,21 @@ Not without your consent, and never through whole disks. *Played recently* is th
 the stores (Steam, GOG, Epic, Ubisoft, EA, Battle.net) and your own folders; you choose which ones, and nothing is
 read until you press *I agree, find my games*. Then GhostDeck reads the stores' own lists of installed games, the
 names and sizes of the .exe files inside those games' folders (to know which one is the game) and their icons.
-A whole disk (`D:\`) cannot be added as a folder: pick the folder on it where your games are. Links inside that
+A whole disk (`D:\`, or one that Windows shows as a folder) cannot be added: pick the folder on it where your games
+are. Links inside that
 folder that lead somewhere else are not followed.
 
 ![Where to look, the games of all stores in one list, and the search](images/games-find-installed.png)
 
 The search field does not care about capital letters, accents or dots: *stalker* finds *S.T.A.L.K.E.R. 2*.
-The whole card also works from the keyboard: the up and down arrows walk the list, Enter picks the marked game, and
-Ctrl+Tab goes to the next of the four places.
+You can pick a game from the keyboard: the up and down arrows walk the list, Enter picks the marked game, and
+Ctrl+Tab goes to the next of the four places. The store buttons above the list, *Search again* and *Change where to
+look* are for the mouse.
 
 The list stays on your computer, in `settings.json`. It is not in the weekly statistics, and the diagnostic package
-leaves it out, together with the lines about games in the change history and every file path in the error log. A
-settings file you export yourself does contain the list.
+leaves it out, together with the lines about games in the change history, the game's name in the file name of an FPS
+snapshot and every file path in the error log. The names you give your scenes and presets do go into the package, so do
+not name a scene after a game you want to keep to yourself. A settings file you export yourself does contain the list.
 
 ## Does GhostDeck switch MSI True Color profiles? (sRGB, Gamer, Movie, Anti-Blue, Office, AdobeRGB, Display P3)
 

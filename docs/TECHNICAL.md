@@ -5230,6 +5230,10 @@ reads and writes in one step and says so), not when something else brought it to
 a moment before; "(auto-off in N s)" only when a timer was set for it. The paths after a failed
 write and the one-shot switch-off were read from the code and not tried on a laptop; whether the
 controller keeps the fan mode it had before the boost while the boost runs was not measured.
+A profile that another program sets during the boost is noticed by the poll (`SyncProfileFromEc`), and the fan mode it
+wrote is then the one to go back to. A fan mode changed from outside without a profile change is not noticed while the
+boost runs. A game's scene switches the boost on only when the mode it takes the place of could be read (`needMode`,
+§92.4).
 
 The row's label carries a help dot (`CardSection.AddRow(label, control, help)`, the "?" right
 after the label, so the list keeps its column). Its bubble says what "cooled" means: both the
@@ -6154,10 +6158,12 @@ touched.
 - When another game from the list comes to the front, the first one ends for GhostDeck and the second starts.
 - A change on the list applies to the running game at once.
 
-`GameMatcher.Find` decides which rule a program belongs to: the full path first, then the program's name, then the
-install folder. The name alone does not count when the rule knows a path, that file still exists and the running
-program is a different file: two games can both be called `game.exe`. A path that no longer exists (the game was moved,
-the settings came from another computer) falls back to the name. By the folder, programs that live beside a game
+`GameMatcher.Find` decides which rule a program belongs to. What says where the program is comes first: the full path,
+then the program's name inside a rule's install folder, then any other program of such a folder; of two folders that
+fit, the closer one counts. The name alone comes last. It does not count when the rule knows a path and that file still
+exists, because two games can both be called `game.exe`; a path that no longer exists (the game was moved, the settings
+came from another computer) falls back to the name. When the name fits two rules and nothing else tells them apart,
+no rule is taken: a wrong scene is worse than none. By the folder, programs that live beside a game
 (crash reporters, installers, launchers, anti-cheat) do not count. `GameMatcher.IsHelper` knows them by their name:
 words that mean one thing only are looked for anywhere in it (`crashreport`, `unins`, `launcher`), short ones that
 also sit inside the names of games only as a word of their own (`server`, `editor`, `eac`), so *Observer* and
@@ -6165,9 +6171,23 @@ also sit inside the names of games only as a word of their own (`server`, `edito
 
 One game can be several programs: a starter and the game, the game and a mod manager from its folder. `GameWatch`
 keeps every program of the running game it has seen in front, each with how surely it belongs to the rule: by its path
-or name, or only by the folder. The game goes on while one of the surest is open. When the last of those exits and
-only programs known by the folder are left, the game has ended, unless one of them is in front: then it is the game
-itself, and the program that has gone was its starter.
+or name, or only by the folder, in how many rounds it was in front, and when it was started (`GetProcessTimes`). The
+main program is the surest one, and among equals the one that was in front the longest. When it exits, the program in
+front is judged first, and then one question is left (`GoesOn`): is another open program the game itself, or a tool
+that outlived the game?
+
+- One known by its path or name is the game.
+- One known by the folder is the game when it was started after the program that has gone, and that program looks like a
+  starter: it was in front for less than two minutes (`StarterLooks`), or less than the other one, or not at all since
+  the other one came up. What had been open before it is a tool.
+- When none is left and the program that has gone was in front for less than half a minute (`BriefLooks`), the real game
+  may still be loading: the watcher waits up to ten rounds, 20 seconds, for it (`WaitRounds`). Otherwise the game has
+  ended at once.
+
+Programs that outlive their game are kept in `_left` until they exit, so a mod manager that is still open, or comes to
+the front again, does not start the scene a second time; a new program of the game does. Two limits follow from these
+rules: a tool started during a game whose own program was in front for less than two minutes keeps the scene on until it
+is closed, and a game closed within its first half minute goes back 20 seconds later.
 
 **A disk that does not answer.** Whether a rule's file is still there decides between "the game has moved" and
 "another game with a program of the same name". A network share that is off, or a disk that sleeps, can hold that
@@ -6189,14 +6209,24 @@ crosshair for this game. Another look picked in Settings while the game runs rep
 `TakeReturn` reads the present state of the settings **this scene** changes, and only those; then the scene is applied
 the normal way (§44) with `ChangeSource.Game`. Whether a fan curve of its own ran is asked of the controller, not of
 the settings, whose record of the last curve stays also after a profile has switched it off. A setting that cannot be
-read is taken out of the scene and named in the history: without its old value there would be no way back. Microphones,
-HDR displays and Windows' two power modes (charger and battery) are remembered one by one. With *After the game, go
-back* switched off the scene is applied whole.
+read is taken out of the scene and named in the history: without its old value there would be no way back. That
+includes what follows a profile: when the turbo mode or the Windows power mode could not be read, the scene's profile
+does not bring its own (`Follow`). A Windows without the call that reads the power mode (before 11) has one mode that
+only follows the profile, so it follows it there and back. With *After the game, go back* switched off the scene is
+applied whole.
+
+What goes back is what the scene **changed**. A switch that already was as the scene wants it is taken off the list
+(`GameReturn.Back`), so a change made by hand during the game stays. Microphones and HDR displays are remembered one by
+one, by the identity Windows gives them: the scene switches those that differ, and only the ones that took the change
+are switched back. One that was unplugged meanwhile is skipped, one that is there and refuses is named. A reading that
+covers only a part of them counts as no reading (`Microphone.States`, `Hdr.States` return null).
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
-stop the others. What could not go back is named in the change history and counted in the on-screen message; a curve
-the controller refuses is tried once more first. The order is the scene's with one exception: Fan Boost that has to go
+stop the others. What could not go back is named in the change history and counted in the on-screen message, also the
+curve assigned to a profile when the profile itself went through; a curve the controller refuses is tried once more
+first. The settings' record of the last curve and of the last profile, which the next start of the app reads, and what
+the *Fan curve* page shows go back too. The order is the scene's with one exception: Fan Boost that has to go
 off goes first and Fan Boost that has to come on goes last, because switching it off writes the fan mode (§90), and
 the profile and the curve have the last word on that one.
 
@@ -6207,17 +6237,35 @@ What changed by itself in the meantime has priority where it has a rule of its o
 | The charger was plugged in or out, and the AC / battery switch is on | The profile of the present power source, with the turbo mode and the Windows power mode it brings |
 | The same, with the refresh-rate switch on | The refresh rate of the present power source |
 | A schedule window began | The schedule's scene |
+| A battery rule acted, and the laptop is still on that power source | The rule acts again. When a schedule window began as well, the newer of the two has the last word |
+| Another profile was picked by hand, and the scene brings only a curve | The profile stays, the scene's curve goes |
 | Travel mode was on before the game | The scene leaves the charge limit alone, so there is nothing to put back |
 | Travel mode began | It keeps its limit, and goes back to the user's own limit later, not to the scene's |
 | The panic reset was used | What it reset (profile, fans, camera, touchpad, Windows key lock) stays reset, the rest goes back |
 | *After the game, go back* was switched off for this game | Everything stays as the scene left it |
 | A fan curve ran before the game | The profile first, then that curve again |
+| GhostDeck did not manage the charge limit | The threshold read from the controller before the game is written back once, and GhostDeck goes on not managing it. When no threshold could be read there, the scene leaves the limit alone |
 
 A power test, a path test or a fan test owns the controller while it runs; the game's scene, and the way back, wait
 for it (`RunGameSteps`). The way back goes first: when the next game starts before the test is over, its scene has to
 find the laptop as it was before any game. When GhostDeck is closed during a game, the settings go back at that moment,
-because there is nobody left to do it later; a running test is stopped first and puts its own changes back.
-After a crash or a power cut they are not put back: the scene's settings stay, like those of a scene run by hand.
+because there is nobody left to do it later (`EndGamesForExit`); an update installed from the *Updates* tab closes the
+app the same way. A running test is stopped first and gets 6 seconds, the path test 8, to put its own changes back,
+including the profile it had to leave. When a test still holds the controller after that, the settings of Windows go
+back all the same, and the settings of the laptop are named in the history.
+After a crash, a power cut or a shutdown of Windows during a game nothing is put back: the scene's settings stay, like
+those of a scene run by hand.
+
+**True Color** answers from another program, so its requests run one after another in the order they were made
+(`_trueColorWork`): the way back after a short game does not overtake that game's own scene. The message on the screen
+after a game waits for its answer, and closing the app waits up to 5 seconds.
+
+**The report after a game** can be ready before the game is over: a scene that switches the overlay off also ends the
+measuring, when nothing else asked for it. While `GameWatch.Runs` says that the program is still open, the report is
+kept and shown at the end of the game; it covers the time that was measured.
+
+**After sleep.** *Restore the profile after sleep* sets the profile 6 seconds after waking up, unless one was set in the
+meantime by hand, by the end of a game or by anything else (`_profileSets`).
 
 ### 92.5 Where the games on the list come from
 
@@ -6241,8 +6289,11 @@ After a crash or a power cut they are not put back: the scene's settings stay, l
 | Battle.net | Windows' uninstall list, the entries of `Blizzard Uninstaller.exe` |
 
 A folder the user added is read one level deep, one game per subfolder; a link to another place is skipped. Whole
-disks are never searched: the card does not take one and says to pick a folder on it (`GameLibrary.IsWholeDisk`). A
-store's file that is in use or may not be opened hides its own game only. Entries that
+disks are never searched: the card does not take one and says to pick a folder on it. `GameLibrary.IsDiskRoot` knows
+one by its letter, and asks Windows about a folder that is the mounting point of a volume or a link to one; the root of
+a network share is a folder like any other. A store's file that is in use or may not be opened hides its own game only;
+where one file is the whole list (Steam's `libraryfolders.vdf`, Epic's `installations.jsonl`), it hides the games it
+lists until the next search. Entries that
 share one folder (a game and its episodes) are one line, under the shortest name. The files are opened shared, so a
 launcher that is open can go on writing them.
 
@@ -6268,7 +6319,10 @@ comes from.
 (`CardTextHost.ListKey` hands a key to the card first); Enter picks the marked game. With something typed the first
 game found is marked from the start. Ctrl+Tab and Ctrl+Shift+Tab change the view, and so do left and right while the
 search field is empty. In the views without a list (the consent, *Point to a file*) the arrows walk the ticks and
-buttons, and Enter or Space presses the one with the ring.
+buttons, and Enter or Space presses the one with the ring. Only what is on the screen can be picked: while the games
+are being looked for the list is empty for the keyboard as well, and when a new list arrives the mark stays on its game
+or goes. Enter with nothing marked marks the first line; it never closes the card. The store buttons, *Search again* and
+*Change where to look* have no key.
 
 ### 92.6 The button in the report after a game
 
@@ -6288,11 +6342,14 @@ switched off.
 ### 92.7 What is stored, and what leaves the computer
 
 `settings.json` holds the games list (names, programs, paths), the consent and the added folders; `sessions.json` holds
-the program's path beside each session, for its icon. None of it is in the weekly statistics or in the JSON / CSV export
-of a session. The diagnostic package gets the number of entries instead of the list and of the folders
+the program's path beside each session, for its icon. None of it is in the weekly statistics. The JSON / CSV export of a
+session, which the user saves by hand, names the game's program and not its path. The diagnostic package gets the number of entries instead of the list and of the folders
 (`Diagnostics.CleanSettings`). The change history names the game that started or ended, as it already did for sessions;
-in the package those entries keep their time and lose their text (`CleanChangeLog`), and errors of the search are
-written to `errors.log` without paths.
+in the package those entries keep their time and lose their text (`CleanChangeLog`). The file of an FPS snapshot is
+named after the game, so the entry about it keeps `ghostdeck-fps-snapshot-(game)-<time>.txt`. Errors of the search are
+written to `errors.log` without paths, and the whole file is cleaned once more on its way into the package: a name can
+hold spaces and apostrophes, so where the end of a path is not certain the rest of the line goes with it. The names of
+scenes and presets are the user's own words and stay in the package; its `report.txt` says so.
 An exported settings file contains the games list, like every other setting.
 
 ### 92.8 The colour of a scene

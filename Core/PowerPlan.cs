@@ -621,6 +621,9 @@ public static class PowerPlan
         catch { return false; }
     }
 
+    /// <summary>This Windows has an answer to "which power mode did the user pick" (Windows 11).</summary>
+    public static bool UserModeReadable => _getAcMode != null && _getDcMode != null;
+
     public static bool TryGetUserPowerMode(out Guid ac, out Guid dc)
     {
         ac = dc = Guid.Empty;

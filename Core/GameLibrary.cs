@@ -158,6 +158,28 @@ public static class GameLibrary
         return Drive(path.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\')) || Drive(Full(path));
     }
 
+    /// <summary>
+    /// The same, with the disk asked: a folder can also stand for a whole disk, one that Windows mounts
+    /// there instead of giving it a letter, or a link to one. The root of a network share is a folder
+    /// like any other. For a worker: a sleeping disk takes its time.
+    /// </summary>
+    public static bool IsDiskRoot(string path)
+    {
+        if (IsWholeDisk(path)) return true;
+        string dir = Full(path);
+        if (dir.Length == 0 || dir.StartsWith(@"\\")) return false;
+        try
+        {
+            if (new DirectoryInfo(dir).ResolveLinkTarget(true) is { } to && (IsWholeDisk(to.FullName) || to.FullName.StartsWith(@"\\?\Volume{") && to.FullName.TrimEnd('\\').EndsWith('}'))) return true;
+            var root = new System.Text.StringBuilder(1024);
+            return GetVolumePathName(dir + "\\", root, root.Capacity) && root.ToString().TrimEnd('\\').Equals(dir, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (NoAccess(ex)) { return false; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "GetVolumePathNameW")]
+    private static extern bool GetVolumePathName(string path, System.Text.StringBuilder root, int size);
+
     private static string Full(string path)
     {
         try { return Path.GetFullPath(path.Trim().Trim('"').Replace('/', '\\')).TrimEnd('\\'); } catch { return ""; }
@@ -461,7 +483,7 @@ public static class GameLibrary
     /// </summary>
     public static IEnumerable<Found> FromFolder(string folder)
     {
-        if (IsWholeDisk(folder)) yield break;
+        if (IsDiskRoot(folder)) yield break;
         string dir = Full(folder);
         if (dir.Length == 0 || !Directory.Exists(dir)) yield break;
         var top = new DirectoryInfo(dir);

@@ -1304,16 +1304,46 @@ public sealed class ReportPage : ThemedPage
     public void StopPowerTest(bool wait)
     {
         // The two-table test restores the controller on its worker too, so it gets the same wait.
+        // What follows a run on this thread (the profile it left) is done here as well when the app
+        // closes: the rest of the run's own code would only come after this call.
         if (_ptRunning)
         {
             try { _ptCts?.Cancel(); } catch { }
-            if (wait) { try { _ptTask?.Wait(6000); } catch { } }
+            if (wait)
+            {
+                try { _ptTask?.Wait(6000); } catch { }
+                if (_ptTask is { IsCompleted: true } done) PtProfileBack(done.IsCompletedSuccessfully ? done.Result : null);
+            }
         }
         if (_ttRunning)
         {
             try { _ttCts?.Cancel(); } catch { }
-            if (wait) { try { _ttTask?.Wait(6000); } catch { } }
+            if (wait)
+            {
+                try { _ttTask?.Wait(6000); } catch { }
+                if (_ttTask is { IsCompleted: true }) TtProfileBack();
+            }
         }
+    }
+
+    private Action? _ptBack, _ttBack;   // the profile a run left, given back once
+
+    // Only put the machine back if the run actually moved it. A refused or cancelled pre-flight
+    // wrote nothing, and "restoring" it would write the recipe, log a profile change and flash the
+    // OSD for a run that never started. A missing result means the path threw, where a write may
+    // well have happened, so that one does restore.
+    private void PtProfileBack(PowerTest.Result? r)
+    {
+        var back = _ptBack;
+        _ptBack = null;
+        if (r is null or { Wrote: true }) back?.Invoke();
+    }
+
+    private void TtProfileBack()
+    {
+        var back = _ttBack;
+        _ttBack = null;
+        try { back?.Invoke(); } catch { }
     }
 
     // Every address the run may write, from the model's own tables. The recipes are the run itself;
@@ -1362,6 +1392,13 @@ public sealed class ReportPage : ThemedPage
         // The profile to come back to, and the gate that keeps a model-database swap from changing
         // the register map underneath a run that is halfway through writing it.
         var back = D.Current();
+        _ptBack = () =>
+        {
+            try { D.SetProfile(back); } catch { }
+            // A curve applied from the editor carries no preset name, so the profile path above
+            // does not bring it back. The phase recipes necessarily overwrote the fan mode byte.
+            try { D.RestoreActiveCurve(); } catch { }
+        };
         using var gate = D.EcSession();
         try
         {
@@ -1385,21 +1422,11 @@ public sealed class ReportPage : ThemedPage
             _ptTask = null;
             _ptStep = _ptSteps - 1;
             _ptBar = 1;
-            // Only put the machine back if the run actually moved it. A refused or cancelled
-            // pre-flight wrote nothing, and "restoring" it would write the recipe, log a profile
-            // change and flash the OSD for a run that never started. A missing result means the
-            // path threw, where a write may well have happened, so that one does restore.
-            if (_ptResult is null or { Wrote: true })
-            {
-                try { D.SetProfile(back); } catch { }
-                // A curve applied from the editor carries no preset name, so the profile path above
-                // does not bring it back. The phase recipes necessarily overwrote the fan mode byte.
-                try { D.RestoreActiveCurve(); } catch { }
-                // The run's own restore threw. The re-apply above is the second attempt; the user
-                // is told to check the tile rather than trust that it went through.
-                if (_ptResult is { RestoreError: { } re })
-                    _ptMsg = string.Format(Lang.T("pt_restore_failed"), re, Profiles.Get(back).Label);
-            }
+            PtProfileBack(_ptResult);
+            // The run's own restore threw. The re-apply above is the second attempt; the user
+            // is told to check the tile rather than trust that it went through.
+            if (_ptResult is { Wrote: true, RestoreError: { } re })
+                _ptMsg = string.Format(Lang.T("pt_restore_failed"), re, Profiles.Get(back).Label);
             RefreshPowerRows(); SyncPower(); Relayout(); Invalidate();
         }
     }
@@ -1696,6 +1723,7 @@ public sealed class ReportPage : ThemedPage
         }
 
         _ttRunning = true;
+        _ttBack = wasSilent ? () => D.SetProfile(ProfileId.Silent) : null;
         _ttResult = null; _ttMsg = null; _ttSavedPath = null; _ttCopied = true; _ttBar = 0; _ttStep = 0; _ttLive = "";
         _ttPairStart = DateTime.Now;
         _ttCts = new CancellationTokenSource();
@@ -1754,7 +1782,7 @@ public sealed class ReportPage : ThemedPage
             // The tables or the fan mode did not go back in any of the tries: the profile path
             // re-applies the curve the settings record as live, if there is one, and the user is told.
             if (!ecRestored) { try { D.RestoreActiveCurve(); } catch { } }
-            if (wasSilent) { try { D.SetProfile(ProfileId.Silent); } catch { } }
+            TtProfileBack();
             ChangeLog.Add(ChangeSource.FanCurve, Lang.T("log_tt_end"), notStarted ? "not started, the tables could not be read" : (_ttResult == null ? "" : $"{_ttResult.Steps.Count} pairs") + (ecRestored ? "" : ", the fan settings could not be put back"));
             if (notStarted) _ttMsg = Lang.T("tt_read_fail");
             if (_ttResult is { Error: { } err }) _ttMsg = string.Format(Lang.T("rep_read_fail"), err);

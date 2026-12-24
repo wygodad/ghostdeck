@@ -402,6 +402,30 @@ public sealed class FanCurvePage : ThemedPage
         Invalidate();
     }
 
+    /// <summary>What the editor holds: its points (null = not read from the laptop yet) and the chosen preset.</summary>
+    public sealed record Shown((int[] CpuT, int[] CpuS, int[] GpuT, int[] GpuS)? Points, string? Preset);
+
+    public Shown Showing => new(_loaded ? ((int[])_cpuT.Clone(), (int[])_cpuS.Clone(), (int[])_gpuT.Clone(), (int[])_gpuS.Clone()) : null, SelectedPresetName);
+
+    /// <summary>
+    /// After a game: the curve its scene brought is off the laptop, so it leaves the editor too, and
+    /// what was there before comes back. Points the user has changed since stay.
+    /// </summary>
+    public void PutBack(Shown? before, FanCurvePreset? scene)
+    {
+        if (_fc == null) return;
+        if (before?.Points is not { } p) _loaded = false;   // read from the laptop when the page is looked at
+        else
+        {
+            if (scene == null || !_cpuT.SequenceEqual(scene.CpuTemp) || !_cpuS.SequenceEqual(scene.CpuSpeed) ||
+                !_gpuT.SequenceEqual(scene.GpuTemp) || !_gpuS.SequenceEqual(scene.GpuSpeed)) return;
+            (_cpuT, _cpuS, _gpuT, _gpuS) = p;
+        }
+        RefreshPresetUi(before?.Preset);
+        if (Visible) OnEnter();
+        Invalidate();
+    }
+
     private FanCurvePreset SnapshotPreset(string name) => new()
     {
         Name = name,
@@ -1627,10 +1651,25 @@ public sealed class FanCurvePage : ThemedPage
     /// <summary>App exit: stops the running test and gives its restore a bounded time. True = no test holds the controller any more.</summary>
     public bool StopTest(bool wait)
     {
-        if (_sweepTask is not { IsCompleted: false } run) return true;
-        try { _sweepCts?.Cancel(); } catch { }
-        if (wait) { try { run.Wait(6000); } catch { } }
-        return run.IsCompleted;
+        if (_sweepTask is { IsCompleted: false } run)
+        {
+            try { _sweepCts?.Cancel(); } catch { }
+            if (wait) { try { run.Wait(6000); } catch { } }
+            if (!run.IsCompleted) return false;
+        }
+        // the end of the test is a message to this thread, which is busy closing the app and will not take it
+        if (wait) PutProfileBack();
+        return true;
+    }
+
+    // The profile the running test had to leave. Given back once: at the end of the test, or by
+    // StopTest when the app closes before that.
+    private Action? _profileBack;
+    private void PutProfileBack()
+    {
+        var back = _profileBack;
+        _profileBack = null;
+        try { back?.Invoke(); } catch { }
     }
     private string _sweepStatus = "";
     private int _sweepStep, _sweepCount;
@@ -1857,6 +1896,7 @@ public sealed class FanCurvePage : ThemedPage
         _sweepCts = new CancellationTokenSource();
         var ctk = _sweepCts.Token;
         _running = 2; _shown = 2;
+        _profileBack = wasSilent && !wasOn ? () => D.SetProfile(ProfileId.Silent) : null;
         _ttResult = null; _sweepEntry = null; _sweepStatus = Lang.T("fc_sweep_running"); _sweepStep = 0; _sweepCount = TwoTableTest.Pairs.Length;
         CloseCellEditor(commit: false);
         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = false;
@@ -1892,7 +1932,7 @@ public sealed class FanCurvePage : ThemedPage
                             FillSweepHistory();   // selects the run that just finished
                         }
                         _sweepStatus = r == null ? "" : r.Aborted ? Lang.T(r.AbortReason ?? "tt_aborted") : r.Error != null ? r.Error : back ? Lang.T("tt_done") : "";
-                        if (wasSilent && !wasOn) D.SetProfile(ProfileId.Silent);
+                        PutProfileBack();
                         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = Editable;
                         RefreshMode();
                         Restyle(); LayoutButtons(); Invalidate();
@@ -1945,6 +1985,7 @@ public sealed class FanCurvePage : ThemedPage
         _sweepCts = new CancellationTokenSource();
         var ctk = _sweepCts.Token;
         _running = 1; _shown = 1;
+        _profileBack = wasSilent && !wasOn ? () => D.SetProfile(ProfileId.Silent) : null;
         _sweepResult = null; _sweepEntry = null; _sweepStatus = Lang.T("fc_sweep_running"); _sweepStep = 0; _sweepCount = FanSweep.StepsFor(dev).Length;
         // freeze the user-facing writers for the duration: switch, default button, cell editor
         CloseCellEditor(commit: false);
@@ -1984,7 +2025,7 @@ public sealed class FanCurvePage : ThemedPage
                         // the profile switched away for the test comes back (its recipe rewrites the
                         // fan byte, so it must run AFTER the register restore above - it does: we are
                         // on the UI thread after the worker's finally)
-                        if (wasSilent && !wasOn) D.SetProfile(ProfileId.Silent);
+                        PutProfileBack();
                         _enable.Enabled = _enableLabel.Enabled = _default.Enabled = Editable;
                         RefreshMode();
                         Restyle(); LayoutButtons(); Invalidate();

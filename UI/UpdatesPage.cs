@@ -427,7 +427,7 @@ public sealed class UpdatesPage : ThemedPage
         }
         _status.Text = Lang.T("upd_restarting");
         LayoutBits();
-        Application.Exit();   // the hidden updater script waits for this process, swaps the exe and relaunches
+        D.ExitApp();   // the hidden updater script waits for this process, swaps the exe and relaunches
     }
 
     /// <summary>The page as after a check that found <paramref name="r"/>: Install and Check, no bar; an optional line in place of "available".</summary>

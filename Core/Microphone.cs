@@ -15,7 +15,7 @@ namespace GhostDeck;
 /// </summary>
 public static class Microphone
 {
-    private const int ECapture = 1, ERoleConsole = 0, ERoleCommunications = 2, ClsCtxAll = 23;
+    private const int ECapture = 1, ERoleConsole = 0, ERoleCommunications = 2, ClsCtxAll = 23, StateActive = 1;
     private static readonly Guid IidEndpointVolume = new("5CDF2C82-841E-4546-9722-0CF74078229A");
 
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
@@ -35,6 +35,7 @@ public static class Microphone
         [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object? iface);
         [PreserveSig] int OpenPropertyStore(int access, out IntPtr properties);
         [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string? id);
+        [PreserveSig] int GetState(out int state);
     }
 
     [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -61,13 +62,18 @@ public static class Microphone
     /// (ordinary role first, then the call role when it is a different device). Returns how
     /// many devices were visited.
     /// </summary>
-    private static int ForEachDefault(Action<IAudioEndpointVolume> use) => ForEachDefault((_, v) => use(v));
+    private static int ForEachDefault(Action<IAudioEndpointVolume> use) => ForEachDefault((_, v) => use(v), out _);
 
-    private static int ForEachDefault(Action<string?, IAudioEndpointVolume> use)
+    // what Windows answers when no device has the role, as opposed to a device that does not answer
+    private const int NotFound = unchecked((int)0x80070490);
+
+    /// <param name="complete">False = a device is there, or may be, and could not be opened: what was visited is not all.</param>
+    private static int ForEachDefault(Action<string?, IAudioEndpointVolume> use, out bool complete)
     {
         IMMDeviceEnumerator? en = null;
         int visited = 0;
         string? firstId = null;
+        complete = true;
         try
         {
             en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
@@ -77,12 +83,13 @@ public static class Microphone
                 object? vol = null;
                 try
                 {
-                    if (en.GetDefaultAudioEndpoint(ECapture, role, out dev) != 0 || dev == null) continue;
+                    int hr = en.GetDefaultAudioEndpoint(ECapture, role, out dev);
+                    if (hr != 0 || dev == null) { complete &= hr == NotFound; continue; }
                     dev.GetId(out string? id);
                     if (visited > 0 && id != null && id == firstId) continue;   // one device in both roles
                     firstId ??= id;
                     var iid = IidEndpointVolume;
-                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) continue;
+                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) { complete = false; continue; }
                     use(id, v);
                     visited++;
                 }
@@ -93,7 +100,7 @@ public static class Microphone
                 }
             }
         }
-        catch { }
+        catch { complete = false; }
         finally { if (en != null) Marshal.ReleaseComObject(en); }
         return visited;
     }
@@ -131,60 +138,83 @@ public static class Microphone
     /// <summary>One of the default recording devices and whether it is on (not muted).</summary>
     public sealed record Device(string Id, bool On);
 
-    /// <summary>The default recording devices, the ordinary one first. Empty = there is none; null = one of them did not say.</summary>
+    /// <summary>
+    /// The default recording devices, the ordinary one first. Empty = there is none; null = one of
+    /// them did not say, or could not be opened: what is known is not all there is.
+    /// </summary>
     public static List<Device>? States()
     {
+        if (_madeUp is { } test) return test.States();
         var list = new List<Device>();
         bool unread = false;
         ForEachDefault((id, v) =>
         {
             if (id != null && v.GetMute(out bool muted) == 0) list.Add(new Device(id, !muted));
             else unread = true;
-        });
-        return unread ? null : list;
+        }, out bool complete);
+        return unread || !complete ? null : list;
     }
 
     /// <summary>
-    /// Whether <see cref="Set"/> has something to do. "Off" has to hold for calls too, so one device
-    /// that is still on is enough; "on" is judged by the ordinary device, the one <see cref="State"/> shows.
+    /// The devices that have to be switched for "on" or "off", as they are now. "Off" has to hold for
+    /// calls too, so one device that is still on is enough; "on" is judged by the ordinary device, the
+    /// one <see cref="State"/> shows.
     /// </summary>
-    public static bool Differs(bool on) => States() is { } now ? Differs(now, on) : State() is >= 0 and var s && (s == 1) != on;
-    internal static bool Differs(IReadOnlyList<Device> now, bool on) => on ? now.Count > 0 && !now[0].On : now.Any(d => d.On);
+    internal static List<Device> Targets(IReadOnlyList<Device> now, bool on) =>
+        on && (now.Count == 0 || now[0].On) ? new() : now.Where(d => d.On != on).ToList();
+
+    /// <summary>What came of <see cref="SetEach"/> for one device.</summary>
+    public enum Outcome { Changed, AlreadySo, Gone, Refused }
 
     /// <summary>
-    /// Every device back to its own state. A device that is not there any more is left out, one that
-    /// came in the meantime is left as it is. True = something was changed. Throws when Windows refuses.
+    /// Switches each of these devices, by its id and to its own state, and no other one. A device that
+    /// was unplugged is <see cref="Outcome.Gone"/>, one that is there and does not let itself be
+    /// opened or switched is <see cref="Outcome.Refused"/>.
     /// </summary>
-    public static bool PutBack(IReadOnlyList<Device> before)
+    public static List<(Device Device, Outcome Result)> SetEach(IReadOnlyList<Device> wanted)
     {
+        var results = new List<(Device, Outcome)>();
+        if (wanted.Count == 0) return results;
+        if (_madeUp is { } test) { foreach (var d in wanted) results.Add((d, test.Set(d))); return results; }
         IMMDeviceEnumerator? en = null;
-        bool changed = false;
-        int failed = 0;
         try
         {
-            en = (IMMDeviceEnumerator)new MMDeviceEnumerator();
-            foreach (var d in before)
+            try { en = (IMMDeviceEnumerator)new MMDeviceEnumerator(); } catch { }
+            foreach (var d in wanted)
             {
-                IMMDevice? dev = null;
-                object? vol = null;
-                try
-                {
-                    var iid = IidEndpointVolume;
-                    if (en.GetDevice(d.Id, out dev) != 0 || dev == null) continue;   // unplugged
-                    if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) continue;
-                    if (v.GetMute(out bool muted) == 0 && muted != d.On) continue;   // as it was already
-                    var ctx = Guid.Empty;
-                    if (v.SetMute(!d.On, ref ctx) < 0) failed++; else changed = true;
-                }
-                finally
-                {
-                    if (vol != null) Marshal.ReleaseComObject(vol);
-                    if (dev != null) Marshal.ReleaseComObject(dev);
-                }
+                Outcome r;
+                try { r = en == null ? Outcome.Refused : SetOne(en, d); } catch { r = Outcome.Refused; }
+                results.Add((d, r));
             }
         }
         finally { if (en != null) Marshal.ReleaseComObject(en); }
-        if (failed > 0) throw new InvalidOperationException("Windows refused the microphone mute change");
-        return changed;
+        return results;
     }
+
+    private static Outcome SetOne(IMMDeviceEnumerator en, Device d)
+    {
+        IMMDevice? dev = null;
+        object? vol = null;
+        try
+        {
+            int hr = en.GetDevice(d.Id, out dev);
+            if (hr != 0 || dev == null) return hr == NotFound ? Outcome.Gone : Outcome.Refused;
+            // Windows remembers a device that is not plugged in, so "there" is asked separately
+            if (dev.GetState(out int state) != 0) return Outcome.Refused;
+            if (state != StateActive) return Outcome.Gone;
+            var iid = IidEndpointVolume;
+            if (dev.Activate(ref iid, ClsCtxAll, IntPtr.Zero, out vol) != 0 || vol is not IAudioEndpointVolume v) return Outcome.Refused;
+            if (v.GetMute(out bool muted) == 0 && muted != d.On) return Outcome.AlreadySo;
+            var ctx = Guid.Empty;
+            return v.SetMute(!d.On, ref ctx) < 0 ? Outcome.Refused : Outcome.Changed;
+        }
+        finally
+        {
+            if (vol != null) Marshal.ReleaseComObject(vol);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+        }
+    }
+
+    // Microphones that exist only in a test, so that it never touches the ones of this computer.
+    private static (Func<List<Device>?> States, Func<Device, Outcome> Set)? _madeUp = null;
 }

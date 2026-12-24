@@ -89,41 +89,57 @@ public static class GameMatcher
     public enum Match { None, Folder, Program }
 
     /// <summary>
-    /// The rule of a running program, or null. The full path wins over the name, the name over the
-    /// folder. Two games can share a program name ("game.exe"): when a rule knows its path, that
-    /// file is still there and the running one is another file, the name alone does not count.
-    /// A path that is gone (the game was moved, the settings came from another computer) falls
-    /// back to the name. Whether the file is there comes from <see cref="GameFiles"/>, which never
-    /// waits for a disk.
+    /// The rule of a running program, or null. What says where the program is comes first: the full
+    /// path, then the name inside the game's own folder, then any other program of that folder. The
+    /// name alone comes last, for a rule without a path, for one whose file is gone (the game was
+    /// moved, the settings came from another computer) and for a program whose path Windows does not
+    /// give away. Two games can share a program name ("game.exe"): a rule whose file is still there
+    /// does not take another file of that name, and when two rules are left the name decides nothing.
+    /// Whether the file is there comes from <see cref="GameFiles"/>, which never waits for a disk.
     /// </summary>
     public static GameRule? Find(IEnumerable<GameRule> rules, string process, string? path, Func<string, bool>? fileExists = null) =>
         Find(rules, process, path, out _, fileExists);
 
     public static GameRule? Find(IEnumerable<GameRule> rules, string process, string? path, out Match match, Func<string, bool>? fileExists = null)
     {
-        match = Match.Program;
         fileExists ??= p => GameFiles.There(p);
         var list = rules as IReadOnlyCollection<GameRule> ?? rules.ToList();
-        if (path != null && list.FirstOrDefault(r => r.Path is { Length: > 0 } p && p.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } byPath)
-            return byPath;
+        if (ByPlace(list, process, path, out match) is { } placed) return placed;
+        GameRule? only = null;
         foreach (var r in list)
         {
-            if (r.Process.Length == 0 || !r.Process.Equals(process, StringComparison.OrdinalIgnoreCase)) continue;
-            if (Doubtful(r, path) && fileExists(r.Path!)) continue;
-            return r;
+            if (!Named(r, process) || Doubtful(r, path) && fileExists(r.Path!)) continue;
+            if (only != null) return null;
+            only = r;
         }
-        var byFolder = path != null && !IsHelper(process) ? list.FirstOrDefault(r => InFolder(path, r.Folder)) : null;
-        match = byFolder != null ? Match.Folder : Match.None;
-        return byFolder;
+        if (only != null) match = Match.Program;
+        return only;
     }
+
+    // The folder that fits closest counts: one game can sit inside the folder of another.
+    private static GameRule? ByPlace(IReadOnlyCollection<GameRule> list, string process, string? path, out Match match)
+    {
+        match = Match.None;
+        if (path == null) return null;
+        match = Match.Program;
+        if (list.FirstOrDefault(r => r.Path is { Length: > 0 } p && p.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } exact) return exact;
+        var around = list.Where(r => InFolder(path, r.Folder)).OrderByDescending(r => r.Folder!.TrimEnd('\\').Length).ToList();
+        if (around.FirstOrDefault(r => Named(r, process)) is { } own) return own;
+        match = Match.None;
+        if (around.Count == 0 || IsHelper(process)) return null;
+        match = Match.Folder;
+        return around[0];
+    }
+
+    private static bool Named(GameRule r, string process) => r.Process.Length > 0 && r.Process.Equals(process, StringComparison.OrdinalIgnoreCase);
 
     // The name fits, the place does not: the same game moved, or another one with a program of that name.
     private static bool Doubtful(GameRule r, string? path) => path != null && r.Path is { Length: > 0 } && !InFolder(path, r.Folder);
 
     /// <summary>The files that have to be asked about before <c>Find</c> can decide on this program.</summary>
     public static List<string> Doubts(IReadOnlyCollection<GameRule> rules, string process, string? path) =>
-        rules.Any(r => path != null && path.Equals(r.Path, StringComparison.OrdinalIgnoreCase)) ? new() :
-        rules.Where(r => r.Process.Equals(process, StringComparison.OrdinalIgnoreCase) && Doubtful(r, path)).Select(r => r.Path!).ToList();
+        ByPlace(rules, process, path, out _) != null ? new() :
+        rules.Where(r => Named(r, process) && Doubtful(r, path)).Select(r => r.Path!).ToList();
 
     private static bool InFolder(string path, string? folder) =>
         folder is { Length: > 3 } f && path.StartsWith(f.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);

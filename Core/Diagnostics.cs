@@ -31,8 +31,9 @@ public static class Diagnostics
         sb.AppendLine("changelog.json, errors.log (only when it exists).");
         sb.AppendLine("settings.json, changelog.json and errors.log are cleaned copies. Left out: the disk write");
         sb.AppendLine("alert's list of exceptions and the text of its entries (program names, folders, file paths),");
-        sb.AppendLine("the list of games, the folders with games and the text of the entries about games, and every");
-        sb.AppendLine("file and folder path in errors.log.");
+        sb.AppendLine("the list of games, the folders with games, the text of the entries about games and the game's");
+        sb.AppendLine("name in the file name of an FPS snapshot, and every file and folder path in errors.log.");
+        sb.AppendLine("Names you gave yourself stay as they are: scenes, fan-curve presets and crosshair presets.");
         AddText(zip, "report.txt", sb.ToString());
 
         string dump;
@@ -93,8 +94,9 @@ public static class Diagnostics
 
     /// <summary>
     /// The change history as it goes into the package: an entry of the disk write alert keeps its
-    /// time and its kind, and loses its text (a program's name, a folder, a file's path). Throws
-    /// when the text is not the history's JSON.
+    /// time and its kind, and loses its text (a program's name, a folder, a file's path), and so does
+    /// one of a game. The FPS snapshot's file is named after the game it was taken in: that name goes
+    /// out of the entry, the date stays. Throws when the text is not the history's JSON.
     /// </summary>
     internal static string CleanChangeLog(string json)
     {
@@ -104,10 +106,13 @@ public static class Diagnostics
             {
                 ChangeSource.Disk => entries[i] with { Detail = "(disk write alert: details left out of the diagnostic package)", Result = "" },
                 ChangeSource.Game => entries[i] with { Detail = "(game: details left out of the diagnostic package)", Result = "" },
-                _ => entries[i],
+                _ => entries[i] with { Detail = NoGameName(entries[i].Detail), Result = NoGameName(entries[i].Result) },
             };
         return System.Text.Json.JsonSerializer.Serialize(entries);
     }
+
+    private static string NoGameName(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text ?? "", @"(ghostdeck-fps-snapshot)-.*?(-\d{8}-\d{6}\.txt)", "$1-(game)$2");
 
     /// <summary>
     /// The WMI plumbing behind the EC interface (discussion #56): the probe verdict, whether

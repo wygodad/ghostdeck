@@ -201,7 +201,13 @@ public class GhostCardForm : Form
         {
             var r = area();
             if (host.IsDisposed) continue;
-            if (HideEmptyFields && host.Visible == r.IsEmpty && _fieldsShown) host.Visible = !r.IsEmpty;
+            if (HideEmptyFields && host.Visible == r.IsEmpty && _fieldsShown)
+            {
+                bool caret = r.IsEmpty && ReferenceEquals(_focused, host);
+                if (caret) _focused = null;
+                host.Visible = !r.IsEmpty;
+                if (caret) { Activate(); Focus(); }   // the keyboard was in the field that has just gone: the card itself takes it over
+            }
             if (r.IsEmpty) continue;
             host.Place(new Rectangle(Left + r.X, Top + r.Y, r.Width, r.Height), _fieldFont);
         }

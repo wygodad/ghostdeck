@@ -94,6 +94,7 @@ public sealed partial class TrayContext : ApplicationContext
     private long _scheduleHoldUntil;           // Poll skips schedule checks briefly after resume (EC settle + restore order)
     private int _lastBattPct = -1;             // battery rules: last seen percent (edge detection)
     private bool _battLowFired, _battHighFired;
+    private long _battFiredAt, _scheduleFiredAt;   // Environment.TickCount64 of the last action of each engine
 
     private bool Known => _device != null;
     // On the backup WMI path the tier and the experimental consent do not apply: writing there is
@@ -1374,8 +1375,11 @@ public sealed partial class TrayContext : ApplicationContext
     // ---------------- profile ----------------
     // applyCurve=false skips the per-profile curve preset: panic reset wants stock fans, and
     // internal switches that write their own curve right after (fan-curve editor) don't need it.
-    private void SetProfile(ProfileId id, bool osd, ChangeSource source, bool count = true, bool applyCurve = true)
+    // follow = which settings of Windows go along: all of them, except when a game's scene could not
+    // read one beforehand and so could not put it back.
+    private void SetProfile(ProfileId id, bool osd, ChangeSource source, bool count = true, bool applyCurve = true, Follow follow = Follow.All)
     {
+        _curveError = null;
         if (!Writable) { ShowState(); return; }
         using var _ec = EcBusy();
         try
@@ -1395,7 +1399,8 @@ public sealed partial class TrayContext : ApplicationContext
             // remember the deliberate choice (external syncs don't land here) for the
             // startup / resume restore option
             if (_settings.LastProfile != id.ToString()) { _settings.LastProfile = id.ToString(); _settings.Save(); }
-            ApplyPowerModeSync(id, source);
+            _profileSets++;
+            ApplyPowerModeSync(id, source, follow);
             UpdateUi(id);
             if (osd) ShowOsd(id);
         }
@@ -1408,17 +1413,23 @@ public sealed partial class TrayContext : ApplicationContext
         }
     }
 
+    /// <summary>The settings of Windows that go along with a profile.</summary>
+    [Flags] private enum Follow { None = 0, PowerMode = 1, Turbo = 2, All = PowerMode | Turbo }
+
+    private int _profileSets;      // profiles set by GhostDeck since its start; a count that moved = somebody chose since
+    private string? _curveError;   // why the curve assigned to the last profile did not come on; the profile itself did
+
     // (#36 / discussion #141) Windows power mode follows the profile - fired only HERE, on a
     // profile change, never enforced in the background: if the user then moves the Windows
     // slider by hand, their choice stands until the next profile switch. The mode is a "vote"
     // Windows may temporarily override; the Settings card shows requested and effective apart.
-    private void ApplyPowerModeSync(ProfileId id, ChangeSource source)
+    private void ApplyPowerModeSync(ProfileId id, ChangeSource source, Follow follow = Follow.All)
     {
         // (#117) the profile's turbo modes, only for sources it sets ("no change" = untouched);
         // the same one-shot rule: a later pick on the card stands until the next switch
-        if (PowerPlan.ApplyProfileTurbo(_settings, id) is { } terr)
+        if (follow.HasFlag(Follow.Turbo) && PowerPlan.ApplyProfileTurbo(_settings, id) is { } terr)
             ChangeLog.Add(source, "CPU turbo boost: " + (terr.Length == 0 ? PowerPlan.TurboLabels() : terr));
-        if (!_settings.PowerModeSync) return;
+        if (!_settings.PowerModeSync || !follow.HasFlag(Follow.PowerMode)) return;
         var mode = PowerPlan.ModeForProfile(_settings, id);
         if (PowerPlan.TrySetPowerMode(mode))
             ChangeLog.Add(source, Lang.T("pw_mode_now") + ": " + Lang.T(PowerPlan.ModeKey(mode)));
@@ -1520,7 +1531,13 @@ public sealed partial class TrayContext : ApplicationContext
                 string.Format(Lang.T("log_curve_preset"), name),
                 $"{_device!.FanMode:X2}={fc.AdvancedModeValue:X2}");
         }
-        catch { }   // curve is cosmetic on top of the recipe; a failed write must not fail the switch
+        catch (Exception ex)
+        {
+            // The curve comes on top of the recipe: the profile is set all the same, and the caller
+            // that reports on it (a scene, the way back after a game) says the curve is missing.
+            _curveError = ex.Message;
+            ChangeLog.Add(ChangeSource.FanCurve, string.Format(Lang.T("log_curve_preset"), name), Lang.T("log_err") + ": " + ex.Message);
+        }
     }
 
     // (#100) A preset is "active" when its points equal the curve recorded as live. The
@@ -1536,7 +1553,7 @@ public sealed partial class TrayContext : ApplicationContext
 
     // Tray quick-switch: apply a named preset (or null = back to the profile's stock fans).
     // Scenes (#21) reuse this with osd: false, under their own single toast.
-    private void ApplyPresetFromTray(string? name, bool osd = true)
+    private void ApplyPresetFromTray(string? name, bool osd = true, Follow follow = Follow.All)
     {
         if (!Writable || _device?.FanCurve is not { } fc) { ShowState(); return; }
         using var _ec = EcBusy();
@@ -1557,7 +1574,7 @@ public sealed partial class TrayContext : ApplicationContext
             // A curve in Silent drops the Silent cap (same EC byte) -> leave Silent for Balanced first.
             if (_current == ProfileId.Silent)
             {
-                SetProfile(ProfileId.Balanced, osd: false, ChangeSource.Tray, applyCurve: false);
+                SetProfile(ProfileId.Balanced, osd: false, ChangeSource.Tray, applyCurve: false, follow: follow);
                 if (_opError != null) return;   // still in Silent: writing the curve now would drop its cap
             }
             if (!_simulate)
@@ -1692,6 +1709,23 @@ public sealed partial class TrayContext : ApplicationContext
         }
     }
 
+    /// <summary>
+    /// Each of these microphones to its own state, no other one. Returns the ones that changed;
+    /// <see cref="_opError"/> says when Windows refused one of them.
+    /// </summary>
+    private List<Microphone.Device> SwitchMics(IReadOnlyList<Microphone.Device> wanted, ChangeSource source)
+    {
+        var results = Microphone.SetEach(wanted);
+        var changed = results.Where(r => r.Result == Microphone.Outcome.Changed).Select(r => r.Device).ToList();
+        if (results.Any(r => r.Result == Microphone.Outcome.Refused)) _opError = "Windows refused the microphone mute change";
+        if (changed.Count > 0)
+        {
+            ChangeLog.Add(source, Lang.T("mic_title") + ": " + Lang.T(changed[0].On ? "st_on" : "st_off"));
+            if (_main is { IsDisposed: false }) _main.RefreshActive();
+        }
+        return changed;
+    }
+
     // ---------------- Windows-key lock ----------------
     // Software feature (LL keyboard hook), independent of EC writability - works on any laptop.
     private void ToggleWinLock() => SetWinLockState(!_winLock.Enabled, ChangeSource.Hotkey);
@@ -1719,7 +1753,9 @@ public sealed partial class TrayContext : ApplicationContext
     // (its recipe rewrites the fan byte), then the curve, then everything independent of the
     // EC fan state. Sub-steps run with osd: false - the scene shows ONE toast at the end.
     // skipped = settings the caller took out of the scene, each with the reason: named with the steps that failed.
-    private void ApplyScene(SceneDef s, ChangeSource source, IReadOnlyList<string>? skipped = null)
+    // game = what goes back after the game: the scene switches only the displays and microphones known
+    // there, and leaves there the ones it did switch.
+    private void ApplyScene(SceneDef s, ChangeSource source, IReadOnlyList<string>? skipped = null, GameReturn? game = null)
     {
         if (!Writable) { ShowState(); return; }
         Stats.CountUse(_settings, "scenes");
@@ -1735,17 +1771,21 @@ public sealed partial class TrayContext : ApplicationContext
             catch (Exception ex) { _opError = ex.Message; }
             if (_opError != null) failed.Add(name + ": " + _opError);
         }
+        var follow = game?.Follows ?? Follow.All;
         if (s.Profile is { } pn && Enum.TryParse<ProfileId>(pn, out var pid))
-            Step("profile", () => SetProfile(pid, osd: false, source, applyCurve: s.CurvePreset == null));
+        {
+            Step("profile", () => SetProfile(pid, osd: false, source, applyCurve: s.CurvePreset == null, follow: follow));
+            if (_curveError is { } noCurve) failed.Add("fan curve of the profile: " + noCurve);
+        }
         if (s.CurvePreset is { } cp)
-            Step("fan curve", () => ApplyPresetFromTray(cp.Length == 0 ? null : cp, osd: false));
+            Step("fan curve", () => ApplyPresetFromTray(cp.Length == 0 ? null : cp, osd: false, follow: follow));
         if (s.FanBoost is { } fb)
             Step("fan boost", () =>
             {
                 // the fan key may have changed it since the poll last looked; a controller that
                 // does not answer is a failed step, not "already as asked"
                 if (!RefreshBoostState(out string? why)) { _opError = why ?? Lang.T("log_read_fail"); return; }
-                if (fb != _coolerBoost) SetCoolerBoostState(fb, osd: false);
+                if (fb != _coolerBoost) SetCoolerBoostState(fb, osd: false, needMode: game != null);
             });
         if (s.Turbo is { } tb) Step("turbo", () => SetTurboFromScene(tb, source));
         // Schedule/battery-rule/game scenes must not defeat an active travel mode: the limit is
@@ -1771,11 +1811,15 @@ public sealed partial class TrayContext : ApplicationContext
             });
         if (s.BrightnessPct is { } bp && Brightness.Supported)
             Step("brightness", () => { Brightness.Set(bp); ChangeLog.Add(source, Lang.T("bri_title") + ": " + bp + " %"); });
-        if (s.Hdr is { } hd && Hdr.Supported() && Hdr.Enabled() != hd)
+        if (s.Hdr is { } hd)
             Step("HDR", () =>
             {
-                if (Hdr.Set(hd)) ChangeLog.Add(source, "HDR: " + Lang.T(hd ? "st_on" : "st_off"));
-                else _opError = "the display refused the HDR change";
+                // every display on its own: one that is as asked already is not touched
+                if ((game?.Hdr ?? Hdr.States()) is not { } screens) { _opError = "Windows did not say which displays there are"; return; }
+                var done = Hdr.SetEach(screens.Where(d => d.On != hd).Select(d => d with { On = hd }).ToList(), out bool all);
+                if (game != null) game.Hdr = done.Select(d => d with { On = !hd }).ToList();
+                if (!all) _opError = "the display refused the HDR change";
+                if (done.Count > 0) ChangeLog.Add(source, "HDR: " + Lang.T(hd ? "st_on" : "st_off"));
             });
         if (s.Overlay is { } ov && ov != OverlayVisible) Step("overlay", () => SetOverlay(ov, osd: false));
         if (s.Crosshair is { } ch)
@@ -1798,8 +1842,22 @@ public sealed partial class TrayContext : ApplicationContext
                 if (!RefreshWebcamState(out string? why)) { _opError = why ?? Lang.T("log_read_fail"); return; }
                 if (wc != _webcamOn) SetWebcamState(wc, source, osd: false);
             });
-        if (s.Mic is { } mc && Microphone.Differs(mc))
-            Step("microphone", () => SetMicState(mc, source, osd: false));
+        if (s.Mic is { } mc)
+            Step("microphone", () =>
+            {
+                if ((game?.Mic ?? Microphone.States()) is { } mics)
+                {
+                    var done = SwitchMics(Microphone.Targets(mics, mc).Select(d => d with { On = mc }).ToList(), source);
+                    if (game != null) game.Mic = done.Select(d => d with { On = !mc }).ToList();
+                }
+                else
+                {
+                    // one of them does not say how it is: "off" is asked of every one that can be reached
+                    int state = Microphone.State();
+                    if (state < 0) _opError = "the state of the microphone could not be read";
+                    else if (!mc || state == 0) SetMicState(mc, source, osd: false);
+                }
+            });
         if (s.WinLock is { } wl) Step("Windows key lock", () => SetWinLockState(wl, source, osd: false));
         if (s.Touchpad is { } tp && Touchpad.State() is >= 0 and var tst && (tst == 1) != tp)
             Step("touchpad", () => SetTouchpadState(tp, source, osd: false));
@@ -2096,7 +2154,8 @@ public sealed partial class TrayContext : ApplicationContext
     // True = Fan Boost is in the asked state now (switched, or found there already). False = it
     // is not known to be: unsupported here, or the controller could not be read or written
     // (_opError says why). The automatic callers use it to try again.
-    private bool SetCoolerBoostState(bool next, bool auto = false, bool osd = true, string? autoText = null)
+    // needMode: on only when the fan mode it takes the place of could be read (a game's scene, which has to give it back).
+    private bool SetCoolerBoostState(bool next, bool auto = false, bool osd = true, string? autoText = null, bool needMode = false)
     {
         autoText ??= Lang.T("fb_auto_off");
         DropStaleFanRestore();
@@ -2150,7 +2209,7 @@ public sealed partial class TrayContext : ApplicationContext
                     // Remember the active fan mode (Silent 0x1D / auto 0x0D / curve 0x8D) so we can
                     // restore it precisely when boost is turned off.
                     _fanBoostMark = Ec.WritesTo(_device!.FanMode);
-                    try { _fanBeforeBoost = Ec.ReadByte(_device!.FanMode); } catch { _fanBeforeBoost = null; }
+                    try { _fanBeforeBoost = Ec.ReadByte(_device!.FanMode); } catch when (!needMode) { _fanBeforeBoost = null; }
                     _fanRestoreDue = null;
                     wrote = Ec.SetCoolerBoost(_device!, true);
                 }
@@ -2348,24 +2407,42 @@ public sealed partial class TrayContext : ApplicationContext
     // bookkeeping (settings, history, menu dots, the Settings card) comes back to the UI thread.
     // A manual request gets a card on failure; an automatic one (a scene) only a history line.
 
-    private Task? _trueColorWork;   // the last request, so that leaving the app can wait for it
+    private Task _trueColorWork = Task.CompletedTask;   // the last request: the next one runs after it, and leaving the app can wait for it
+    private int? _trueColorAsked;                       // the profile asked for last, while its request is on its way
+    private int _trueColorRequests;
 
-    /// <summary>A profile request from the UI thread; returns at once.</summary>
-    private void ApplyTrueColor(int id, ChangeSource source, bool manual)
+    /// <summary>The profile True Color holds, or the one it is about to hold: a request takes a moment. Null = unknown.</summary>
+    private int? TrueColorNow() => _trueColorAsked ?? TrueColor.Recorded();
+
+    /// <summary>
+    /// A profile request from the UI thread; returns at once. Requests run one after another in the
+    /// order they were made: the way back after a short game must not overtake that game's own scene.
+    /// <paramref name="done"/> hears on the UI thread whether True Color took the profile.
+    /// </summary>
+    private void ApplyTrueColor(int id, ChangeSource source, bool manual, Action<bool>? done = null)
     {
         string name = TrueColor.Name(id) ?? id.ToString();
         if (!_settings.TrueColorEnabled)
         {
             ChangeLog.Add(source, string.Format(Lang.T("tc_log_skipped"), name), Lang.T("tc_err_disabled"));
             if (manual) TrueColorCard(Lang.T("tc_err_disabled"));
+            done?.Invoke(false);
             return;
         }
-        _trueColorWork = Task.Run(() =>
+        _trueColorAsked = id;
+        int request = ++_trueColorRequests;
+        _trueColorWork = _trueColorWork.ContinueWith(_ =>
         {
             var (r, detail) = TrueColorApplyCore(id, source);
-            if (manual && r is not (TrueColor.Result.Ok or TrueColor.Result.AlreadySet))
-                _ui?.Post(_ => TrueColorCard(TrueColorReason(r, detail)), null);
-        });
+            bool ok = r is TrueColor.Result.Ok or TrueColor.Result.AlreadySet;
+            void After()
+            {
+                if (request == _trueColorRequests) _trueColorAsked = null;
+                if (!ok && manual) TrueColorCard(TrueColorReason(r, detail));
+                done?.Invoke(ok);
+            }
+            if (_ui is { } ui) ui.Post(_ => After(), null); else After();
+        }, TaskScheduler.Default);
     }
 
     /// <summary>The blocking part, on whatever worker called it; the bookkeeping is posted to the UI thread.</summary>
@@ -2373,7 +2450,10 @@ public sealed partial class TrayContext : ApplicationContext
     {
         var r = TrueColor.Set(id, _settings.TrueColorUserVerified, out string detail);
         void Done() => AfterTrueColor(id, source, r, detail);
-        if (_ui is { } ui) ui.Post(_ => Done(), null); else Done();
+        // while the app closes its window thread takes nothing in any more: a failure still gets its line in the history
+        if (_closing) { if (r is not (TrueColor.Result.Ok or TrueColor.Result.AlreadySet)) TrueColorFailed(id, source, r, detail); }
+        else if (_ui is { } ui) ui.Post(_ => Done(), null);
+        else Done();
         return (r, detail);
     }
 
@@ -2387,10 +2467,13 @@ public sealed partial class TrayContext : ApplicationContext
             _settings.Save();
             ChangeLog.Add(source, string.Format(Lang.T(r == TrueColor.Result.Ok ? "tc_log_set" : "tc_log_already"), name), detail);
         }
-        else ChangeLog.Add(source, string.Format(Lang.T("tc_log_failed"), name), TrueColorReason(r, detail));
+        else TrueColorFailed(id, source, r, detail);
         UpdateTrueColorMenu();
         TrueColor.RaiseChanged();
     }
+
+    private static void TrueColorFailed(int id, ChangeSource source, TrueColor.Result r, string detail) =>
+        ChangeLog.Add(source, string.Format(Lang.T("tc_log_failed"), TrueColor.Name(id) ?? id.ToString()), TrueColorReason(r, detail));
 
     /// <summary>The in-app CLI / link path: runs on the pipe thread (StartCliServer), answers "<code>|<text>".</summary>
     private string ExecuteTrueColorCli(CliCommand cmd)
@@ -2459,10 +2542,17 @@ public sealed partial class TrayContext : ApplicationContext
             string text = string.Format(Lang.T("gm_sess_text"), dur, full.AvgFps, full.P1LowFps);
             if (full.MaxCpuTemp > 0) text += string.Format(Lang.T("gm_sess_ec"), full.MaxCpuTemp);
             ChangeLog.Add(ChangeSource.Game, full.Process + "  ·  " + text);
-            if (_settings.SessionPopupEnabled) ShowSessionReport(full);
+            if (_settings.SessionPopupEnabled)
+            {
+                // The measuring can end before the game does: its scene switched the overlay off. A
+                // window over the running game helps nobody, so the report waits for the end of it.
+                if (_game != null && _games?.Runs(full.Process) == true) _heldReport = full;
+                else { _heldReport = null; ShowSessionReport(full); }
+            }
             if (_main is { IsDisposed: false }) _main.RefreshActive();
         }, null);
     }
+    private GameSession? _heldReport;
 
     // (#3) Low-FPS alert: the rules live in LowFpsAlert; this feeds it the monitor's 1 s tick
     // (worker thread, serialised by the monitor) and shows the toast. The temperatures are the
@@ -2489,12 +2579,14 @@ public sealed partial class TrayContext : ApplicationContext
     // (no MSI software running). The poll's external sync would faithfully ADOPT that, so instead
     // we remember the profile at suspend and re-assert it a few seconds after resume (opt-in).
     private ProfileId? _profileBeforeSleep;
+    private int _setsBeforeSleep;   // _profileSets at that moment
 
     private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
     {
         if (e.Mode == PowerModes.Suspend)
         {
             _profileBeforeSleep = Writable ? _current : null;
+            _setsBeforeSleep = _profileSets;
             return;
         }
         if (e.Mode != PowerModes.Resume) return;
@@ -2508,6 +2600,7 @@ public sealed partial class TrayContext : ApplicationContext
         _scheduleHoldUntil = Environment.TickCount64 + 8000;
         if (!wantProfile && !wantCurve && !wantSchedule && !wantCharge) return;
         var want = _profileBeforeSleep;
+        int sets = _setsBeforeSleep;
         _ui?.Post(_ =>
         {
             // the EC needs a moment after wake; one delayed shot on the UI thread
@@ -2516,7 +2609,8 @@ public sealed partial class TrayContext : ApplicationContext
             {
                 t.Stop();
                 t.Dispose();
-                if (wantProfile && AutoWritable && !_settings.AutoSwitchEnabled && want is { } w)
+                // a profile picked in these seconds, by hand or by the end of a game, is newer than the one from before sleep
+                if (wantProfile && sets == _profileSets && AutoWritable && !_settings.AutoSwitchEnabled && want is { } w)
                     SetProfile(w, osd: true, ChangeSource.Restore, count: false);
                 TryRestoreCurve();   // after the profile, so its recipe can't overwrite the fan mode
                 if (wantCharge) TryApplyChargeLimit();   // hibernation can drop the EC threshold; same byte again is harmless
@@ -3024,6 +3118,7 @@ public sealed partial class TrayContext : ApplicationContext
         ApplyCrosshairSettings = ApplyCrosshairSettings,
         SetTrueColor = id => ApplyTrueColor(id, ChangeSource.Panel, manual: true),
         SetFpsViewer = on => { _statusWantsFps = on; UpdateFpsActive(); },
+        ExitApp = ExitApp,
         UpdateAvail = () => _updateAvail,
         OpenUpdates = tag => { OpenMain(MainTab.Updates); if (_main is { IsDisposed: false }) _main.ShowUpdates(tag); },
         WithEcWrite = act =>
@@ -3969,6 +4064,7 @@ public sealed partial class TrayContext : ApplicationContext
         if (id.Length == 0 || (!applyNow && id == prev)) return;
         var sc = _settings.Scenes.FirstOrDefault(s => s.Id.Equals(r!.SceneId, StringComparison.OrdinalIgnoreCase));
         if (sc == null || !AutoWritable) return;        // automatic write - firmware guard applies
+        _scheduleFiredAt = Environment.TickCount64;
         ChangeLog.Add(ChangeSource.Schedule, string.Format(Lang.T("log_schedule"), sc.Name, r!.Start, r.End));
         ApplyScene(sc, ChangeSource.Schedule);
     }
@@ -3994,6 +4090,7 @@ public sealed partial class TrayContext : ApplicationContext
             && prev > _settings.BattLowPct && pct <= _settings.BattLowPct)
         {
             _battLowFired = true;
+            _battFiredAt = Environment.TickCount64;
             ChangeLog.Add(ChangeSource.Battery, string.Format(Lang.T("log_batt_low"), pct, _settings.BattLowPct));
             RunBatteryAction(_settings.BattLowAction);
         }
@@ -4001,6 +4098,7 @@ public sealed partial class TrayContext : ApplicationContext
             && prev < _settings.BattHighPct && pct >= _settings.BattHighPct)
         {
             _battHighFired = true;
+            _battFiredAt = Environment.TickCount64;
             ChangeLog.Add(ChangeSource.Battery, string.Format(Lang.T("log_batt_high"), pct, _settings.BattHighPct));
             RunBatteryAction(_settings.BattHighAction);
         }
@@ -4131,6 +4229,7 @@ public sealed partial class TrayContext : ApplicationContext
     private void SyncProfileFromEc()
     {
         ProfileId actual;
+        byte fanNow = 0;
         using (Ec.Shared(AnythingShown ? Ec.SharedMs : HiddenStateMs))
         {
             // While a custom fan curve runs (Advanced fan mode) the fan byte no longer tells
@@ -4146,7 +4245,7 @@ public sealed partial class TrayContext : ApplicationContext
             // Both bytes in one go, and a read that fails is no answer: "Balanced" standing in for
             // a failed read would be logged as a change.
             using (Ec.Fresh())
-                if (!Ec.TryGetCurrent(_device!, out actual, out byte fanNow) || fanNow == 0x8D) return;
+                if (!Ec.TryGetCurrent(_device!, out actual, out fanNow) || fanNow == 0x8D) return;
         }
         if (actual != _current)
         {
@@ -4154,7 +4253,10 @@ public sealed partial class TrayContext : ApplicationContext
                 string.Format(Lang.T("log_external"), Profiles.Get(_current).Label, Profiles.Get(actual).Label));
             _current = actual;
             _profileSince = DateTime.Now;
-            _fanBeforeBoost = null;   // another program changed the profile during a boost: the fans go to that profile after it
+            // Another program changed the profile during a boost: the fans go to that profile after it.
+            // The mode it wrote is the one to go back to, whatever GhostDeck itself wrote before.
+            _fanBeforeBoost = _coolerBoost ? fanNow : null;
+            if (_coolerBoost) _fanBoostMark = Ec.WritesTo(_device!.FanMode);
             UpdateUi(actual);
         }
     }
