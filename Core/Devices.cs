@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270129;
+    public const int DataVersion = 20270130;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1230,10 +1230,15 @@ public static class Devices
         //   RPM: 0xC9 holds a live divisor (C7 / C7 / CB / B6 = ~2410 / 2410 / 2365 / 2640 rpm),
         //   high byte 0xC8 = 00. Fan tables sit at the family addresses (0x6A-0x6F 33 3A 41 45
         //   49 4D, 0x72-0x78 00 27 2B 30 39 46 52) - unverified.
-        new() { Name = "MSI Venture 16 AI A2HMG",           FirmwarePrefixes = new[] { "2612EMS1" }, Tier = Tier.Experimental,
+        //   TESTED on the same owner's power test (issue #467, app 1.50.0, CPU + integrated GPU
+        //   load, on mains): every phase read back as the recipes, 1 % drift. Silent 20 W /
+        //   ~2390 rpm / 56 C with 68 % of Balanced's work, Balanced 35 W / ~3210 rpm / 69 C,
+        //   Extreme 42 W / ~4310 rpm / 72 C with 109 %. The run does not touch the curve, so the
+        //   table addresses stay unverified.
+        new() { Name = "MSI Venture 16 AI A2HMG",           FirmwarePrefixes = new[] { "2612EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "a4havi-lab", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/435",
-                CreditIssues = Issues("a4havi-lab:435") },
+                CreditIssues = Issues("a4havi-lab:435,467") },
         new() { Name = "MSI Prestige 14 Flip AI+ D3MTG",    FirmwarePrefixes = new[] { "14T2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Vector GP66 12UGS (1544EMS1) - owner captures (issues #249 + #250, MSI Center 2.0.48,
         // firmware .112). Per-scenario dump matches StdRecipes 1:1 in all four scenarios (shift

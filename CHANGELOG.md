@@ -85,6 +85,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Bravo 15 B5DD is a tested model** (model database 20270129) - after the passed path test @merdow confirmed the two
   things the test cannot measure ([#453](../../issues/453)): Silent is clearly quieter than Balanced under a light
   load, and switching profiles is stable. The 70th tested model.
+- **Venture 16 AI A2HMG is a tested model** (model database 20270130) - @a4havi-lab's power test
+  ([#467](../../issues/467)): every profile read back as written, Silent ran the processor at 20 W against Balanced's 35 W
+  with the fan at about 2390 instead of 3210 rpm, Extreme at 42 W. The 71st tested model.
 
 ## [1.50.0] - 2026-12-23
 
