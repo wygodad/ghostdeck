@@ -99,6 +99,8 @@ own names:
 They point at the same two interface GUIDs as MSI's classes, so the calls reach the same
 firmware through the same Windows driver.
 
+![Two descriptions, one interface: MSI's classes and GhostDeck's own classes lead through the same Windows driver to the same firmware and the same controller](images/own_wmi_two_descriptions.svg)
+
 **Where the text comes from.** It is written from public sources: the GUIDs, method numbers
 and data layout from the Linux kernel documentation of this interface
 ([msi-wmi-platform](https://docs.kernel.org/wmi/devices/msi-wmi-platform.html)), the class

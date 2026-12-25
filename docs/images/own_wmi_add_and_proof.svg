@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 486" width="980" height="486" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="486" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">After Add: nothing is kept without proof</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">The same steps run from the card at start, from Settings → System and from the command line.</text>
+  <rect x="40" y="96" width="280" height="104" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="122" fill="#dbe4f0" font-size="15" font-weight="600">1 · Compile</text>
+  <text x="60" y="144" fill="#8d98ab" font-size="13">two class definitions, from memory,</text>
+  <text x="60" y="164" fill="#8d98ab" font-size="13">with Windows' own MOF compiler</text>
+  <text x="60" y="184" fill="#8d98ab" font-size="13">measured: 71 ms</text>
+  <line x1="320" y1="148" x2="348" y2="148" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="350" y="96" width="280" height="104" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="370" y="122" fill="#dbe4f0" font-size="15" font-weight="600">2 · Check</text>
+  <text x="370" y="144" fill="#8d98ab" font-size="13">both classes are looked up again;</text>
+  <text x="370" y="164" fill="#8d98ab" font-size="13">an error removes what was added</text>
+  <line x1="630" y1="148" x2="658" y2="148" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="660" y="96" width="280" height="104" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="680" y="122" fill="#dbe4f0" font-size="15" font-weight="600">3 · The proof</text>
+  <text x="680" y="144" fill="#8d98ab" font-size="13">a real Get_EC call through the new</text>
+  <text x="680" y="164" fill="#8d98ab" font-size="13">classes: does the controller answer?</text>
+  <path d="M800,200 L800,228" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <path d="M260,228 L800,228" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <line x1="260" y1="228" x2="260" y2="260" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="720" y1="228" x2="720" y2="260" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="270" y="251" fill="#3fb950" font-size="12" font-weight="600">the firmware string came back</text>
+  <text x="730" y="251" fill="#f47067" font-size="12" font-weight="600">anything else</text>
+  <rect x="40" y="262" width="440" height="112" rx="10" fill="#12351f" stroke="#3fb950"/>
+  <text x="60" y="288" fill="#dbe4f0" font-size="15" font-weight="600">It answered: the description stays</text>
+  <text x="60" y="310" fill="#dbe4f0" font-size="13">•  the consent is stored on this machine</text>
+  <text x="60" y="330" fill="#dbe4f0" font-size="13">•  a line goes into the change history</text>
+  <text x="60" y="350" fill="#dbe4f0" font-size="13">•  GhostDeck works at once, with no restart of anything</text>
+  <rect x="500" y="262" width="440" height="112" rx="10" fill="#40191a" stroke="#f47067"/>
+  <text x="520" y="288" fill="#dbe4f0" font-size="15" font-weight="600">No answer: the description is removed again</text>
+  <text x="520" y="310" fill="#dbe4f0" font-size="13">•  Windows is left exactly as it was</text>
+  <text x="520" y="330" fill="#dbe4f0" font-size="13">•  a card says so, with the reason</text>
+  <text x="520" y="350" fill="#dbe4f0" font-size="13">•  installing MSI Center once remains the way</text>
+  <rect x="40" y="398" width="900" height="64" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="60" y="424" fill="#dbe4f0" font-size="13">Why the proof: a Windows that never had MSI's description could not be measured in advance,</text>
+  <text x="60" y="446" fill="#8d98ab" font-size="13">so every machine proves itself before anything is kept.</text>
+</svg>

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 734" width="980" height="734" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="734" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">Two descriptions, one interface</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">A description tells Windows which class to show the interface as. The interface itself is in the firmware.</text>
+  <rect x="40" y="92" width="900" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="118" fill="#dbe4f0" font-size="15" font-weight="600">GhostDeck</text>
+  <text x="60" y="140" fill="#8d98ab" font-size="13">calls three methods: Get_EC, Get_Data and Set_Data, the same through either description</text>
+  <line x1="255" y1="152" x2="255" y2="182" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="725" y1="152" x2="725" y2="182" stroke="#46c8ff" stroke-width="1.5" marker-end="url(#ac)"/>
+  <rect x="40" y="184" width="430" height="148" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="210" fill="#dbe4f0" font-size="15" font-weight="600">MSI's description</text>
+  <text x="60" y="232" fill="#8d98ab" font-size="13">classes MSI_ACPI and Package_32</text>
+  <text x="60" y="252" fill="#8d98ab" font-size="13">a file that arrives with MSI Center (msiapcfg.dll)</text>
+  <text x="60" y="272" fill="#8d98ab" font-size="13">GhostDeck uses it wherever it is present</text>
+  <rect x="60" y="300" width="390" height="22" rx="11" fill="#40191a"/>
+  <text x="255.0" y="316" fill="#f47067" font-size="12" font-weight="600" text-anchor="middle">a fresh Windows does not have it</text>
+  <rect x="510" y="184" width="430" height="148" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="530" y="210" fill="#dbe4f0" font-size="15" font-weight="600">GhostDeck's own description  (since 1.51)</text>
+  <text x="530" y="232" fill="#8d98ab" font-size="13">classes GhostDeck_Acpi and GhostDeck_Package32</text>
+  <text x="530" y="252" fill="#8d98ab" font-size="13">two class definitions written from public documentation</text>
+  <text x="530" y="272" fill="#8d98ab" font-size="13">added after a click, only where MSI's is missing</text>
+  <rect x="530" y="300" width="390" height="22" rx="11" fill="#12351f"/>
+  <text x="725.0" y="316" fill="#3fb950" font-size="12" font-weight="600" text-anchor="middle">no file, no registry value, no driver, no service</text>
+  <line x1="255" y1="332" x2="255" y2="362" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="725" y1="332" x2="725" y2="362" stroke="#46c8ff" stroke-width="1.5" marker-end="url(#ac)"/>
+  <rect x="40" y="364" width="900" height="64" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="490.0" y="390" fill="#dbe4f0" font-size="15" font-weight="600" text-anchor="middle">The same two interface GUIDs</text>
+  <text x="490.0" y="412" fill="#8d98ab" font-size="13" text-anchor="middle">ABBC0F6E-8EA1-11D1-00A0-C90629100000  the methods     ·     ABBC0F63-8EA1-11D1-00A0-C90629100000  the 32-byte package</text>
+  <line x1="490" y1="428" x2="490" y2="456" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="458" width="900" height="64" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="484" fill="#dbe4f0" font-size="15" font-weight="600">Windows ACPI-WMI driver  (wmiacpi.sys)</text>
+  <text x="60" y="506" fill="#8d98ab" font-size="13">part of every Windows; it serves a class by its GUID, whatever the class is called</text>
+  <line x1="490" y1="522" x2="490" y2="550" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="552" width="900" height="64" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="578" fill="#dbe4f0" font-size="15" font-weight="600">Firmware method interface  (ACPI, listed in the _WDG table)</text>
+  <text x="60" y="600" fill="#8d98ab" font-size="13">one call reads or writes one register of the controller</text>
+  <line x1="490" y1="616" x2="490" y2="644" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="646" width="900" height="64" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="672" fill="#dbe4f0" font-size="15" font-weight="600">Embedded controller  (EC)</text>
+  <text x="60" y="694" fill="#8d98ab" font-size="13">power profile, fans, temperatures</text>
+</svg>

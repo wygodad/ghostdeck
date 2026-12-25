@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 730" width="980" height="730" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="730" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">Own description: what GhostDeck decides at start</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">Something is added at the end of two branches only, and never before the owner has clicked Add on this machine.</text>
+  <rect x="330" y="96" width="320" height="60" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="490.0" y="122" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Probe through MSI's classes  (MSI_ACPI)</text>
+  <text x="490.0" y="143" fill="#8d98ab" font-size="12" text-anchor="middle">one read of the firmware version</text>
+  <rect x="330" y="190" width="320" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="490.0" y="216" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Are GhostDeck's own classes in Windows?</text>
+  <text x="490.0" y="237" fill="#8d98ab" font-size="12" text-anchor="middle">found by name and by the marker in their description</text>
+  <rect x="330" y="284" width="320" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="490.0" y="310" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Is it an MSI laptop?</text>
+  <text x="490.0" y="331" fill="#8d98ab" font-size="12" text-anchor="middle">the firmware names Micro-Star as its maker</text>
+  <rect x="330" y="378" width="320" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="490.0" y="404" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">What did the owner decide on this machine?</text>
+  <text x="490.0" y="425" fill="#8d98ab" font-size="12" text-anchor="middle">kept with the settings, not imported from a file</text>
+  <path d="M330,126 L155,126 L155,188" fill="none" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="242" y="118" fill="#8d98ab" font-size="12" font-weight="600" text-anchor="middle">any other answer</text>
+  <rect x="40" y="190" width="230" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="155.0" y="216" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Nothing is added</text>
+  <text x="155.0" y="237" fill="#8d98ab" font-size="12" text-anchor="middle">MSI's description is in Windows</text>
+  <line x1="490" y1="156" x2="490" y2="188" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="500" y="178" fill="#f47067" font-size="12" font-weight="600">class missing</text>
+  <line x1="650" y1="220" x2="708" y2="220" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="679" y="212" fill="#3fb950" font-size="12" font-weight="600" text-anchor="middle">yes</text>
+  <rect x="710" y="190" width="230" height="60" rx="10" fill="#12351f" stroke="#3fb950"/>
+  <text x="825.0" y="216" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">They are used</text>
+  <text x="825.0" y="237" fill="#8d98ab" font-size="12" text-anchor="middle">nothing changes in Windows</text>
+  <path d="M330,236 L300,236 L300,314 L272,314" fill="none" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="284" width="230" height="60" rx="10" fill="#151d2c" stroke="#d9a13b"/>
+  <text x="155.0" y="310" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Someone else's class: hands off</text>
+  <text x="155.0" y="331" fill="#8d98ab" font-size="12" text-anchor="middle">also when the classes cannot be read</text>
+  <line x1="490" y1="250" x2="490" y2="282" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="500" y="272" fill="#8d98ab" font-size="12" font-weight="600">no</text>
+  <line x1="650" y1="314" x2="708" y2="314" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="679" y="306" fill="#8d98ab" font-size="12" font-weight="600" text-anchor="middle">no</text>
+  <rect x="710" y="284" width="230" height="60" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="825.0" y="310" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Nothing is added</text>
+  <text x="825.0" y="331" fill="#8d98ab" font-size="12" text-anchor="middle">another make of computer</text>
+  <line x1="490" y1="344" x2="490" y2="376" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="500" y="366" fill="#3fb950" font-size="12" font-weight="600">yes</text>
+  <path d="M490,438 L490,468" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <path d="M180,468 L800,468" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <line x1="180" y1="468" x2="180" y2="498" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="490" y1="468" x2="490" y2="498" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="800" y1="468" x2="800" y2="498" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="190" y="489" fill="#46c8ff" font-size="12" font-weight="600">never asked</text>
+  <text x="500" y="489" fill="#3fb950" font-size="12" font-weight="600">agreed earlier</text>
+  <text x="810" y="489" fill="#d9a13b" font-size="12" font-weight="600">removed by the owner</text>
+  <rect x="40" y="500" width="280" height="84" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="180.0" y="526" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">The consent card</text>
+  <text x="180.0" y="547" fill="#8d98ab" font-size="12" text-anchor="middle">Add  ·  Later</text>
+  <text x="180.0" y="564" fill="#8d98ab" font-size="12" text-anchor="middle">Later: the card returns at the next start</text>
+  <rect x="350" y="500" width="280" height="84" rx="10" fill="#151d2c" stroke="#3fb950"/>
+  <text x="490.0" y="526" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Added again, without a card</text>
+  <text x="490.0" y="547" fill="#8d98ab" font-size="12" text-anchor="middle">Windows has lost the classes since;</text>
+  <text x="490.0" y="564" fill="#8d98ab" font-size="12" text-anchor="middle">a line goes into the change history</text>
+  <rect x="660" y="500" width="280" height="84" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="800.0" y="526" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Nothing is added</text>
+  <text x="800.0" y="547" fill="#8d98ab" font-size="12" text-anchor="middle">the card under Settings → System</text>
+  <text x="800.0" y="564" fill="#8d98ab" font-size="12" text-anchor="middle">has the Add button</text>
+  <line x1="180" y1="584" x2="180" y2="612" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="490" y1="584" x2="490" y2="612" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="614" width="590" height="60" rx="10" fill="#12351f" stroke="#3fb950"/>
+  <text x="335.0" y="640" fill="#dbe4f0" font-size="14" font-weight="600" text-anchor="middle">Every adding ends with a real read through the new classes</text>
+  <text x="335.0" y="661" fill="#8d98ab" font-size="12" text-anchor="middle">the laptop answers: they stay   ·   it does not: they are removed again</text>
+  <text x="40" y="706" fill="#8d98ab" font-size="12">The card is not shown where the method class is missing but MSI's data-block classes answer: that firmware has no method interface to describe.</text>
+</svg>

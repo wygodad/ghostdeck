@@ -30,16 +30,22 @@ The plain-language explanation, with the three layers of hardware access and the
   description at all, and it is kept only when a real read through it succeeds.
 - It can be removed from Settings → System and from a command line.
 
+![Two descriptions, one interface: MSI's classes and GhostDeck's own classes carry the same two interface GUIDs, so both lead through Windows' ACPI-WMI driver to the same firmware method interface and the same controller](images/own_wmi_two_descriptions.svg)
+
 ## 2. The public sources
 
 | What | Source |
 |---|---|
 | The two interface GUIDs, the class layout, the method names and numbers, the direction of each method's data, the 32-byte package | Linux kernel documentation, [MSI WMI Platform Features (`msi-wmi-platform`)](https://docs.kernel.org/wmi/devices/msi-wmi-platform.html), section "WMI interface description". It prints the MOF listing of the interface: the classes `Package`, `Package_32` and `MSI_ACPI` with methods 1 to 29. |
-| How a call is laid out | The same page: every method takes a 32-byte buffer, the first input byte selects the subfeature to be accessed, and the first output byte says whether the call succeeded (zero on failure). This is how GhostDeck has always called `Get_Data` and `Set_Data`: byte 0 carries the EC address, byte 0 of the answer is the status. |
+| How a call is laid out | The same page: every method takes a 32-byte buffer, the first input byte selects the subfeature to be accessed, and the first output byte says whether the call succeeded (zero on failure). This is how GhostDeck has always called `Get_Data` and `Set_Data`: byte 0 carries the EC address, and the value is byte 1 of the answer, right after the status byte. |
 | What `Get_EC` returns | The same page: a flag byte and the controller's firmware version string. GhostDeck reads the firmware string from it to recognise the model. |
 | The qualifiers a class must have to be served by Windows' WDM provider (`WMI`, `Dynamic`, `Provider("WmiProv")`, `guid`, `WmiDataId`, `WmiMethodId`) | Microsoft, [WMI Class Qualifiers](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/wmi-class-qualifiers) |
 | The compiler | Microsoft, [IMofCompiler::CompileBuffer](https://learn.microsoft.com/en-us/windows/win32/api/wbemcli/nf-wbemcli-imofcompiler-compilebuffer) (Windows SDK, `wbemcli.h`) |
 | That a class compiled into `root\wmi` is registered with the system and stays until deleted | Microsoft, [Troubleshooting Specific WMI Problems](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/troubleshooting-specific-wmi-problems) |
+
+One call, as the app makes it through either description:
+
+![One call, one 32-byte package: reading register 0xD4 with Get_Data sends the address in byte 0; the answer carries the status in byte 0 and the value in byte 1](images/own_wmi_call_package.svg)
 
 The kernel page also carries a warning that applies to any software on this interface: poking
 the embedded controller at random can damage the machine. A description calls nothing.
@@ -111,6 +117,8 @@ class GhostDeck_Acpi
 anyone can read them there with `Get-CimClass -Namespace root/WMI -ClassName GhostDeck_Acpi`.
 
 ### 3.2 The methods
+
+![27 methods declared, numbers 3 to 29; GhostDeck calls three of them: Get_EC, Get_Data and Set_Data](images/own_wmi_methods.svg)
 
 | No. | Method | Data | Called by GhostDeck |
 |---|---|---|---|
@@ -196,6 +204,8 @@ The feature was built and measured on a machine that also has MSI's description 
 Windows that never had it could not be measured in advance, so the app does not assume: it
 proves each machine with a real call before it keeps anything.
 
+![After Add: the two classes are compiled, looked up again, and a real Get_EC call through them decides. An answer keeps the description; anything else removes it again](images/own_wmi_add_and_proof.svg)
+
 After *Add* (`TrayContext.AddOwnSchema`):
 
 1. `OwnSchema.Add` compiles the two classes;
@@ -214,6 +224,10 @@ After *Add* (`TrayContext.AddOwnSchema`):
 `OwnSchema.Decide` takes four things: the outcome of the probe through MSI's classes, the
 state of GhostDeck's own classes, the stored consent, and whether the firmware names
 Micro-Star as the maker (`Smbios.IsMsi`, SMBIOS "System Manufacturer").
+
+![What GhostDeck decides at start: nothing is added unless MSI's class is missing, no class of GhostDeck's name is there, the laptop is an MSI one, and the owner has clicked Add on this machine](images/own_wmi_start_decision.svg)
+
+The same as a table:
 
 | Probe through MSI's classes | Own classes | Consent | What happens |
 |---|---|---|---|
@@ -295,6 +309,8 @@ a `ghostdeck://` link.
 Raider GE78HX, EC `17S1IMS1.114`, Windows 11 26H2 (build 26300), 2026-12-24. A stand-alone
 probe added the same two definitions next to MSI's classes and made the same calls through
 both:
+
+![Measured: 254 of 256 EC registers identical through both descriptions, the other two (0x68 and 0xDD) live values; the whole read took 3138 ms through GhostDeck's classes and 3846 ms through MSI's](images/own_wmi_measured.svg)
 
 | Check | Result |
 |---|---|
