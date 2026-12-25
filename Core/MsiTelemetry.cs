@@ -56,7 +56,7 @@ public static class MsiTelemetry
     }
 
     /// <summary>True when this machine answers on the data blocks (probe for the telemetry mode).</summary>
-    public static bool Available() => Read().Any;
+    public static bool Available() => !OwnSchema.OnlyOwn && Read().Any;   // the test switch stands for a Windows without the vendor's classes
 
     /// <summary>Raw survey of the vendor blocks for the diagnostic package (see EcBlocks.Dump).</summary>
     public static string Dump() => EcBlocks.Dump();

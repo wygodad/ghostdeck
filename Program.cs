@@ -19,11 +19,18 @@ internal static class Program
         // process starts the tray app in demo mode (args stays whole, so the elevated relaunch
         // below carries the switch too).
         bool demo = args.Length == 1 && args[0] == "--stats-demo";
+        // --own-wmi-only: a test switch for GhostDeck's own description of the laptop's method
+        // interface (Core/OwnSchema.cs). The tray app starts as it would on a Windows without the
+        // vendor's description: their classes are not called, so the consent card comes up and
+        // everything then goes through our classes. Like --stats-demo, args stays whole and the
+        // elevated relaunch carries the switch.
+        bool ownOnly = args.Length == 1 && args[0] == "--own-wmi-only";
         if (demo)
         {
             if (Cli.TrySendToRunning(args, out _, out _)) return 0;
             Stats.DemoMode = true;
         }
+        else if (ownOnly) OwnSchema.OnlyOwn = true;
         else if (args.Length > 0) return Cli.Run(args);
 
         // Tray start. A running instance only has to show its window - any process may ask it,
@@ -44,6 +51,27 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new TrayContext());
+
+        // "Remove" was pressed in Settings while the app was talking through GhostDeck's own
+        // classes: they go now that the tray has shut down and nothing calls them any more, and
+        // the app starts again without them.
+        if (OwnSchema.RemoveAtExit)
+        {
+            if (OwnSchema.Remove() is { } err) AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
+            try
+            {
+                // Started a moment later, through cmd: while this process is alive its "show your
+                // window" event still exists, and a new instance would only signal it and leave.
+                // ping is the wait that needs no console.
+                string again = "\"" + Environment.ProcessPath + "\"" + string.Concat(args.Select(a => " " + a));
+                var psi = new System.Diagnostics.ProcessStartInfo(
+                    System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                    "/c ping -n 3 127.0.0.1 >nul & start \"\" " + again)
+                    { UseShellExecute = false, CreateNoWindow = true };
+                System.Diagnostics.Process.Start(psi)?.Dispose();
+            }
+            catch { }
+        }
         return 0;
     }
 }

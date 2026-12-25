@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace GhostDeck;
 
-public enum CliKind { Profile, Cycle, FanBoost, Overlay, Curve, Panic, Status, Help, Kbd, Webcam, Scene, FnSwap, Brightness, WinLock, Refresh, Charge, Travel, Diag, HdrSwitch, Touchpad, Mic, Turbo, DumpModels, VerifyModels, DumpSupportedMd, Crosshair, TrueColor, StatsDemo }
+public enum CliKind { Profile, Cycle, FanBoost, Overlay, Curve, Panic, Status, Help, Kbd, Webcam, Scene, FnSwap, Brightness, WinLock, Refresh, Charge, Travel, Diag, HdrSwitch, Touchpad, Mic, Turbo, DumpModels, VerifyModels, DumpSupportedMd, Crosshair, TrueColor, StatsDemo, WmiDescription }
 
 public sealed record CliCommand(CliKind Kind, string Arg = "", string Arg2 = "");
 
@@ -101,6 +101,8 @@ public static class Cli
           GhostDeck.exe --panic                 safe state: Fan Boost off, Balanced, fans auto
           GhostDeck.exe --status                print the current state as JSON
           GhostDeck.exe --diag [path.zip]       save the diagnostic zip (read-only, runs locally)
+          GhostDeck.exe --wmi-description <status|add|remove>   GhostDeck's own description of the laptop's commands, for a Windows
+                                                without MSI Center (add and remove ask for administrator rights and run with the app closed)
           GhostDeck.exe --stats-demo            show the Dashboard's community views on sample numbers
           GhostDeck.exe ghostdeck://<command>/<arg>[/<arg2>]   the same commands as a link,
                                                 e.g. ghostdeck://scene/Gaming or ghostdeck://profile/silent
@@ -150,6 +152,11 @@ public static class Cli
                 return int.TryParse(Arg1(), out int td) && td is >= 1 and <= 90 ? new CliCommand(CliKind.Travel, td.ToString()) : null;
             case "--diag":
                 return new CliCommand(CliKind.Diag, Arg1());   // optional output path
+            case "--wmi-description":
+            {
+                string wd = Arg1().ToLowerInvariant();
+                return wd is "status" or "add" or "remove" ? new CliCommand(CliKind.WmiDescription, wd) : null;
+            }
             case "--dump-models":
                 // hidden maintainer/CI command: write the COMPILED model tables as canonical
                 // JSON (data/models.json). Byte-exact file output - never via the console.
@@ -225,6 +232,10 @@ public static class Cli
         // and only does read-only collection, so there is nothing the live instance adds.
         if (cmd.Kind == CliKind.Diag) return Elevated(args) ?? RunOneShot(cmd, args);
 
+        // GhostDeck's own description of the laptop's commands is a matter of this Windows, not of
+        // the running app's state: it runs here, never over the pipe (and never from a link).
+        if (cmd.Kind == CliKind.WmiDescription) return RunWmiDescription(cmd, args);
+
         // The model-table dump must come from THIS exe's compiled tables, never the pipe.
         if (cmd.Kind == CliKind.DumpModels)
         {
@@ -266,6 +277,79 @@ public static class Cli
         // one-shot runs right here without the UAC round trip the EC commands need.
         if (cmd.Kind == CliKind.TrueColor) return RunTrueColorOneShot(cmd);
         return Elevated(args) ?? RunOneShot(cmd, args);
+    }
+
+    /// <summary>
+    /// --wmi-description (Core/OwnSchema.cs). "status" only looks and needs no rights. "add" and
+    /// "remove" change Windows, so they ask for administrator rights and refuse while the app is
+    /// running: it may be talking through these very classes, and its own card under Settings →
+    /// System does both with the app's state kept right. "add" follows the app's rules: an MSI
+    /// laptop, a Windows without the vendor's description, a real read through the added classes,
+    /// and nothing left behind when the laptop does not answer.
+    /// </summary>
+    private static int RunWmiDescription(CliCommand cmd, string[] args)
+    {
+        if (cmd.Arg == "status")
+        {
+            string vendor;
+            try
+            {
+                using var cls = new System.Management.ManagementClass(@"root\wmi", "MSI_ACPI", null);
+                cls.Get();
+                vendor = "present";
+            }
+            catch (System.Management.ManagementException ex) when (ex.ErrorCode is System.Management.ManagementStatus.InvalidClass or System.Management.ManagementStatus.NotFound)
+            {
+                vendor = "missing";
+            }
+            catch (Exception ex) { vendor = "unknown (" + ex.Message + ")"; }
+            Console.WriteLine("vendor's description (MSI_ACPI): " + vendor);
+            Console.WriteLine("GhostDeck's own description: " + (OwnSchema.TryState()?.ToString().ToLowerInvariant() ?? "unknown")
+                              + "  [" + OwnSchema.Describe() + "]");
+            return 0;
+        }
+        if (PipeExists(PipeName))
+        {
+            Console.WriteLine("GhostDeck is running: use the card under Settings -> System there, or close GhostDeck first");
+            return 1;
+        }
+        if (Elevated(args) is { } code) return code;
+        var settings = AppSettings.Load();
+        ChangeLog.Load();
+        if (cmd.Arg == "remove")
+        {
+            if (OwnSchema.Remove() is { } left) { Console.WriteLine("not removed: " + left); return 1; }
+            settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+            settings.Save();
+            ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands removed from Windows");
+            Console.WriteLine("removed: GhostDeck's own description is not in Windows");
+            return 0;
+        }
+        if (!Smbios.IsMsi()) { Console.WriteLine("not added: the firmware does not name Micro-Star as the maker of this computer"); return 1; }
+        var probe = Ec.ProbeFirmware();
+        if (probe.Status != FirmwareProbeStatus.ClassMissing)
+        {
+            Console.WriteLine($"not added: the vendor's description is in Windows (probe: {probe.Status}), nothing of GhostDeck's is needed");
+            return 1;
+        }
+        string? err = OwnSchema.Add();
+        var own = err == null ? Ec.ThroughOwnClasses() : null;
+        if (own is { Status: FirmwareProbeStatus.Success } ok)
+        {
+            settings.OwnSchemaConsent = OwnSchema.ConsentGiven;
+            settings.Save();
+            ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands added to Windows");
+            Console.WriteLine("added: the laptop answers through GhostDeck's own description (" + ok.Firmware + ")");
+            return 0;
+        }
+        if (err == null)
+        {
+            Ec.UseOwnClasses(false);
+            OwnSchema.Remove();
+            err = "the laptop did not answer through the added classes";
+        }
+        Console.WriteLine("not added, nothing of it is left in Windows: " + err);
+        return 1;
     }
 
     /// <summary>
@@ -416,7 +500,8 @@ public static class Cli
     private static int RunOneShot(CliCommand cmd, string[] args)
     {
         var settings = AppSettings.Load();
-        var probe = Ec.ProbeFirmware();
+        // where Windows has none of the vendor's classes, GhostDeck's own if they were added earlier
+        var probe = Ec.ProbeFirmwareWithOwn();
         string fw = probe.Firmware;
         Ec.MirrorToFan2 = dev => settings.BothTablesEnabledFor(dev.MatchedPrefix(fw));   // (#293)
         // method interface refused: a model with a backup-path layout is read through its data blocks

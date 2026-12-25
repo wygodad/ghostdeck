@@ -129,10 +129,17 @@ public static class Diagnostics
             catch (Exception ex) { sb.AppendLine(label + "query failed: " + ex.Message); }
         }
 
-        var probe = Ec.ProbeFirmware();
+        var probe = Ec.ProbeFirmwareWithOwn();
         sb.AppendLine($"Firmware probe: {probe.Status}"
                       + (probe.Firmware.Length > 0 ? $"  ({probe.Firmware})" : "")
                       + (probe.Error != null ? $"  [{probe.Error.GetType().Name}: {probe.Error.Message}]" : ""));
+        // Which description of the method interface the probe went through: the vendor's, or
+        // GhostDeck's own (Core/OwnSchema.cs), and whether ours is in Windows at all
+        sb.AppendLine("Classes in use: " + (Ec.OnOwnClasses
+            ? $"GhostDeck's own ({OwnSchema.AcpiClass}, {OwnSchema.PackageClass})"
+            : "the vendor's (MSI_ACPI, Package_32)")
+            + (OwnSchema.OnlyOwn ? "  [test switch --own-wmi-only]" : ""));
+        Line("GhostDeck's own classes: ", OwnSchema.Describe);
         // Checked when the method interface is refused or not registered in Windows (see Ec.TryBackupPath)
         var bp = Ec.LastBackupProbe;
         sb.AppendLine("Backup path (data blocks): " + (bp == null

@@ -111,8 +111,10 @@ Instead of fighting drivers, we checked **how MSI Center talks to the firmware**
 In `root\wmi` there is a family of **`MSI_*`** classes: `MSI_ACPI`, `MSI_AP`, `MSI_CPU`, `MSI_Power`, `MSI_System`, `MSI_Device`, `MSI_Software`.
 
 > Where these class definitions come from - a signed MSI resource DLL deployed with MSI
-> Center, which is why a fresh Windows install lacks them until MSI Center is installed
-> once - is covered in §62 and [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md).
+> Center, which is why a fresh Windows install lacks them - is covered in §62 and
+> [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md). On such a Windows the app can add its own
+> description of the method interface (two classes under its own names, §93 and
+> [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md)).
 
 ### 5.2 MSI_ACPI methods
 Instance: `ACPI\PNP0C14\0_0`. Methods include:
@@ -726,6 +728,11 @@ read the code to know:
 Any further feature that writes something the vendor does not must be added to this list and to
 the two user-facing places above in the same change.
 
+Not a write to the controller, and named here for the same reason: on a Windows that has no
+description of the method interface the app can add its own class definitions to the WMI
+repository, with the user's consent (§19.11, §93). The calls that then reach the controller are
+the same ones, through the same Windows driver.
+
 ### 19.10 GhostDeck installs nothing, with one exception: a newer .NET runtime at update time
 
 GhostDeck is a single executable. It installs no drivers, services, scheduled helpers or third-party software, and it does not ask the user to install anything. Since v1.35.0 it is built framework-dependent (about 2.5 MB instead of about 160 MB with the runtime inside), so it relies on the Microsoft .NET Desktop Runtime that is usually already present because other programs brought it.
@@ -752,6 +759,18 @@ How it works (v1.47.0, `Core/Updater.cs`, `Core/DotNetRuntime.cs`, `Forms/NetRun
 - **Testing without a release.** A test build (version x.y.90 and up) reads the release from the file named in `GHOSTDECK_UPDATE_FEED` instead of GitHub, and with `GHOSTDECK_NET_MISSING={N}` treats .NET {N} as missing for the first question only (the check after the install is the real one). Release builds ignore both.
 
 ---
+
+### 19.11 The second thing GhostDeck adds, with consent: its own description of the method interface
+
+On a Windows that has no description of the laptop's method interface (a fresh install that never had MSI Center) the app cannot reach the controller at all, and "install MSI Center once" was the only way out (§62). Since 1.51 the app offers to add its own description: two class definitions in the WMI repository, under its own names (§93, [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md)). The rules are the ones of §19.10, for the same reasons:
+
+- never without a click: a card at start asks (*Add* / *Later*), and the *Add* button of the card under Settings → System asks the same question again;
+- only on a laptop whose firmware names Micro-Star as the maker, and only where Windows has no such class at all. Where the vendor's description is present, nothing is added;
+- only kept when it works: after adding, the app makes a real `Get_EC` call through the new classes, and takes them out again when the laptop does not answer;
+- nothing else: no file, no registry value, no driver, no service, nothing of the vendor's read, copied or changed;
+- a way back: *Remove* on the same Settings card, and `--wmi-description remove` from a command line (the definitions stay in Windows when the executable is deleted, so the way back must not depend on one copy of it).
+
+Once the owner has agreed on a machine, classes that Windows later loses (a repaired WMI repository, a reset) are put back at the next start without a second card; the change history says so. *Remove* withdraws that consent.
 
 ## 20. Gaming overlay and extra hardware metrics
 
@@ -3351,22 +3370,23 @@ trail.
 - Reinstalling MSI Center from the Store restores the packages and services; the newer
   NBFoundation accepted the already-deployed DLL unchanged (same SHA-256).
 
-Conclusion for support and docs: **a one-time MSI Center installation is the requirement**;
-running MSI Center is not. Residual risk: with everything MSI uninstalled no guardian
-service remains, so a future Windows upgrade or WMI-repository rebuild could orphan the
-schema; the fix is the same one-time installation.
+Conclusion for support and docs: running MSI Center is not a requirement; a description of
+the interface in Windows is. A one-time MSI Center installation supplies the vendor's, and on
+a Windows that never had it the app can supply its own (§93). Residual risk of the vendor's
+schema: with everything MSI uninstalled no guardian service remains, so a future Windows
+upgrade or WMI-repository rebuild could orphan it; the same two ways put a description back.
 
 **The mirror case.** #48 (Delta 15 A5EFK) is the opposite failure: the schema is present
 (the DLL describes the whole platform on every machine with MSI software), but the firmware
 `_WDG` lacks the `MSI_ACPI` GUID, so every call returns `NotSupported`. Schema and firmware
 implementation must both be present; either can be missing independently.
 
-**Deliberate non-goal.** GhostDeck does not bundle `msiapcfg.dll`, does not write
-`MofImagePath` and does not `mofcomp` anything. HandheldCompanion demonstrates the deploy
-path works (it ships this DLL for the MSI Claw), but redistributing an MSI-signed system
-component has unresolved licensing, and the supported fix - install MSI Center once - is
-trivial. GhostDeck's job is to detect and name the state (see the firmware-probe work) rather
-than mutate the system.
+**What GhostDeck does not do.** It does not bundle `msiapcfg.dll` and does not write
+`MofImagePath`. HandheldCompanion demonstrates that this deploy path works (it ships the DLL
+for the MSI Claw), but redistributing an MSI-signed system component has unresolved
+licensing, and that registry value belongs to whoever set it (an older vendor package may
+have pointed it at a schema of its own). What the app does since 1.51 is describe the
+interface itself, under its own class names and with the user's consent: §93.
 
 ## 63. SSD temperature alert and charge-limit travel mode
 
@@ -6359,3 +6379,41 @@ Scenarios, in the Scenes widget and in the tray menu, the frame of its label on 
 message. It travels with an exported scene. The profile's pill on the card keeps the profile's colour.
 
 ![The colours in the scene editor, in the tray menu, on the games list and on the scene cards](images/scene-colours.png)
+
+## 93. GhostDeck's own description of the method interface (v1.51)
+
+A Windows that never had the vendor's software has no class for the laptop's method interface
+(§62), and every EC call of the app goes through that class. From 1.51 the app can describe
+the interface to Windows itself, with the owner's consent.
+
+This section is a summary. The whole record has its own document,
+**[OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md)**: the public sources, the exact text that
+is compiled, all 27 methods, how the classes get into Windows and out again, the table of
+rules at start, what the owner sees, and what was measured. The plain-language explanation is
+in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
+
+- **What is added:** two class definitions in `root\WMI`, `GhostDeck_Package32` and
+  `GhostDeck_Acpi`, carrying the interface's two GUIDs. 27 methods are declared (numbers 3 to
+  29); the app calls `Get_EC`, `Get_Data` and `Set_Data`, as before.
+- **Where the text comes from:** the Linux kernel documentation of this interface
+  ([msi-wmi-platform](https://docs.kernel.org/wmi/devices/msi-wmi-platform.html)) for the
+  GUIDs, the method numbers and the data layout, and Microsoft's "WMI Class Qualifiers" for
+  the qualifiers. Nothing is taken from the vendor's `msiapcfg.dll`.
+- **How:** `IMofCompiler::CompileBuffer`, from memory. No file, no registry value, no driver,
+  no service.
+- **When:** only when the probe through the vendor's classes ends in `ClassMissing`, on a
+  laptop whose firmware names Micro-Star as the maker, after a click on the consent card
+  (`OwnSchema.Decide`).
+- **Proof:** right after adding, a real `Get_EC` through the new classes. No firmware string
+  means the classes are removed again.
+- **Way back:** *Remove* on the card under Settings → System, and `--wmi-description remove`
+  ([CLI.md](CLI.md)).
+- **Scope:** the method interface only. A laptop on the backup path (§81) talks through the
+  vendor's data-block classes, which this description does not cover.
+- **Measured:** GE78HX, 2026-12-24, next to the vendor's classes: `Get_EC` identical, 254 of
+  256 registers identical and the other two live values, reading not slower, the vendor's
+  classes untouched. Not measured: a Windows that never had the vendor's description, which
+  is why each machine is proven by the read above.
+- **Code:** `Core/OwnSchema.cs`; `Ec.UseOwnClasses` and `Ec.ProbeFirmwareWithOwn`;
+  `TrayContext.StartOwnSchema`, `AddOwnSchema`, `RemoveOwnSchema`; `Cli.RunWmiDescription`;
+  the test switch `--own-wmi-only`.

@@ -27,4 +27,26 @@ public static class Smbios
         try { var env = Environment.GetEnvironmentVariable("GHOSTDECK_PRODUCT"); if (!string.IsNullOrWhiteSpace(env)) v = env.Trim(); } catch { }
         return _product = v;
     }
+
+    private static bool? _msi;
+
+    /// <summary>
+    /// True when the firmware names Micro-Star as the maker of this computer (SMBIOS "System
+    /// Manufacturer", from the same registry copy). Asked before anything is added to Windows on
+    /// the laptop's behalf (Core/OwnSchema.cs).
+    /// </summary>
+    public static bool IsMsi()
+    {
+        if (_msi is { } known) return known;
+        string v = "";
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS");
+            v = (k?.GetValue("SystemManufacturer") as string ?? "").Trim();
+        }
+        catch { }
+        bool msi = v.Contains("Micro-Star", StringComparison.OrdinalIgnoreCase) || v.StartsWith("MSI", StringComparison.OrdinalIgnoreCase);
+        _msi = msi;
+        return msi;
+    }
 }

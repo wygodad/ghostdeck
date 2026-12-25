@@ -4,8 +4,9 @@
 > trademarks of Micro-Star International, used here descriptively only.*
 
 This document explains how GhostDeck reaches the hardware, which system component that path
-depends on, and why a freshly installed Windows shows "unsupported" until MSI Center has been
-installed once. It comes out of the investigation in
+depends on, and what a freshly installed Windows is missing: a description of MSI's hardware
+interface. That description arrives with MSI Center, and since 1.51 GhostDeck can supply one
+of its own instead. It comes out of the investigation in
 [discussion #56](https://github.com/wygodad/ghostdeck/discussions/56), with every claim below
 either measured on real hardware or backed by a public source.
 
@@ -17,8 +18,9 @@ Hardware access is a chain of three independent layers:
 GhostDeck.exe  (user mode, admin)
    |  System.Management (WMI)
    v
-A. SCHEMA          the DESCRIPTION of the MSI_ACPI class and its methods
-   |               currently: a compiled MOF resource inside msiapcfg.dll
+A. SCHEMA          the DESCRIPTION of the method class and its methods
+   |               the vendor's: a compiled MOF resource inside msiapcfg.dll
+   |               or GhostDeck's own: two class definitions it adds itself
    v
 B. TRANSPORT       wmiacpi.sys - Microsoft's built-in ACPI-WMI driver
    |               (device ACPI\PNP0C14; no MSI component in this layer)
@@ -58,9 +60,9 @@ ships only with MSI Center.
 ## What this means in practice
 
 - **Fresh Windows install:** the `MSI_ACPI` class does not exist, so GhostDeck cannot reach
-  the EC and reports the machine as unsupported. **Installing MSI Center once deploys the
-  schema and GhostDeck works from then on.** No reboot of GhostDeck's own logic is involved;
-  the class simply appears.
+  the EC through it. There are two ways out. GhostDeck offers to add **its own description**
+  of the interface (next section), and works from that moment. Or **MSI Center is installed
+  once**, which deploys the vendor's schema; the class simply appears and GhostDeck uses it.
 - **MSI Center does not need to run.** Measured on the development machine (2026-08-11):
   GhostDeck stays fully functional with every MSI service stopped.
 - **A one-time installation is enough.** Also measured: after uninstalling MSI Center, its
@@ -79,23 +81,90 @@ ships only with MSI Center.
   so a future major Windows upgrade or WMI repository rebuild could in principle orphan the
   schema. The fix is the same one-time MSI Center installation.
 
-## Why GhostDeck does not deploy the schema itself
+## GhostDeck's own description of the interface (since 1.51)
 
-Technically it could: the mechanism is a documented Microsoft standard, at least one
-open-source project (HandheldCompanion, for the MSI Claw) bundles this exact DLL, writes
-`MofImagePath` and restarts the ACPI-WMI device to make the classes appear, and a community
-repository (xchwarze/msi) goes further still and redistributes the whole NBFoundation
-package extracted from official installers. GhostDeck deliberately does neither:
+A description is not the interface. The interface is in the firmware and is carried by
+Windows' own driver; the description only tells Windows which class to show it as, which
+method has which number, and what the data looks like. MSI's file is one such description.
+GhostDeck can write another.
+
+**What is added.** Two WMI class definitions in the `root\WMI` namespace, under GhostDeck's
+own names:
+
+- `GhostDeck_Package32`: the 32-byte package every method takes and returns;
+- `GhostDeck_Acpi`: the method block, with the 27 publicly documented methods that use that
+  package (numbers 3 to 29, `Get_EC` to `Get_WMI`). GhostDeck itself calls three of them:
+  `Get_EC`, `Get_Data` and `Set_Data`, the same three as through MSI's class.
+
+They point at the same two interface GUIDs as MSI's classes, so the calls reach the same
+firmware through the same Windows driver.
+
+**Where the text comes from.** It is written from public sources: the GUIDs, method numbers
+and data layout from the Linux kernel documentation of this interface
+([msi-wmi-platform](https://docs.kernel.org/wmi/devices/msi-wmi-platform.html)), the class
+qualifiers from Microsoft's driver documentation. Nothing is taken from `msiapcfg.dll`, and
+that file is neither bundled nor needed.
+
+**How it gets into Windows.** GhostDeck hands the text to Windows' own MOF compiler from
+memory. No file is written, `MofImagePath` is not touched, nothing goes into `SysWOW64`, and
+no driver or service is involved. Microsoft describes classes added to `root\wmi` this way
+as registered with the system until they are deleted.
+
+**The rules.**
+
+- It is offered only on a laptop whose firmware names Micro-Star as the maker, and only when
+  Windows has no description of the interface at all. Where MSI's schema is present,
+  GhostDeck uses it and adds nothing.
+- Never without a click: a card asks at start, and the *Add* button under Settings → System
+  asks the same question.
+- It is kept only when it works. Right after adding, GhostDeck reads the controller's
+  firmware string through the new classes. If the laptop does not answer, the definitions
+  are removed again and the card says so; installing MSI Center once remains the way then.
+- It can be removed at any time: *Remove* on the card *Description of the laptop's commands*
+  under Settings → System, or `GhostDeck.exe --wmi-description remove`. The two definitions
+  stay in Windows when GhostDeck's file is deleted, which is why the way back does not depend
+  on one copy of the program.
+- Once you have agreed on a machine, definitions that Windows later loses (a repaired WMI
+  repository, a reset) are added again at the next start, with a line in the change history.
+
+![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
+
+**What was measured.** On the development machine (Raider GE78HX, EC `17S1IMS1.114`,
+Windows 11 26H2, 2026-12-24), next to MSI's own classes: the two definitions compiled in
+71 ms and answered 6 ms later, with no restart of anything; `Get_EC` returned the same 32
+bytes through both descriptions; of the 256 EC registers read through both, 254 were
+identical and the other two were live values that also changed between two reads through
+MSI's class; reading was not slower; MSI's classes were unchanged while GhostDeck's were
+present and after they were removed. The whole app has since run through its own classes on
+that machine.
+
+**What was not measured.** A Windows that never had MSI's schema. That is why the app proves
+every machine by itself with a real read before it keeps anything, and why a machine where
+the proof fails is left exactly as it was.
+
+**Scope.** This describes the method interface only. Older laptops that GhostDeck reaches
+through the backup WMI path ([BACKUP-PATH.md](BACKUP-PATH.md)) use other classes of MSI's
+schema, which GhostDeck's description does not cover; on a fresh Windows those laptops still
+need MSI Center installed once.
+
+The engineering record has its own document: [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md).
+It has the exact text that is added, every method, the rules of the start in a table and the
+full measurements.
+
+## Why GhostDeck does not deploy MSI's file
+
+The other technical route would be to ship `msiapcfg.dll` itself. At least one open-source
+project (HandheldCompanion, for the MSI Claw) bundles this exact DLL, writes `MofImagePath`
+and restarts the ACPI-WMI device to make the classes appear, and a community repository
+(xchwarze/msi) goes further still and redistributes the whole NBFoundation package extracted
+from official installers. GhostDeck does neither:
 
 - redistributing an MSI-signed system component raises licensing questions the project
   cannot resolve;
 - it would mean writing to `HKLM` and `SysWOW64` and taking on the role of an installer of
-  vendor system components, which is against the project's character (GhostDeck installs
-  nothing system-wide);
-- the supported fix is trivial and official: install MSI Center once.
+  vendor system components, and overwriting a registry value another package may have set.
 
-GhostDeck's role here is diagnosis: telling you clearly that the hardware interface exists
-but the schema is missing, instead of a generic "unsupported".
+Its own description needs none of that.
 
 ## What stays true about safety
 
@@ -103,6 +172,7 @@ The security story is unchanged by any of this. GhostDeck installs and bundles *
 driver** (no WinRing0, no NTIOLib, no MsIo64), and disables no Windows security feature. The
 transport layer is Microsoft's own `wmiacpi.sys`, present in every Windows installation. The
 MSI schema file is a passive data resource - a class description, not executable driver code.
+GhostDeck's own description is the same kind of thing: two class definitions and no code.
 
 ## References
 
@@ -116,7 +186,12 @@ MSI schema file is a passive data resource - a class description, not executable
 - [BeardOverflow/msi-ec discussion #98](https://github.com/BeardOverflow/msi-ec/discussions/98) -
   firmware does not carry the BMOF
 - [Linux kernel: msi-wmi-platform](https://docs.kernel.org/wmi/devices/msi-wmi-platform.html) -
-  the same interface documented from the kernel side
+  the same interface documented from the kernel side; the source of GhostDeck's own
+  description
+- Microsoft: [WMI Class Qualifiers](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/wmi-class-qualifiers),
+  [Troubleshooting Specific WMI Problems](https://learn.microsoft.com/en-us/windows-hardware/drivers/kernel/troubleshooting-specific-wmi-problems)
+  (classes compiled into `root\wmi` are registered with the system until deleted),
+  [IMofCompiler::CompileBuffer](https://learn.microsoft.com/en-us/windows/win32/api/wbemcli/nf-wbemcli-imofcompiler-compilebuffer)
 - [Valkirie/HandheldCompanion](https://github.com/Valkirie/HandheldCompanion) - the project
   that bundles and deploys the DLL for the MSI Claw
 - [xchwarze/msi](https://github.com/xchwarze/msi) - community redistribution of the

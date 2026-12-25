@@ -234,9 +234,11 @@ public sealed partial class SettingsPage : ThemedPage
     {
         string fw = D.Firmware();
         var det = Devices.Detect(fw);
+        var own = D.OwnSchema?.Invoke();   // the card of GhostDeck's own description: there or not, and which button
         return string.Join("|", det is { Tier: Tier.Experimental } ? det.MatchedPrefix(fw) : "",
             D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0,
-            D.Status().Known || D.Hw().CpuTemp > 0);
+            D.Status().Known || D.Hw().CpuTemp > 0,
+            own?.Present, own?.InUse, own?.CanAdd);
     }
 
     // The Display card is a snapshot of the target's mode list; a display-mode switch
@@ -1638,6 +1640,30 @@ public sealed partial class SettingsPage : ThemedPage
         diag.AddRow(null, diagInfo);
         diag.AddRow(null, diagBtn);
         _gRight[SubSystem].Add(diag);
+
+        // GhostDeck's own description of the laptop's method interface (Core/OwnSchema.cs). The
+        // card exists only where it has something to say: our classes are in Windows (so they
+        // can be removed), or Windows has no description at all and adding ours is on offer.
+        if (D.OwnSchema?.Invoke() is { Show: true } own)
+        {
+            var oc = new CardSection(Lang.T("own_title"), "\uE943");   // MDL2 Code
+            string state = Lang.T(own.Present ? (own.InUse ? "own_state_inuse" : "own_state_spare") : own.CanAdd ? "own_state_missing" : "own_state_none");
+            var ocInfo = new Label
+            {
+                Text = state, AutoSize = true, MaximumSize = new Size(360, 0),
+                Font = Dpi.Font("Segoe UI", 9f), Tag = "muted",
+            };
+            oc.AddRow(null, ocInfo);
+            if (own.Present || own.CanAdd)
+            {
+                var ocBtn = new Button { Text = Lang.T(own.Present ? "own_remove" : "own_add"), AutoSize = true, Padding = new Padding(10, 4, 10, 4) };
+                Ui.StyleGhost(ocBtn);
+                bool present = own.Present;
+                ocBtn.Click += (_, _) => { if (present) D.OwnSchemaRemove?.Invoke(); else D.OwnSchemaAdd?.Invoke(); };
+                oc.AddRow(null, ocBtn);
+            }
+            _gRight[SubSystem].Add(oc);
+        }
 
         // (discussion #9) Temperature readouts in the notification area - two separate icons,
         // because a tray icon is 16x16 px at 100% scaling: room for two bold digits, not two

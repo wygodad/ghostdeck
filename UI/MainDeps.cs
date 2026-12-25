@@ -75,6 +75,11 @@ public sealed class MainDeps
     // MSI True Color (roadmap #119): a manual switch from the Settings card; the tray context runs
     // it on a worker, logs it and shows the error card. Enabling/consent lives in the card itself.
     public required Action<int> SetTrueColor { get; init; }
+    // GhostDeck's own description of the laptop's method interface (Core/OwnSchema.cs): what
+    // Settings → System shows about it, and its two buttons. Unset where pages are built alone.
+    public Func<OwnSchemaView>? OwnSchema { get; init; }
+    public Action? OwnSchemaAdd { get; init; }
+    public Action? OwnSchemaRemove { get; init; }
     public required Func<bool> OverlayOn { get; init; }
     public required Action<bool> SetOverlay { get; init; }
     public required Action ApplyOverlaySettings { get; init; }   // re-read overlay options after a settings edit

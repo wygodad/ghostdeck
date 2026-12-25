@@ -50,14 +50,65 @@ public static class Ec
     // background thread cannot block a UI-thread read for a second.
     private static readonly object _wmiLock = new();
 
+    // Which pair of classes the session talks through. The vendor's (MSI_ACPI and Package_32,
+    // from the description their software brings) is the rule. On a Windows that has no such
+    // description the same firmware interface is reached through GhostDeck's own description of
+    // it (OwnSchema): other names, the same GUIDs, the same calls.
+    private static bool _own;
+
+    /// <summary>True while EC calls go through GhostDeck's own classes instead of the vendor's.</summary>
+    public static bool OnOwnClasses => _own;
+
+    /// <summary>
+    /// Switch the pair of classes. The session is dropped and the firmware string forgotten, so
+    /// the next probe is a real call through the pair just chosen, not an answer kept from the other.
+    /// </summary>
+    public static void UseOwnClasses(bool on)
+    {
+        lock (_wmiLock)
+        {
+            if (_own == on) return;
+            _own = on;
+            DropLocked();
+            _firmwareCache = null;
+        }
+    }
+
+    /// <summary>
+    /// Switch to GhostDeck's own classes and make a real call through them. Null = they do not
+    /// answer, and the session is back on the vendor's names; an answer that only failed for the
+    /// moment is returned as it is, so a retry goes on through our classes.
+    /// </summary>
+    public static FirmwareProbe? ThroughOwnClasses()
+    {
+        UseOwnClasses(true);
+        var p = ProbeFirmware();
+        if (p.Status is FirmwareProbeStatus.Success or FirmwareProbeStatus.TransientFailure or FirmwareProbeStatus.EmptyPayload) return p;
+        UseOwnClasses(false);
+        return null;
+    }
+
+    /// <summary>
+    /// The probe of a process that only uses what is in Windows already (a one-shot command, the
+    /// diagnostic package): the vendor's classes, and where Windows has none of them, GhostDeck's
+    /// own when they were added earlier. Nothing is added here.
+    /// </summary>
+    public static FirmwareProbe ProbeFirmwareWithOwn()
+    {
+        var probe = ProbeFirmware();
+        if (probe.Status != FirmwareProbeStatus.ClassMissing || _own) return probe;
+        return OwnSchema.TryState() == OwnSchemaState.Present && ThroughOwnClasses() is { } own ? own : probe;
+    }
+
     private static (ManagementObject inst, ManagementClass pkg) SessionLocked()
     {
         if (_madeUp != null) return (null!, null!);   // the test program's controller, see below
         if (_inst != null && _pkg != null) return (_inst, _pkg);
-        using var searcher = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM MSI_ACPI");
+        string acpi = _own ? OwnSchema.AcpiClass : "MSI_ACPI", package = _own ? OwnSchema.PackageClass : "Package_32";
+        using var searcher = new ManagementObjectSearcher(@"root\wmi", "SELECT * FROM " + acpi);
         foreach (ManagementObject mo in searcher.Get()) { _inst = mo; break; }
-        if (_inst == null) throw new InvalidOperationException("MSI_ACPI WMI interface not found.");
-        _pkg = new ManagementClass(@"root\wmi", "Package_32", null);
+        if (_inst == null) throw new InvalidOperationException(acpi + " WMI interface not found.");
+        _pkg = new ManagementClass(@"root\wmi", package, null);
         return (_inst, _pkg);
     }
 
@@ -359,6 +410,8 @@ public static class Ec
             return p;
         }
 
+        // the test switch stands for a Windows without the vendor's description: no data blocks either
+        if (OwnSchema.OnlyOwn) return Done(false, "", null, "", "test switch: the vendor's classes are not used");
         string bios = EcBlocks.BiosVersion();
         if (bios.Length == 0) return Done(false, "", null, bios, "BIOS version could not be read");
         if (EcBlocks.BoardFromBios(bios) is not { } board)
@@ -483,6 +536,8 @@ public static class Ec
         // MSIPS_BLOCKS_FILE replay: the saved dump stands in for a machine whose method
         // interface refuses the call, so the probe answers the way that machine does.
         if (EcBlocks.Replaying) return new FirmwareProbe(FirmwareProbeStatus.NotSupported, "", null);
+        // the test switch: a Windows without the vendor's description, so their classes are not called
+        if (OwnSchema.OnlyOwn && !_own) return new FirmwareProbe(FirmwareProbeStatus.ClassMissing, "", null);
         try
         {
             string s = WithSession((inst, _) => ReadFirmware(inst));

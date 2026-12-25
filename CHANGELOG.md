@@ -5,6 +5,18 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 ### Added
+- **A fresh Windows no longer needs MSI Center installed first** ([discussion #56](https://github.com/wygodad/ghostdeck/discussions/56)).
+  A new Windows install has no description of the laptop's control interface (it arrives with MSI Center), so GhostDeck said
+  "unsupported" there. Now a card offers to add **GhostDeck's own description** of that interface: two WMI class definitions
+  under GhostDeck's own names, written from public documentation and handed to Windows' MOF compiler from memory. No file, no
+  registry value, no driver and no service; nothing of MSI's is redistributed, read or changed, and where MSI's description is
+  present GhostDeck uses it and adds nothing. After *Add* the app makes a real read through the new classes: if the laptop
+  answers it works from that moment, with no restart, and if not the definitions are removed again. A card under Settings →
+  System shows the state and has *Remove*; `--wmi-description <status|add|remove>` does the same from a command line. Measured
+  on the development machine next to MSI's classes: all 256 EC registers read the same through both. Not measured on a Windows
+  that never had MSI's description, which is why every machine is proven by a real read before anything is kept
+  ([OWN-WMI-DESCRIPTION.md](docs/OWN-WMI-DESCRIPTION.md), [MSI-WMI-SCHEMA.md](docs/MSI-WMI-SCHEMA.md),
+  [TECHNICAL.md §19.11 and §93](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **A frametime chart in the gaming overlay** (roadmap #8): a new item *Frametime chart (10 s)* under Settings → Gaming, off by
   default, in the card and in the bar. It draws the last ten seconds of the game's frametimes: a low, level line is a smooth
   game, a spike with a red dot is a stutter, and a line that moved up and stayed there is a game that got slower. The FPS

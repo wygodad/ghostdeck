@@ -141,6 +141,9 @@ public sealed partial class TrayContext : ApplicationContext
         var forced = Environment.GetEnvironmentVariable("MSIPS_FORCE_FIRMWARE");
         _simulate = !string.IsNullOrEmpty(forced);
         var probe = _simulate ? new FirmwareProbe(FirmwareProbeStatus.Success, forced!, null) : Ec.ProbeFirmware();
+        // Windows without any description of the method interface (a fresh install): GhostDeck's
+        // own classes, where they are there already or the owner agreed to them earlier.
+        if (!_simulate) probe = StartOwnSchema(probe);
         _probeStatus = probe.Status;
         _firmware = probe.Firmware;
         // The method interface refused the call: a model with a backup-path layout on record
@@ -221,6 +224,9 @@ public sealed partial class TrayContext : ApplicationContext
         if (_firmwareChanged) ShowFirmwareDialog();
         else if (Ec.OnBackupPath && !Writable) PromptBackupTest();
         else if (_telemetryOnly && !_simulate && EcBlocks.LayoutKnown()) PromptBlocksReport();
+        // not where the vendor's data blocks answer: that is an older description without the
+        // method class, on firmware that has no method interface for ours to describe either
+        else if (_askOwnSchema && !_telemetryOnly) PromptOwnSchema();
         if (travelEnded != null) ShowCard("//TRAVEL", Lang.T("set_travel"), travelEnded);
         if (_settings.OverlayEnabled) SetOverlay(true, osd: false);
 
@@ -822,13 +828,15 @@ public sealed partial class TrayContext : ApplicationContext
 
     private string DeviceDescriptor()
     {
+        // the --own-wmi-only test switch says so in the menu, the way the simulation does
+        string ownTest = OwnSchema.OnlyOwn ? "  (test)" : "";
         if (!Known) return (_telemetryOnly ? Lang.T("tier_telemetry") : Lang.T("unsupported_title"))
-                         + (_simulate ? "  (test)" : "");
+                         + (_simulate ? "  (test)" : "") + ownTest;
         string tier = Ec.OnBackupPath ? Lang.T(Writable ? "tier_backup" : "tier_backup_pending")
                     : _device!.Tier == Tier.Tested ? Lang.T("tier_tested")
                     : Writable ? Lang.T("tier_experimental")
                     : Lang.T("experimental_locked");
-        return _device!.Name + "  ·  " + tier + (_simulate ? "  (test)" : "");
+        return _device!.Name + "  ·  " + tier + (_simulate ? "  (test)" : "") + ownTest;
     }
 
     private void ShowState()
@@ -846,6 +854,9 @@ public sealed partial class TrayContext : ApplicationContext
     /// </summary>
     private string ProbeSubtitle() => _probeStatus switch
     {
+        // a laptop of this make whose Windows has no description at all: ours can be added
+        FirmwareProbeStatus.ClassMissing when Smbios.IsMsi() && !_telemetryOnly
+            => string.Format(Lang.T("fw_schema_missing_own"), SettingsSystemPath()),
         FirmwareProbeStatus.ClassMissing or FirmwareProbeStatus.InstanceMissing => Lang.T("fw_schema_missing"),
         FirmwareProbeStatus.NotSupported => Lang.T("ec_err_unsupported"),
         FirmwareProbeStatus.AccessDenied => Lang.T("ec_err_denied"),
@@ -877,16 +888,7 @@ public sealed partial class TrayContext : ApplicationContext
             if (probe.Status == FirmwareProbeStatus.Success)
             {
                 DisarmProbeRetry();
-                _firmware = probe.Firmware;
-                // detect BEFORE the rebuild: the acknowledge menu item and the guard dialog
-                // only exist when the flag is set by the time BuildMenu runs
-                DetectFirmwareChange();
-                RedetectFromFirmware();
-                if (_firmwareChanged) ShowFirmwareDialog();
-                if (AutoWritable) TryApplyChargeLimit();
-                // deliberately minimal beyond this point: profile restore / schedules catch up
-                // through the normal Poll cadence rather than replaying the ctor chain here
-                ShowState();
+                AfterLateProbe(probe);
             }
             else if (++_probeRetries >= 3)
             {
@@ -903,6 +905,176 @@ public sealed partial class TrayContext : ApplicationContext
     }
 
     private void DisarmProbeRetry() { _probeTimer?.Stop(); _probeTimer?.Dispose(); _probeTimer = null; }
+
+    /// <summary>
+    /// The firmware answered after the start had ended without it (a late retry, or the owner
+    /// adding GhostDeck's own description): the app comes alive without a restart.
+    /// </summary>
+    private void AfterLateProbe(FirmwareProbe probe)
+    {
+        _firmware = probe.Firmware;
+        // detect BEFORE the rebuild: the acknowledge menu item and the guard dialog
+        // only exist when the flag is set by the time BuildMenu runs
+        DetectFirmwareChange();
+        RedetectFromFirmware();
+        if (_firmwareChanged) ShowFirmwareDialog();
+        if (AutoWritable) TryApplyChargeLimit();
+        // deliberately minimal beyond this point: profile restore / schedules catch up
+        // through the normal Poll cadence rather than replaying the ctor chain here
+        ShowState();
+    }
+
+    // ---------------- GhostDeck's own description of the method interface ----------------
+    // (Core/OwnSchema.cs, docs/MSI-WMI-SCHEMA.md) Only for a Windows that has no description of
+    // the interface at all. Where the vendor's classes are there, nothing here runs.
+
+    private bool _askOwnSchema;   // the start found nothing and the owner was never asked: the card comes up with the rest
+
+    private FirmwareProbe StartOwnSchema(FirmwareProbe probe)
+    {
+        if (probe.Status != FirmwareProbeStatus.ClassMissing) return probe;
+        switch (OwnSchema.Decide(probe.Status, OwnSchema.TryState(), _settings.OwnSchemaConsent, Smbios.IsMsi()))
+        {
+            case OwnSchemaStep.Use:
+                return ThroughOwn() ?? probe;
+            case OwnSchemaStep.AddQuietly:
+                // agreed to on this machine earlier, and Windows has lost the classes since (a
+                // repaired WMI repository, a reset): they are put back, and the log says so
+                if (OwnSchema.Add() == null && ThroughOwn() is { } back)
+                {
+                    ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded"));
+                    return back;
+                }
+                OwnSchema.Remove();
+                return probe;
+            case OwnSchemaStep.Ask:
+                _askOwnSchema = true;
+                return probe;
+        }
+        return probe;
+    }
+
+    private static FirmwareProbe? ThroughOwn() => Ec.ThroughOwnClasses();
+
+    private Form? _ownCard;
+
+    // Via a one-shot timer so the card opens once the message loop is running.
+    private void PromptOwnSchema()
+    {
+        var t = new System.Windows.Forms.Timer { Interval = 1800 };
+        t.Tick += (_, _) => { t.Stop(); t.Dispose(); AskOwnSchema(); };
+        t.Start();
+    }
+
+    /// <summary>The consent card: what is missing, what GhostDeck would add, and that it can be removed.</summary>
+    private void AskOwnSchema()
+    {
+        if (_ownCard is { IsDisposed: false }) { _ownCard.Activate(); return; }
+        if (Known || Ec.OnOwnClasses) return;   // answered in the meantime
+        var card = new GhostCardForm("//WMI", Lang.T("own_title"), string.Format(Lang.T("own_ask"), SettingsSystemPath()),
+            Lang.T("own_add"), Lang.T("fw_dlg_later"), () => AddOwnSchema());
+        _ownCard = card;
+        card.Show();
+        card.Activate();
+    }
+
+    /// <summary>
+    /// "Add" under Settings → System: the same question as the card of the start, so nothing is
+    /// ever added to Windows on a single click.
+    /// </summary>
+    private void AskOwnSchemaFromSettings()
+    {
+        if (_ownCard is { IsDisposed: false } open) { _ownCard = null; open.Close(); }   // the start's card, still up: one question at a time
+        bool go = false;
+        using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), string.Format(Lang.T("own_ask"), SettingsSystemPath()),
+                   Lang.T("own_add"), Lang.T("gen_cancel"), () => go = true))
+            ask.ShowDialog(_main is { IsDisposed: false, Visible: true } ? _main : null);
+        if (go) AddOwnSchema();
+    }
+
+    /// <summary>
+    /// Add the classes, then prove them with a real read. They stay only when the laptop
+    /// answers through them; otherwise they are taken out again and the card says so.
+    /// </summary>
+    private void AddOwnSchema()
+    {
+        if (Ec.OnOwnClasses && Known) return;
+        string? err = OwnSchema.Add();
+        FirmwareProbe? p = err == null ? ThroughOwn() : null;
+        if (p is { Status: FirmwareProbeStatus.Success } ok)
+        {
+            _settings.OwnSchemaConsent = OwnSchema.ConsentGiven;
+            _settings.Save();
+            ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_added"));
+            DisarmProbeRetry();
+            _probeStatus = ok.Status;
+            AfterLateProbe(ok);
+            ShowCard("//WMI", Lang.T("own_title"), Known ? Lang.T("own_added") : string.Format(Lang.T("own_added_unknown"), Lang.T("tab_report")));
+        }
+        else
+        {
+            // nothing of ours stays in Windows when it does not make the laptop answer
+            if (err == null)
+            {
+                Ec.UseOwnClasses(false);
+                OwnSchema.Remove();
+                err = p == null ? "the laptop did not answer through the added classes" : "the read through the added classes ended " + p.Value.Status;
+            }
+            // not asked again at every start; the card under Settings → System still offers it
+            _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+            _settings.Save();
+            AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-add");
+            ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_add_failed") + "\n\n" + err);
+        }
+        _main?.OnDeviceDbChanged();   // Settings shows the card and its button by this state
+    }
+
+    /// <summary>
+    /// "Remove" in Settings. Classes the app is not talking through go at once. Classes it IS
+    /// talking through go after the tray has shut down, so nothing is cut off in the middle of a
+    /// write, and the app starts again without them.
+    /// </summary>
+    private void RemoveOwnSchema()
+    {
+        bool inUse = Ec.OnOwnClasses;
+        bool go = false;
+        using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), Lang.T(inUse ? "own_remove_q_inuse" : "own_remove_q"),
+                   Lang.T("own_remove"), Lang.T("gen_cancel"), () => go = true))
+            ask.ShowDialog(_main is { IsDisposed: false, Visible: true } ? _main : null);
+        if (!go) return;
+        _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+        _settings.Save();
+        ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_removed"));
+        if (inUse)
+        {
+            OwnSchema.RemoveAtExit = true;
+            // after this click has returned: the window that sent it is closed on the way out
+            if (_ui != null) _ui.Post(_ => ExitApp(), null); else ExitApp();
+            return;
+        }
+        string? err = OwnSchema.Remove();
+        if (err != null)
+        {
+            AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
+            ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_remove_failed") + "\n\n" + err);
+        }
+        _main?.OnDeviceDbChanged();   // Settings shows the card and its button by this state
+    }
+
+    /// <summary>"Settings → System" as the window names them in the language shown.</summary>
+    private static string SettingsSystemPath() => Lang.T("menu_settings") + " → " + Lang.T("set_sub_system");
+
+    /// <summary>What Settings → System shows about the description (see <see cref="OwnSchemaView"/>).</summary>
+    private OwnSchemaView OwnSchemaInfo()
+    {
+        var own = OwnSchema.TryState();
+        bool vendorMissing = !Ec.OnOwnClasses && !Ec.OnBackupPath && _probeStatus == FirmwareProbeStatus.ClassMissing;
+        return new OwnSchemaView(
+            Present: own == OwnSchemaState.Present,
+            InUse: Ec.OnOwnClasses,
+            CanAdd: vendorMissing && own == OwnSchemaState.Missing && Smbios.IsMsi() && !_simulate,
+            TestSwitch: OwnSchema.OnlyOwn);
+    }
 
     /// <summary>Recompute everything derived from _firmware after a successful late probe.
     /// Sibling of the recompute in TryApplyModelDb (which additionally handles curve state).</summary>
@@ -3117,6 +3289,9 @@ public sealed partial class TrayContext : ApplicationContext
         SetCrosshair = on => SwitchCrosshair(on, osd: false),
         ApplyCrosshairSettings = ApplyCrosshairSettings,
         SetTrueColor = id => ApplyTrueColor(id, ChangeSource.Panel, manual: true),
+        OwnSchema = OwnSchemaInfo,
+        OwnSchemaAdd = AskOwnSchemaFromSettings,
+        OwnSchemaRemove = RemoveOwnSchema,
         SetFpsViewer = on => { _statusWantsFps = on; UpdateFpsActive(); },
         ExitApp = ExitApp,
         UpdateAvail = () => _updateAvail,

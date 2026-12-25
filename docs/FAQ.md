@@ -65,9 +65,11 @@ The names depend on the app, its version and sometimes the model. This is how th
 
 ## GhostDeck worked before, but after a clean Windows install it says "unsupported". Is my laptop no longer supported?
 
-Your laptop is fine - a freshly installed Windows is just missing one piece. Windows needs a small description file (the **MSI WMI schema**, `msiapcfg.dll`) before it will expose MSI's hardware interface as the WMI class GhostDeck talks to, and MSI ships that file **only with its own software** - it is not in the firmware and there is no standalone download.
+Your laptop is fine - a freshly installed Windows is just missing one piece. Windows needs a description of MSI's hardware interface (a set of WMI class definitions) before it shows that interface to programs, and MSI ships its description (the **MSI WMI schema**, `msiapcfg.dll`) **only with its own software** - it is not in the firmware and there is no standalone download.
 
-**The fix: install MSI Center once.** The schema is deployed during installation and the interface appears; after that you can keep MSI Center or uninstall it - measurements show the schema stays behind (it even survives MSI's own cleanup tool), and GhostDeck never needs MSI Center running. GhostDeck deliberately does not deploy the file itself: it is an MSI-signed system component, and redistributing it is not the project's call to make. Full write-up with sources and measurements: [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the original report: [discussion #56](../../../discussions/56).
+**Since 1.51 GhostDeck can fill the gap itself.** On such a Windows it shows a card at start, *Description of the laptop's commands*. Press **Add** and GhostDeck adds its own description of the same interface: two WMI class definitions, written from public documentation. It then makes a real read through them. If the laptop answers, GhostDeck works from that moment, with no restart; if it does not, the definitions are taken out again and the card says so. Nothing of MSI's is installed, copied or changed, and you can remove GhostDeck's description at any time under **Settings → System**. If you pressed *Later*, the card comes back at the next start, and the same question is behind the **Add** button of the card under Settings → System.
+
+**The other way still works: install MSI Center once.** The schema is deployed during installation and the interface appears; after that you can keep MSI Center or uninstall it - measurements show the schema stays behind (it even survives MSI's own cleanup tool), and GhostDeck never needs MSI Center running. Where MSI's schema is present GhostDeck uses it and adds nothing of its own. GhostDeck does not deploy MSI's file itself: it is an MSI-signed system component, and redistributing it is not the project's call to make. Full write-up with sources and measurements: [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the original report: [discussion #56](../../../discussions/56).
 
 ## My laptop is not in the list, or Status says "Unsupported model". What do I do?
 
@@ -287,6 +289,8 @@ Very low. The app uses MSI's **official WMI interface** (the same channel MSI Ce
 
 Two things go beyond what MSI's own software writes on your laptop, and both are opt-in. The **two-table test** (Report my model → Two-table test) writes flat fan curves into *both* fan-curve tables for about two and a half minutes and puts both back exactly as they were. If the laptop refuses a write while they go back, the app tries again, and tells you when it could not be done. The **"Write to both fan tables"** switch on the Fan curve page (single-fan laptops only) writes your curve into the second table as well, which MSI Center never touches; it saves that table when it goes on and restores it when it goes off. Each one lists every address it writes and asks for your consent before the first write. The whole story: [docs/TWO-FAN-TABLES.md](TWO-FAN-TABLES.md).
 
+One more thing GhostDeck can add is not a write to the laptop at all, but to Windows: on a Windows without MSI's description of the hardware interface it adds its own, with your consent ([what that is](#ghostdeck-worked-before-but-after-a-clean-windows-install-it-says-unsupported-is-my-laptop-no-longer-supported)). The commands that then reach the controller are the same ones, through the same Windows driver, as with MSI's description.
+
 ## My antivirus / VirusTotal flags GhostDeck.exe - is it malware?
 
 No - but the flag is understandable, and here is how to verify it yourself. GhostDeck ticks several boxes that antivirus heuristics dislike: it's a self-contained single-file exe (it self-extracts the .NET runtime), asks for administrator rights, talks to the Embedded Controller, registers global hotkeys and can update itself. Occasionally a single engine (typically a small one, via a generic "W32.Malware.*" heuristic name) flags it on VirusTotal while all the major engines stay clean - a classic false positive pattern.
@@ -465,9 +469,9 @@ Your settings stay as they are. If GhostDeck updated itself and the new version 
 
 ## Does GhostDeck install anything on my computer?
 
-No. GhostDeck is a single file. It does not install drivers, services or other programs, and it never asks you to. There is one exception, and it only happens when you press a button.
+No. GhostDeck is a single file. It does not install drivers, services or other programs, and it never asks you to. Two things reach beyond that single file, and each of them only happens when you press a button.
 
-GhostDeck runs on Microsoft's .NET Desktop Runtime, which most computers already have because other programs installed it. When a GhostDeck update needs a newer .NET version than the one on your computer, the update does not go ahead on its own. GhostDeck shows a card with three choices:
+**The first is .NET at update time.** GhostDeck runs on Microsoft's .NET Desktop Runtime, which most computers already have because other programs installed it. When a GhostDeck update needs a newer .NET version than the one on your computer, the update does not go ahead on its own. GhostDeck shows a card with three choices:
 
 - **Install with .NET** downloads Microsoft's own installer, checks that it is signed by Microsoft, installs .NET and then updates GhostDeck.
 - **Download .NET myself** opens Microsoft's download page. After you install it, press Install again and the update goes through.
@@ -476,6 +480,12 @@ GhostDeck runs on Microsoft's .NET Desktop Runtime, which most computers already
 ![The card an update shows when it needs a newer .NET, and the card shown if installing .NET did not succeed](images/net_update_cards_sheet.png)
 
 GhostDeck never installs .NET without that click, and never installs anything other than .NET. The details of what is checked before the installer runs are in [TECHNICAL.md §19.10](TECHNICAL.md#1910-ghostdeck-installs-nothing-with-one-exception-a-newer-net-runtime-at-update-time).
+
+**The second is for a Windows that has no description of the laptop's control interface** (a fresh install that never had MSI Center). There GhostDeck offers to add its own: **two WMI class definitions** in Windows' WMI repository. That is all of it. No file is copied, no registry value is written, no driver or service is involved, and nothing of MSI's is touched. Where MSI's description is present, GhostDeck never adds them.
+
+![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
+
+Because the two definitions stay in Windows when GhostDeck's file is deleted, there is a way back: the card *Description of the laptop's commands* under **Settings → System** has a **Remove** button, and `GhostDeck.exe --wmi-description remove` does the same from a command line. What exactly is added and how it was measured: [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md). The exact text of the two definitions, with the public sources it was written from: [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md).
 
 ## Print Screen / screenshot tools do nothing while the GhostDeck window is focused
 

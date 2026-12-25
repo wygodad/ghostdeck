@@ -18,3 +18,16 @@ public sealed record StatusInfo(
     // Monitoring-only because Windows has no definition of the interface at all (the probe
     // ended ClassMissing / InstanceMissing), as opposed to the firmware refusing the call.
     bool SchemaMissing = false);
+
+/// <summary>
+/// GhostDeck's own description of the laptop's method interface (Core/OwnSchema.cs), as the
+/// card under Settings → System shows it. Present = our two classes are in Windows; InUse = the
+/// app talks through them now; CanAdd = Windows has no description at all on a laptop of this
+/// make, so adding ours is on offer; TestSwitch = started with --own-wmi-only.
+/// </summary>
+public sealed record OwnSchemaView(bool Present, bool InUse, bool CanAdd, bool TestSwitch)
+{
+    /// <summary>The card exists only where it has something to say. A laptop that works through the
+    /// vendor's description and holds none of ours never sees it.</summary>
+    public bool Show => Present || CanAdd || TestSwitch;
+}

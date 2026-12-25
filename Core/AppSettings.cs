@@ -140,6 +140,10 @@ public sealed class AppSettings
     // passed ON THIS MACHINE. Profile switching through that path is unlocked only for these.
     // Machine-local like LastFirmware: never imported from another machine's settings file.
     public List<string> BackupPathPassed { get; set; } = new();
+    // GhostDeck's own description of the method interface (Core/OwnSchema.cs): 0 = never asked,
+    // 1 = the owner agreed and the classes were added to this Windows, 2 = the owner removed them.
+    // Machine-local as well: what another Windows holds says nothing about this one.
+    public int OwnSchemaConsent { get; set; }
 
     public bool BackupPathPassedFor(string? firmware) =>
         !string.IsNullOrEmpty(firmware) && BackupPathPassed.Contains(firmware, StringComparer.OrdinalIgnoreCase);
@@ -1191,6 +1195,7 @@ public sealed class AppSettings
         c.GameScanFolders = new List<string>(GameScanFolders);
         c.TrueColorEnabled = TrueColorEnabled; c.TrueColorConfirmed = TrueColorConfirmed;
         c.TrueColorUserVerified = TrueColorUserVerified; c.TrueColorLast = TrueColorLast; c.TrueColorLastUtc = TrueColorLastUtc;
+        c.OwnSchemaConsent = OwnSchemaConsent;
         return c;
     }
 }
