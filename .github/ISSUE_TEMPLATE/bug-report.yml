@@ -61,6 +61,7 @@ body:
         - Installed and running
         - Installed but not running
         - Uninstalled
+        - Never installed on this Windows
         - Not sure
     validations:
       required: true

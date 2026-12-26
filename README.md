@@ -374,7 +374,7 @@ It's a single file, no install. GhostDeck 1.50.0+ requires the **[.NET 10 Deskto
 >
 > **Upgrading from v1.34.x or earlier?** Install v1.35.0 or later by hand, as above.
 
-**Requirements:** Windows 11 or Windows 10, **64-bit (x64) only** - there is no 32-bit or ARM64 build. Needs the .NET 10 Desktop Runtime (x64), see above. Profile, fan and EC features need an **MSI laptop**; on any other machine, or on an unrecognised firmware, the app starts read-only.
+**Requirements:** Windows 11 or Windows 10, **64-bit (x64) only** - there is no 32-bit or ARM64 build. Needs the .NET 10 Desktop Runtime (x64), see above. Profile, fan and EC features need an **MSI laptop**; on any other machine, or on an unrecognised firmware, the app starts read-only. **MSI Center does not have to be installed first:** on a Windows that never had it, GhostDeck 1.51+ asks whether to add its own description of the laptop's control interface, and keeps it only when the laptop answers through it ([FAQ](docs/FAQ.md#ghostdeck-worked-before-but-after-a-clean-windows-install-it-says-unsupported-is-my-laptop-no-longer-supported)). The exception is the older laptops on the [backup WMI path](docs/BACKUP-PATH.md), which on a fresh Windows still need MSI's software installed once.
 
 ### Digitally signed releases
 

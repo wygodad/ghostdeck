@@ -15,9 +15,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   System shows the state and has *Remove*; `--wmi-description <status|add|remove>` does the same from a command line. Measured
   on the development machine next to MSI's classes: of 256 EC registers read through both, 254 were identical and the other two
   are live values that also changed between two reads through MSI's classes. Not measured on a Windows
-  that never had MSI's description, which is why every machine is proven by a real read before anything is kept
-  ([OWN-WMI-DESCRIPTION.md](docs/OWN-WMI-DESCRIPTION.md), [MSI-WMI-SCHEMA.md](docs/MSI-WMI-SCHEMA.md),
-  [TECHNICAL.md §19.11 and §93](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+  that never had MSI's description, which is why every machine is proven by a real read before anything is kept.
+  Definitions you agreed to that Windows loses later (a repaired WMI repository) are put back at the next start without a
+  second question, kept only once the laptop has answered through them, and noted in the change history; *Remove* ends that.
+  Not covered: older laptops on the backup WMI path, which use other classes of MSI's description and on a fresh Windows
+  still need MSI's software installed once. The bug report form has a new answer for MSI Center, *Never installed on this
+  Windows* ([OWN-WMI-DESCRIPTION.md](docs/OWN-WMI-DESCRIPTION.md), [MSI-WMI-SCHEMA.md](docs/MSI-WMI-SCHEMA.md),
+  [TECHNICAL.md §19.11 and §93](docs/TECHNICAL.md), [FAQ](docs/FAQ.md), [BACKUP-PATH.md](docs/BACKUP-PATH.md)).
 - **A frametime chart in the gaming overlay** (roadmap #8): a new item *Frametime chart (10 s)* under Settings → Gaming, off by
   default, in the card and in the bar. It draws the last ten seconds of the game's frametimes: a low, level line is a smooth
   game, a spike with a red dot is a stutter, and a line that moved up and stayed there is a game that got slower. The FPS

@@ -46,6 +46,16 @@ GhostDeck runs with administrator rights, so a few things it does are checked ra
   valid Authenticode signature whose signer and issuer belong to Microsoft Corporation, and it is
   held locked from the check until the installer has finished. Any failure leaves the running
   version untouched ([TECHNICAL §19.10](../docs/TECHNICAL.md#1910-ghostdeck-installs-nothing-with-one-exception-a-newer-net-runtime-at-update-time)).
+- **GhostDeck's own description of the laptop's control interface** (from v1.51.0), the one other
+  thing the app adds to Windows: two WMI class definitions, offered only on an MSI laptop whose
+  Windows has no description from MSI's software, and added only after you press *Add*. Before
+  adding, the app looks for MSI's class once more and adds nothing when it is there or when Windows
+  does not say; after adding, a real read through the new classes decides whether they stay, and
+  when the laptop does not answer only what that click added is taken out again. No file, registry
+  value, driver or service is involved, and nothing of MSI's is read, copied or changed. *Remove*
+  under Settings → System, or `GhostDeck.exe --wmi-description remove`, takes the definitions out
+  ([TECHNICAL §19.11](../docs/TECHNICAL.md#1911-the-second-thing-ghostdeck-adds-with-consent-its-own-description-of-the-method-interface),
+  [OWN-WMI-DESCRIPTION.md](../docs/OWN-WMI-DESCRIPTION.md)).
 - **The model database** fetched between releases must carry a valid signature (see above); an
   older or invalid file is refused.
 - **A settings backup you import** is checked and rehearsed on a copy before any live setting

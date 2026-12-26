@@ -10,7 +10,7 @@ This page is for owners of MSI laptops from the **Dragon Center generation** (ro
 
 Every MSI laptop has a small controller chip that holds the power profile and the fan mode. GhostDeck normally talks to it through an **interface** that MSI's own software uses too: a list of commands the firmware offers to Windows ("read this register", "write this value there"). On newer laptops that interface exists and GhostDeck uses it for everything.
 
-On the Dragon Center generation the firmware **does not offer that interface at all**. Every command is refused, on every machine of that generation, whatever MSI software is installed. This is not something a reinstall, a driver or a setting fixes: the firmware simply never had it. (A different case, a clean Windows install that lacks one MSI file, is covered in the [FAQ](FAQ.md#ghostdeck-worked-before-but-after-a-clean-windows-install-it-says-unsupported-is-my-laptop-no-longer-supported).)
+On the Dragon Center generation the firmware **does not offer that interface at all**. Every command is refused, on every machine of that generation, whatever MSI software is installed. This is not something a reinstall, a driver or a setting fixes: the firmware simply never had it. (A different case, a freshly installed Windows that has no description of the laptop's classes yet, is in [section 2d](#2d-a-freshly-installed-windows).)
 
 The same firmware does offer something else: **data blocks**. Think of them as a set of numbered boxes that Windows can read, and some of which Windows can write. Temperatures, fan speeds, the power profile and the fan mode each sit in a box. GhostDeck can work through those boxes instead of the interface. That is the **backup WMI path**.
 
@@ -47,6 +47,14 @@ A card at start tells you what unlocks more: one report.
 ### 2c. Neither: temperatures only
 
 When the blocks do not look like the known layout, GhostDeck shows the CPU and GPU temperature from the two boxes it is sure about and nothing else. The diagnostic package (Settings → System → Diagnostics) lists every block in full, which is what a new layout is worked out from.
+
+### 2d. A freshly installed Windows
+
+Everything above assumes that Windows can see the boxes at all. Windows shows a laptop's WMI classes to programs only when it has a description of them, and MSI's description arrives with MSI's software (Dragon Center or MSI Center), not with Windows. On a Windows that never had that software GhostDeck sees neither the interface nor the boxes.
+
+**What to do there: install the MSI software your laptop came with, once.** After that the backup path works as described above.
+
+From 1.51 GhostDeck offers a description of its own on a Windows without MSI's (the card *Description of the laptop's commands*). It describes the newer interface only, the one this generation's firmware does not have, so it does not help here. The card can still come up, because GhostDeck cannot tell before a real read. After *Add* GhostDeck makes a real read through the new definitions; a laptop of this generation cannot answer it, so GhostDeck takes its two definitions out again, says so and does not ask a second time. Windows is left as it was. Background: the [FAQ](FAQ.md#ghostdeck-worked-before-but-after-a-clean-windows-install-it-says-unsupported-is-my-laptop-no-longer-supported) and [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md).
 
 ## 3. What to do
 
