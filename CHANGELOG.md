@@ -111,6 +111,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   @ling2e) - the data-block layout from the owner's report; profile switching unlocks once the path test passes.
 - **Vector 17 HX A14VHG** (`17S1IMS2`, model database 20270131, [#470](../../issues/470), thanks @Switchering) - the name
   added to the tested Raider GE78 HX 14VHG; the owner's capture matches Silent, Balanced and Extreme.
+- **GE76 Raider 10UE on the backup WMI path** (`17K2EMS1`, model database 20270202, [#471](../../issues/471), thanks
+  @nxxxzsorteo-cell) - the data-block layout from the owner's report, whose four scenarios match the recipes; profile
+  switching unlocks once the path test passes. The fan speed is shown in percent only, because the rpm slots read 0 there.
 - **OverDrive switch for the built-in screen** - Settings → Power → *Display*, on laptops whose controller and screen both
   have the function. OverDrive makes the pixels change colour faster, so moving things leave less of a blurry trail; the "?"
   next to the switch explains it, including the thin edge that fast movement can get on some screens. GhostDeck changes

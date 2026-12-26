@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270201;
+    public const int DataVersion = 20270202;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -1786,7 +1786,19 @@ public static class Devices
                 Credit = "Themazin", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/208",
                 CreditIssues = Issues("Themazin:208,209,210") },
         new() { Name = "MSI Stealth 15 A13V",               FirmwarePrefixes = new[] { "16V6EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI GE76 Raider 10UG",              FirmwarePrefixes = new[] { "17K2EMS1" }, Tier = Tier.Experimental, ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+        // GE76 Raider 10UE (issue #471, nxxxzsorteo-cell, EC 17K2EMS1.103, BIOS E17K2IMS.10E, Dragon
+        // Center 2.0.148, app 1.50.0): firmware without MSI_ACPI, block report in the Dragon
+        // Center-era layout (System 21 / CPU 19 / VGA 18 / AP 8 instances). The scenarios moved
+        // System[7] C1/C1/C4/C2 and System[9] 1D/0D/0D/0D - the recipes 1:1, Super Battery included.
+        // Two things differ from the other boards on record. MSI_CPU[0] and MSI_VGA[0] read 5 instead
+        // of 13, so without an entry the fingerprint (EcBlocks.LayoutKnown) does not match. The
+        // tachometer slots MSI_AP[2..5] read 0 in all four captures with the fan duty at 58-67 % and
+        // 48 %, so no tachometer is on record here and the path test skips its fan-curve step.
+        new() { Name = "MSI GE76 Raider 10UE / 10UG", FirmwarePrefixes = new[] { "17K2EMS1" }, Tier = Tier.Experimental,
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks with { CpuRpm = null, GpuRpm = null },   // block report in issue #471
+                Credit = "nxxxzsorteo-cell", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/471",
+                CreditIssues = Issues("nxxxzsorteo-cell:471") },
         // GE76 Raider 11U / 11UH / GP76 Leopard 11UG (17K3EMS1) - the reporter's machine is
         // a GP76 Leopard 11UG (issue #200 follow-up; name confirmed on msi.com, and its
         // product code 9S7-17K3xx carries the same MS-17K3 board id) - the GE76/GP76 twin
