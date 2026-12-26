@@ -344,7 +344,11 @@ public static class Cli
             Ec.UseOwnClasses(false);
             still = added.Created ? OwnSchema.Remove() : "it was there before this command and is left as it was";
         }
-        Console.WriteLine(still == null ? "not added, nothing of it is left in Windows: " + err : "not added: " + err + "; still in Windows: " + still);
+        // three things can be true: something of ours is, or may be, in Windows; the adding itself
+        // failed and changed nothing; the laptop did not answer and what was added is out again
+        Console.WriteLine(still != null ? "not added: " + err + "; in Windows, or not confirmed gone: " + still
+            : added.Error != null ? "not added, nothing was changed in Windows: " + err
+            : "not added, nothing of it is left in Windows: " + err);
         return 1;
     }
 

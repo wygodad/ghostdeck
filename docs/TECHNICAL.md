@@ -6241,10 +6241,14 @@ applied whole.
 What goes back is what the scene **changed**. A switch that already was as the scene wants it is taken off the list
 (`GameReturn.Back`), so a change made by hand during the game stays. Microphones and HDR displays are remembered one by
 one, by the identity Windows gives them: the scene switches those that differ, and only the ones that took the change
-are switched back. One that was unplugged meanwhile is skipped, one that is there and refuses is named. A reading that
-covers only a part of them counts as no reading (`Microphone.States`, `Hdr.States` return null). A display that is
-connected and does not say how its HDR is cannot be told from an unplugged one by the list alone; `Hdr.States` reports
-such a gap, and a display that is missing from a list with a gap counts as not put back.
+are switched back. One that was unplugged meanwhile is skipped, one that is there and refuses is named. For microphones
+a reading that covers only a part of them counts as no reading (`Microphone.States` returns null). For displays
+`Hdr.States` returns null when Windows does not give the list at all; a single display that does not say how its HDR is
+is left out of the list, which cannot be told from an unplugged one by the list alone, so `Hdr.States` reports such a
+gap, and a display that is missing from a list with a gap counts as not put back.
+
+The scene goes by the devices read before the game (`GameReturn.MicKnown`, `HdrKnown`) and does not ask Windows a
+second time, so a second answer cannot differ from the first.
 
 The camera follows the same rule: it goes back only when the scene switched it. When the controller did not answer at
 the scene's step, refused the write, or the hard block held the camera off, the camera is taken off the list, so a
@@ -6252,7 +6256,11 @@ camera switched off by hand during the game is not switched on after it (`ApplyS
 
 The same holds when *After the game, go back* is off at the start of the game and switched on while it runs. The scene
 came on whole then, yet it noted the microphones, the displays and the camera it really switched (`ApplyScene`'s
-`note`), and only those go back.
+`note`), and only those go back. Where the microphones or the displays could not be read before the game and the
+scene's own step did read them, what that step switched goes back as well. Where they could not be read at either
+moment, a game's scene leaves the microphones alone when it is to switch them on, and says so: nothing would know
+which ones to switch off again after the game. "Off" is still asked of every microphone at once, as in a scene run by
+hand.
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
@@ -6297,7 +6305,8 @@ after a game waits for its answer, and closing the app waits up to 5 seconds.
 measuring, when nothing else asked for it. While `GameWatch.Runs` says that the program is still open, the report is
 kept and shown at the end of the game; it covers the time that was measured. When another game from the list has
 taken over by then (the next game, or the same one under a new choice of scene), the report waits for the end of that
-one too (`GameWatch.GameOn`).
+one too (`GameWatch.GameOn`). There is room for one waiting report: a second one that has to wait takes the place of
+the first, which stays in the list under Status → Gaming.
 
 **After sleep.** *Restore the profile after sleep* sets the profile 6 seconds after waking up, unless one was set in the
 meantime by hand, by the end of a game or by anything else (`_profileSets`).
@@ -6416,16 +6425,19 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
   the qualifiers. Nothing is taken from the vendor's `msiapcfg.dll`.
 - **How:** `IMofCompiler::CompileBuffer`, from memory. No file, no registry value, no driver,
   no service.
-- **When:** only when the probe through the vendor's classes ends in `ClassMissing` and the
-  vendor's class itself is not in Windows, on a laptop whose firmware names Micro-Star as the
-  maker, after the owner agreed: a click on the consent card, or the command
-  `--wmi-description add` (`OwnSchema.Decide`, `OwnSchema.VendorDescribed`). Classes the owner
-  agreed to earlier and Windows has lost since are put back at the start without a card. The
-  same rules run from the retry of the start (`ProbeAgain`), for a Windows that was not ready
-  at sign-in.
+- **When:** only where Windows says plainly that the vendor's class is not there
+  (`OwnSchema.VendorDescribed`), on a laptop whose firmware names Micro-Star as the maker,
+  after the owner agreed. In the app that is a probe through the vendor's classes that ends in
+  `ClassMissing`, one more look for the class itself, and a click on the consent card
+  (`OwnSchema.Decide`); from a command line it is that look and the command
+  `--wmi-description add`. Classes the owner agreed to earlier and Windows has lost since are
+  put back at the start without a card. The same rules run from the retry of the start
+  (`ProbeAgain`), for a Windows that was not ready at sign-in.
 - **Proof:** right after adding, a real `Get_EC` through the new classes. No firmware string
   means the classes this step added are removed again; where that cannot be confirmed, the
   card says so. The line in the change history is written once the laptop has answered.
+  Classes put back at a start are on trial until then: a refusal, three silent retries or
+  closing the app takes them out again (`EndOwnTrial`, `EndOwnTrialForExit`).
 - **Way back:** *Remove* on the card under Settings → System, and `--wmi-description remove`
   ([CLI.md](CLI.md)). The refusal is stored in the settings before anything is removed, so a
   removed description is not put back at the next start.

@@ -190,8 +190,14 @@ The text is built in memory and handed to Windows' own MOF compiler through
 The result (`OwnSchemaAdded`) says three things: whether both classes are in Windows now,
 whether this call put them there, and, with an error, whether taking them out again could be
 confirmed. A caller takes out again only what its own call added: classes that were in Windows
-before it stay as they were. Where the removal could not be confirmed, the app says that
-something of the description may still be in Windows instead of "nothing is left" (§6, §9).
+before it stay as they were. A failed call ends in one of three ways, and the app says the one
+that is true (§6, §9):
+
+- **nothing was changed**: Windows did not answer a look, or a class of the name is not
+  GhostDeck's. The message claims nothing about what is in Windows;
+- **added and taken out again**: nothing of the description is left;
+- **not confirmed**: the removal could not be confirmed, so something of the description may
+  still be in Windows, and the message says where to look.
 
 ## 5. Why Windows serves classes added this way
 
@@ -220,7 +226,9 @@ After *Add* (`TrayContext.AddOwnSchema`):
 
 1. the app looks for MSI's class itself once more (`OwnSchema.VendorDescribed`): the card can
    wait for hours, and MSI's software may have been installed in the meantime. If the class is
-   there, nothing is added, a card says so, and the app goes on through MSI's classes;
+   there, nothing is added, a card says so, and the app goes on through MSI's classes. If
+   Windows does not say whether it is there, nothing is added either, and the card asks to
+   try again: only a plain "no" lets the description in;
 2. `OwnSchema.Add` compiles the two classes;
 3. the app switches its session to them (`Ec.UseOwnClasses`, which also drops the cached
    firmware string, so the next probe is a real call);
@@ -231,8 +239,8 @@ After *Add* (`TrayContext.AddOwnSchema`):
    registered, and a scene schedule window that is running comes into force at the next poll.
    No restart of the app or of Windows;
 6. **anything else:** the classes this click added are removed again, the consent is set to
-   "not again", and a card says so with the reason. The machine is left as it was, and
-   installing MSI Center once remains the way. Classes that were in Windows before the click
+   "not again", and a card says so with the reason. With the removal confirmed the machine is
+   as it was, and installing MSI Center once remains the way. Classes that were in Windows before the click
    are left as they were. If the removal cannot be confirmed, the card says that the
    description, or a part of it, may still be in Windows, and Settings → System shows it with
    *Remove* (§8, §9).
@@ -241,7 +249,17 @@ The same proof guards the classes put back at the start (§7). Their line in the
 is written once the laptop has answered through them. While it has not, because Windows is
 still coming up right after sign-in, the retry of the start asks again, up to three times, ten
 seconds apart. If the laptop stays silent to the end, the classes this start put back are
-removed again and the history has both lines.
+removed again and the history has both lines. Three more rules of that trial
+(`TrayContext.EndOwnTrial`, `EndOwnTrialForExit`):
+
+- a refusal for good that comes only at a retry ends the trial at once: the classes are
+  removed and the consent is set to "not again", as at a start that got that answer straight
+  away;
+- the data blocks of the backup path are asked only after that, so their answer is never
+  taken for a proof of these classes;
+- when GhostDeck is closed during the trial, the classes this start put back are removed on
+  the way out. The consent stays, and the next start tries again. Classes that were in Windows
+  before this start are not on trial and stay.
 
 ## 7. The rules of the start
 
@@ -249,7 +267,7 @@ removed again and the history has both lines.
 state of GhostDeck's own classes, the stored consent, and whether the firmware names
 Micro-Star as the maker (`Smbios.IsMsi`, SMBIOS "System Manufacturer").
 
-![What GhostDeck decides at start: nothing is added unless MSI's class is missing, no class of GhostDeck's name is there, the laptop is an MSI one, and the owner has clicked Add on this machine](images/own_wmi_start_decision.svg)
+![What GhostDeck decides at start: nothing is added unless MSI's class is missing, no class of GhostDeck's name is there, the laptop is an MSI one, and the owner has agreed on this machine](images/own_wmi_start_decision.svg)
 
 The same as a table:
 
@@ -279,8 +297,10 @@ More rules:
   description. The retry that finds Windows answering and MSI's class missing then uses
   GhostDeck's own classes, puts them back, or shows the card, exactly as the start would have
   (`TrayContext.ProbeAgain`).
-- Classes put back at the start that the laptop refuses for good are removed again, and the
-  consent is set to 2, so they are not put back at every start.
+- Classes put back at the start that the laptop refuses for good, at once or at a retry, are
+  removed again, and the consent is set to 2, so they are not put back at every start.
+- *Add* under Settings → System is offered by the same word: only where Windows says plainly
+  that MSI's class is missing.
 - The card is not shown, and *Add* is not offered under Settings → System, where the method
   class is missing but MSI's data-block classes answer. That is an older MSI description
   without the method class, on firmware that has no method interface for GhostDeck's classes
@@ -326,9 +346,10 @@ from the card or from a command line (§9).
 
 **The card *Description of the laptop's commands* under Settings → System.** It exists only
 where it has something to say (`OwnSchemaView.Show`): GhostDeck's classes are in Windows, or
-they could be added. It names the state in one sentence (in use, present but not needed, a
-part left behind, missing) and has one button, *Add* or *Remove*. A laptop that works through
-MSI's description and holds none of GhostDeck's never sees this card.
+they could be added. It names the state in one sentence (in use, present but not in use,
+incomplete or out of date, missing) and has one button, *Add* or *Remove*. Classes on trial
+(§6) count as "not in use" until the laptop has answered through them. A laptop that works
+through MSI's description and holds none of GhostDeck's never sees this card.
 
 **The change history** gets a line when the description is added, removed, or put back at
 start after Windows lost it. Each line is written after the fact: once the laptop has answered
@@ -408,7 +429,7 @@ nothing in Windows by itself and is not stored: the next ordinary start behaves 
 |---|---|
 | `Core/OwnSchema.cs` | the text, `Decide`, `State`, `TryLook`, `VendorDescribed`, `Add`, `Remove`, `Decline`, the compiler interface |
 | `Core/Ec.cs` | `UseOwnClasses`, `ThroughOwnClasses`, `ProbeFirmwareWithOwn`; `SessionLocked` takes the class names from the pair in use |
-| `TrayContext.cs` | `StartOwnSchema`, `ProbeAgain` (the retry of the start), the consent card, `AddOwnSchema`, `RemoveOwnSchema`, `AfterLateProbe` |
+| `TrayContext.cs` | `StartOwnSchema`, `ProbeAgain` (the retry of the start), `EndOwnTrial` and `EndOwnTrialForExit` (classes put back and not proven), the consent card, `AddOwnSchema`, `RemoveOwnSchema`, `AfterLateProbe` |
 | `Program.cs` | the test switch; removal after the tray has shut down, and the restart |
 | `UI/SettingsPage.cs` | the card under Settings → System |
 | `Core/Cli.cs` | `--wmi-description` |

@@ -111,6 +111,7 @@ public static class Microphone
     /// <summary>1 = on, 0 = muted, -1 = no recording device.</summary>
     public static int State()
     {
+        if (_madeUp != null) return _madeUpAll?.State() ?? -1;   // a test never reaches the microphones of this computer
         int state = -1;
         ForEachDefault(v =>
         {
@@ -123,6 +124,13 @@ public static class Microphone
     /// <summary>Unmutes (<paramref name="on"/>) or mutes the default recording devices. Throws when there is none or Windows refuses.</summary>
     public static void Set(bool on)
     {
+        if (_madeUp != null)
+        {
+            // a test never reaches the microphones of this computer
+            if (_madeUpAll is not { } all) throw new InvalidOperationException("no recording device found");
+            all.Set(on);
+            return;
+        }
         int failed = 0;
         int n = ForEachDefault(v =>
         {
@@ -217,4 +225,7 @@ public static class Microphone
 
     // Microphones that exist only in a test, so that it never touches the ones of this computer.
     private static (Func<List<Device>?> States, Func<Device, Outcome> Set)? _madeUp = null;
+    // The two calls that take all default devices at once (State, Set), for the same test. Without
+    // it a test that has made-up microphones finds no recording device there.
+    private static (Func<int> State, Action<bool> Set)? _madeUpAll = null;
 }

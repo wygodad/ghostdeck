@@ -80,8 +80,6 @@ public sealed partial class TrayContext
             // the microphones and the camera it really switched, and only those go back then: one
             // that Windows or the controller refused was never the scene's, and stays as the user
             // has it by the end of the game.
-            _gameReturn.Hdr = new();
-            _gameReturn.Mic = new();
             ApplyScene(scene, ChangeSource.Game, note: _gameReturn);
         }
         _gameReturn.ProfileAfter = _current;
@@ -207,8 +205,13 @@ public sealed partial class TrayContext
         public int Hz, BrightnessPct = -1, ChargeLimit, Kbd = -1, Touchpad = -1;
         public int ChargeOnLaptop;                             // the threshold the controller held while GhostDeck did not manage it; 0 = not needed
         public string? HzPath;
-        public List<Hdr.Screen> Hdr = new();                   // every display and every microphone on its own:
-        public List<Microphone.Device> Mic = new();            // all of them until the scene is on, then the ones it switched
+        // Every display and every microphone on its own. Known = as read before the game (null = not
+        // read): the scene goes by these. The other two = the ones the scene switched, with the state
+        // to put back; empty until the scene has switched something.
+        public List<Hdr.Screen>? HdrKnown;
+        public List<Microphone.Device>? MicKnown;
+        public List<Hdr.Screen> Hdr = new();
+        public List<Microphone.Device> Mic = new();
         public bool Overlay, FanBoost, Webcam, WinLock, CrosshairOn;
         public int? TrueColor;
         public CrosshairStyle Look = new();
@@ -315,7 +318,7 @@ public sealed partial class TrayContext
             Read("refresh rate", () => { b.Hz = Display.Current(); b.HzPath = Display.TargetPath(); if (b.Hz == s.RefreshHz) back.RefreshHz = null; return b.Hz > 0; }, x => x.RefreshHz = null);
         if (s.BrightnessPct != null && Brightness.Supported)
             Read("brightness", () => { b.BrightnessPct = Brightness.Get(); if (b.BrightnessPct == s.BrightnessPct) back.BrightnessPct = null; return b.BrightnessPct >= 0; }, x => x.BrightnessPct = null);
-        if (s.Hdr != null) Read("HDR", () => { if (Hdr.States() is not { } screens) return false; b.Hdr = screens; return true; }, x => x.Hdr = null);
+        if (s.Hdr != null) Read("HDR", () => { if (Hdr.States() is not { } screens) return false; b.HdrKnown = screens; return true; }, x => x.Hdr = null);
         // not installed: the request says so itself, in the history
         if (s.TrueColor != null && _settings.TrueColorEnabled && TrueColor.Detect(_settings.TrueColorUserVerified).Installed)
             Read("True Color", () => { b.TrueColor = TrueColorNow(); if (b.TrueColor == s.TrueColor) back.TrueColor = null; return b.TrueColor != null; }, x => x.TrueColor = null);
@@ -323,7 +326,7 @@ public sealed partial class TrayContext
             Read("keyboard light", () => { b.Kbd = KbdLevel(); if (b.Kbd == s.KbdLight) back.KbdLight = null; return b.Kbd >= 0; }, x => x.KbdLight = null);
         if (s.Webcam != null && _webcamSupported) Read("webcam", () => RefreshWebcamState(out _), x => x.Webcam = null);
         b.Webcam = _webcamOn;
-        if (s.Mic != null) Read("microphone", () => { if (Microphone.States() is not { } mics) return false; b.Mic = mics; return true; }, x => x.Mic = null);
+        if (s.Mic != null) Read("microphone", () => { if (Microphone.States() is not { } mics) return false; b.MicKnown = mics; return true; }, x => x.Mic = null);
         if (s.Touchpad != null)
         {
             if (Touchpad.Present()) Read("touchpad", () => { b.Touchpad = Touchpad.State(); if (b.Touchpad == (s.Touchpad == true ? 1 : 0)) back.Touchpad = null; return b.Touchpad >= 0; }, x => x.Touchpad = null);

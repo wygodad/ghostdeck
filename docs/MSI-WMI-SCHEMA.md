@@ -130,7 +130,9 @@ as registered with the system until they are deleted.
   removed description is not put back at the next start.
 - Once you have agreed on a machine, definitions that Windows later loses (a repaired WMI
   repository, a reset) are added again at the next start, with a line in the change history.
-  *Remove* ends that.
+  They are kept on the same condition: when the laptop refuses, stays silent, or GhostDeck is
+  closed before it has answered through them, they are removed again. *Remove* ends the
+  adding again.
 
 ![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
 

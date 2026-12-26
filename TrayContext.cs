@@ -901,6 +901,7 @@ public sealed partial class TrayContext : ApplicationContext
                         "EC startup probe still " + probe.Status + " after retries", probe.Error),
                         "ec-startup-retry");
                     BuildMenu(); UpdateUi(_current);   // the subtitle may have shifted (retrying -> failed)
+                    _main?.OnDeviceDbChanged();        // classes on trial may have left Windows: the card under Settings → System follows
                     break;
             }
         };
@@ -917,6 +918,14 @@ public sealed partial class TrayContext : ApplicationContext
         // while WMI was not up, so GhostDeck's own classes get their turn here, by the same rules.
         bool asked = _askOwnSchema;
         if (probe.Status == FirmwareProbeStatus.ClassMissing && !Ec.OnOwnClasses) probe = StartOwnSchema(probe);
+        // On trial, and the laptop refuses the call for good through the classes this start put
+        // back: they go at once, as at a start that got this answer straight away. Before the data
+        // blocks are asked below, so that their answer is never taken for a proof of these classes.
+        if (_ownOnTrial && probe.Status is not (FirmwareProbeStatus.Success or FirmwareProbeStatus.TransientFailure or FirmwareProbeStatus.EmptyPayload))
+        {
+            EndOwnTrial("the laptop refused the call through it", forGood: true);
+            probe = new FirmwareProbe(FirmwareProbeStatus.ClassMissing, "", probe.Error);
+        }
         _probeStatus = probe.Status;
         // refused or unknown to Windows: the data blocks may still carry the model
         if (probe.Status is FirmwareProbeStatus.NotSupported or FirmwareProbeStatus.ClassMissing or FirmwareProbeStatus.InstanceMissing
@@ -931,8 +940,46 @@ public sealed partial class TrayContext : ApplicationContext
         if (_askOwnSchema && !asked) return Retry.Ask;
         if (++_probeRetries < 3) return Retry.Again;
         // put back by this start and silent to the end: nothing of ours stays without proof
-        if (_ownOnTrial) { _ownOnTrial = false; DropReadded("the laptop did not answer through it in time"); }
+        if (_ownOnTrial) EndOwnTrial("the laptop did not answer through it in time", forGood: false);
         return Retry.GaveUp;
+    }
+
+    /// <summary>
+    /// The classes this start put back leave Windows again, unproven. <paramref name="forGood"/>:
+    /// the laptop refused, so they are not put back at every start (Settings → System still offers
+    /// them); a laptop that was only silent keeps the consent, and the next start tries again.
+    /// </summary>
+    private void EndOwnTrial(string why, bool forGood)
+    {
+        _ownOnTrial = false;
+        DropReadded(why);
+        if (forGood)
+        {
+            _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+            _settings.Save();
+        }
+        // where the probe through the vendor's classes left it: Windows has no description, which
+        // is what the card under Settings → System goes by
+        _probeStatus = FirmwareProbeStatus.ClassMissing;
+    }
+
+    /// <summary>
+    /// GhostDeck closes while the classes this start put back are still on trial. Nothing of ours
+    /// stays in Windows without proof, so they go now; the consent stays, and the next start tries
+    /// again. Classes that were there before this start are not on trial and stay.
+    /// </summary>
+    private void EndOwnTrialForExit()
+    {
+        if (!_ownOnTrial) return;
+        if (OwnSchema.RemoveAtExit)
+        {
+            // "Remove" was pressed meanwhile: Program.Main takes them out and writes that line; the
+            // history gets the line of their coming back, since Windows was changed twice
+            _ownOnTrial = false;
+            ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded"));
+            return;
+        }
+        EndOwnTrial("GhostDeck was closed before the laptop answered through it", forGood: false);
     }
 
     private void DisarmProbeRetry() { _probeTimer?.Stop(); _probeTimer?.Dispose(); _probeTimer = null; }
@@ -1080,16 +1127,28 @@ public sealed partial class TrayContext : ApplicationContext
     {
         if (Ec.OnOwnClasses && Known) return;
         // MSI's software may have been installed since the start found nothing (the card can wait
-        // for hours): then their description is used, and nothing of ours is added
-        if (!Ec.OnOwnClasses && OwnSchema.VendorDescribed() == true)
+        // for hours): then their description is used, and nothing of ours is added. Nothing is
+        // added either while Windows does not say whether their class is there: only a plain "no"
+        // lets the description in, as for the command line.
+        if (!Ec.OnOwnClasses)
         {
-            var theirs = Ec.ProbeFirmware();
-            _probeStatus = theirs.Status;
-            if (theirs.Status == FirmwareProbeStatus.Success) { DisarmProbeRetry(); AfterLateProbe(theirs); }
-            else { BuildMenu(); UpdateUi(_current); }
-            ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_not_needed"));
-            _main?.OnDeviceDbChanged();
-            return;
+            bool? vendor = OwnSchema.VendorDescribed();
+            if (vendor == true)
+            {
+                var theirs = Ec.ProbeFirmware();
+                _probeStatus = theirs.Status;
+                if (theirs.Status == FirmwareProbeStatus.Success) { DisarmProbeRetry(); AfterLateProbe(theirs); }
+                else { BuildMenu(); UpdateUi(_current); }
+                ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_not_needed"));
+                _main?.OnDeviceDbChanged();
+                return;
+            }
+            if (vendor == null)
+            {
+                ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_add_nothing")
+                    + "\n\nWindows did not say whether the vendor's description is there; try again in a moment");
+                return;
+            }
         }
         var added = OwnSchema.Add();
         FirmwareProbe? p = added.Error == null ? ThroughOwn() : null;
@@ -1119,9 +1178,13 @@ public sealed partial class TrayContext : ApplicationContext
             _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
             _settings.Save();
             AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err + (left == null ? "" : "; still in Windows: " + left)), "own-schema-add");
-            // "nothing of it is left" only when that is so; otherwise where to look and remove
-            ShowCard("//WMI", Lang.T("own_title"),
-                (left == null ? Lang.T("own_add_failed") : string.Format(Lang.T("own_add_failed_left"), SettingsSystemPath())) + "\n\n" + err);
+            // Three things can be true, and the card says the one that is: something of ours is, or
+            // may be, in Windows (where to look and remove); the adding itself failed and changed
+            // nothing; the laptop did not answer and what was added is out again.
+            string lead = left != null ? string.Format(Lang.T("own_add_failed_left"), SettingsSystemPath())
+                : added.Error != null ? Lang.T("own_add_nothing")
+                : Lang.T("own_add_failed");
+            ShowCard("//WMI", Lang.T("own_title"), lead + "\n\n" + err);
         }
         _main?.OnDeviceDbChanged();   // Settings shows the card and its button by this state
     }
@@ -1177,9 +1240,13 @@ public sealed partial class TrayContext : ApplicationContext
             Present: own?.State == OwnSchemaState.Present,
             // one class of the two, or an older set: not usable, yet in Windows, so it can be removed
             Leftover: own is { State: not OwnSchemaState.Present, Ours: true },
-            InUse: Ec.OnOwnClasses,
-            // not where the vendor's data blocks answer, as for the card of the start
-            CanAdd: vendorMissing && own?.State == OwnSchemaState.Missing && Smbios.IsMsi() && !_simulate && !_telemetryOnly,
+            // classes on trial have not answered yet: not "in use" until they have
+            InUse: Ec.OnOwnClasses && !_ownOnTrial,
+            // Not where the vendor's data blocks answer, as for the card of the start. And only where
+            // Windows says plainly that the vendor's class is missing: the probe's word alone can
+            // come from a call that failed for another reason.
+            CanAdd: vendorMissing && own?.State == OwnSchemaState.Missing && Smbios.IsMsi() && !_simulate && !_telemetryOnly
+                    && OwnSchema.VendorDescribed() == false,
             TestSwitch: OwnSchema.OnlyOwn);
     }
 
@@ -2096,10 +2163,14 @@ public sealed partial class TrayContext : ApplicationContext
         if (s.Hdr is { } hd)
             Step("HDR", () =>
             {
-                // every display on its own: one that is as asked already is not touched
-                if ((game?.Hdr ?? Hdr.States()) is not { } screens) { _opError = "Windows did not say which displays there are"; return; }
+                // Every display on its own: one that is as asked already is not touched. A game's scene
+                // goes by the displays read before the game, where they were read: Windows is not
+                // asked a second time, so a second answer cannot differ from the first.
+                if ((took?.HdrKnown ?? Hdr.States()) is not { } screens) { _opError = "Windows did not say which displays there are"; return; }
                 var done = Hdr.SetEach(screens.Where(d => d.On != hd).Select(d => d with { On = hd }).ToList(), out bool all);
                 if (took != null) took.Hdr = done.Select(d => d with { On = !hd }).ToList();
+                // not read before the game, and read here: what the scene switched has a way back all the same
+                if (note != null && done.Count > 0) note.Back.Hdr = hd;
                 if (!all) _opError = "the display refused the HDR change";
                 if (done.Count > 0) ChangeLog.Add(source, "HDR: " + Lang.T(hd ? "st_on" : "st_off"));
             });
@@ -2136,10 +2207,19 @@ public sealed partial class TrayContext : ApplicationContext
         if (s.Mic is { } mc)
             Step("microphone", () =>
             {
-                if ((game?.Mic ?? Microphone.States()) is { } mics)
+                // a game's scene goes by the microphones read before the game, where they were read (see HDR)
+                if ((took?.MicKnown ?? Microphone.States()) is { } mics)
                 {
                     var done = SwitchMics(Microphone.Targets(mics, mc).Select(d => d with { On = mc }).ToList(), source);
                     if (took != null) took.Mic = done.Select(d => d with { On = !mc }).ToList();
+                    // not read before the game, and read here: what the scene switched has a way back all the same
+                    if (note != null && done.Count > 0) note.Back.Mic = mc;
+                }
+                else if (took != null && mc)
+                {
+                    // A game's scene does not switch on microphones it cannot name: nothing would
+                    // know which ones to switch off again after the game.
+                    _opError = "the state of the microphone could not be read, so it is left as it is";
                 }
                 else
                 {
@@ -4580,6 +4660,7 @@ public sealed partial class TrayContext : ApplicationContext
         // tests, so that their restore does not land on top of it.
         EndGamesForExit(free);
         DisarmProbeRetry();
+        EndOwnTrialForExit();   // GhostDeck's own description, put back at this start and not proven yet, does not stay behind
         _wheelTimer?.Stop();
         _wheel?.Dispose();
         _winLock.Dispose();
