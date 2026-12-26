@@ -12,7 +12,8 @@ technical part at the end. Issues [#224](../../../issues/224) and [#293](../../.
 Every MSI laptop GhostDeck knows keeps **two fan-curve tables** in its controller: one for
 "Fan 1", driven by the CPU temperature, and one for "Fan 2", driven by the GPU temperature.
 That is true even on a laptop with **one physical fan** - the Cyborg 15 family, the Thin GF63 /
-Thin 15, the Modern 14 C12M, the Summit E14 Flip. On such a laptop the one fan listens to
+Thin 15, the Modern 14 C12M, the Summit E14 Flip and the other models marked "(single fan)" in
+[SUPPORTED_MODELS.md](SUPPORTED_MODELS.md). On such a laptop the one fan listens to
 **both** tables and runs at whichever of the two asks for more.
 
 MSI Center shows one slider on these laptops and writes it into table 1 only. Table 2 keeps its

@@ -415,6 +415,14 @@ Because the controller keeps **two** fan-curve tables even on a single-fan lapto
 
 Two things help. Run the **two-table test** (Report my model → Two-table test, the fourth card on the start screen; about two and a half minutes) to see what your own board does. Then, if you want the fan to follow your curve alone, the Fan curve page has a **"Write to both fan tables"** switch on single-fan models: it is experimental, off by default, explains itself before it goes on, and switching it off puts the original second table back. With it on, the fan can slow below the factory minimum or stop at low temperatures; MSI's documentation says the firmware restarts the fan above a safe temperature, but the threshold is not published. Everything in one place: [docs/TWO-FAN-TABLES.md](TWO-FAN-TABLES.md).
 
+**It used to go lower and now it does not.** Your model may have been marked as single-fan by a model-database update, which the app downloads on its own. Until then GhostDeck showed two graphs for it and wrote both tables; now it shows one graph and writes the first table only, as MSI Center does. To let the fan slow down that far again, open the Fan curve page and turn on **"Write to both fan tables"**: your one curve then goes into both tables. The update 20270201 did this for 17 models:
+
+- **Cyborg:** Cyborg 14 A13VF, Cyborg A15 AI B2HWGKG / B2HWEKG
+- **Thin:** GF63 Thin 11UC / 11SC, Thin GF63 12HW, Thin A15 B7VF (two firmware versions)
+- **Modern:** Modern 14 B11M, Modern 14 B11MOU, Modern 15 B11M, Modern 15 B13M
+- **Prestige:** Prestige 13 AI Evo A1MG, Prestige 13 AI+ Evo A2VMG, Prestige 14 A11SCX, Prestige 14 Evo A12M, Prestige 16 AI Evo B1MG, Prestige 16 AI+ Evo B2VMG
+- **Creator:** Creator M14 A13VE
+
 ## Why does it ask for administrator (UAC)?
 
 EC access via WMI requires elevation. Launching the app manually shows one UAC prompt; the *Start with Windows* option uses an elevated scheduled task so there's **no UAC nag at every logon**. Since 1.38 the exe no longer demands administrator rights by itself: the app asks for them when it starts for real, and a launch that only hands a command to the already running app (a jump-list entry, a `ghostdeck://` link, `GhostDeck.exe --profile Silent` from a script, a second double-click on the exe) runs without any prompt. A command run with no app running still prompts once, because it has to talk to the EC itself.

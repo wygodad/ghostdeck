@@ -295,6 +295,27 @@ Addr   Silent  Balanced  Extreme  SuperBattery   Meaning
 0x98    02       02        02        02            (cooler boost bit7 — constant)
 ```
 
+**Other bytes seen in captures** (GhostDeck writes none of the ones marked *not used*; the addresses
+are the modern layout's):
+
+| Byte | Meaning | In GhostDeck |
+|---|---|---|
+| `0x2E` bit 1 | camera switch | written by the webcam switch |
+| `0x2E` bit 4 | display OverDrive on / off | not used |
+| `0x2F` bit 1 | MSI Center reads it as "this board has a camera switch"; GhostDeck reads 0 as "camera blocked". 0 in every capture from `15M1IMS2`, `15M2IMS2`, `17S1IMS2`, `17S2IMS2` and `1594EMS1`; it also differs between firmware versions of one board (`1841EMS1`) | read and written by the camera block |
+| `0x2F` bit 4 | the panel supports OverDrive | not used |
+| `0x50`, `0x51` | Manual mode (`0xD2 = C6`): CPU limits PL1 and PL2 in watts | not used |
+| `0x60`, `0x61` | Manual mode on `1824EMS1` / `15M3EMS1`: GPU Dynamic Boost (bit 7 + watts, `99` = 25 W) and GPU temperature target (`57` = 87 C) | not used |
+| `0xD9` bit 3 | the board offers Manual limits: set on `15M1IMS2`, `15M2IMS2`, `15M3EMS1`, `17S1IMS2`, `17S2IMS2`, `1824EMS1`, `2651EMS1`, `2653EMS1`; clear on `15M1IMS1`, `15M2IMS1`, `17S1IMS1`, `17S2IMS1` | not used |
+| `0xD9` bit 4 | goes on together with Apex (`0xD2 = C5`) | not used |
+| `0xDB` | USB logo light on a few older models | not used |
+| `0xE8` / `0xBF` bit 4 | Fn / Windows key swap (§47) | written by the key swap |
+| `0xF8:F9`, `0xD8:D9` | tachometer pairs of the third and fourth fan, 480000 / value like the first two. Third: `16V2EMS1`-`16V5EMS1`, `16Q3EMS1`, `17M1EMS1`, `17M1EMS2`, `2651EMS1`; four fans: `17Q1IMS1`, `17Q2IMS1` | not used |
+| `0x34`, `0xD6`, `0xEB` | move together with the mode when MSI Center switches it; what the firmware does with them is not known in full (`0xD6`: §67) | written by the recipes that carry them |
+
+`0xEB` stays `00` in Super Battery on nearly every AMD board (exception: `159KIMS1`), so a missing `0F`
+there is not a capture error.
+
 Boards whose entry records a **fourth shift value** (usually `0xC5`, named "Apex" after the
 vendor tile) have a fifth `0xD2` state above turbo; it is per-model data, never a constant.
 Detection maps it to Extreme, the power test measures it as its own step, and with the Apex
