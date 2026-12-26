@@ -6263,8 +6263,9 @@ came on whole then, yet it noted the microphones, the displays and the camera it
 scene's own step did read them, what that step switched goes back as well. Where they could not be read at either
 moment, a game's scene leaves the microphones alone when it is to switch them on, and says so: nothing would know
 which ones to switch off again after the game. "Off" is still asked of every microphone at once, as in a scene run by
-hand, where the state of the ordinary one can be read. Such a muting cannot be put back: the microphones stay muted
-after the game, and the message shown then does not name them.
+hand, where the state of the ordinary one can be read. Such a muting cannot be put back: a microphone that was on stays
+muted after the game, and the end of the game names it like any other step that did not go back
+(`GameReturn.MicMutedForAll`).
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
@@ -6443,8 +6444,8 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
   Classes put back at a start are on trial until then: after a refusal, three silent retries
   (the limit of the whole start) or an ordinary closing of the app, the app asks Windows to
   delete them again (`EndOwnTrial`, `EndOwnTrialForExit`). A sign-out or shutdown of Windows
-  during the trial ends the app without that step, and the pair stays unproven until the next
-  start.
+  during the trial ends the app without that step; the trial is kept in the settings
+  (`AppSettings.OwnSchemaTrial`), and the next start settles it by the same rules.
 - **Way back:** *Remove* on the card under Settings → System, and `--wmi-description remove`
   ([CLI.md](CLI.md)). The refusal is stored in the settings before anything is removed, so a
   removed description is not put back at the next start.

@@ -194,11 +194,13 @@ version that was in Windows before the call stays as it was. An older or half se
 matter: step 3 replaces it, so it is gone also when the adding fails afterwards. A failed call
 ends in one of three ways, and the app says which (§6, §9):
 
-- **nothing was changed**: Windows did not answer a look, or a class of the name is not
-  GhostDeck's. The message claims nothing about what is in Windows. One case makes this
-  message inexact: a call that first removed an older or half set of GhostDeck's and then
-  failed says "nothing was changed" too, although that leftover is gone;
-- **added and taken out again**: nothing of the description is left;
+- **it could not be added**: Windows did not answer a look, a class of the name is not
+  GhostDeck's, or the compiler refused. The message says only that, and claims nothing about
+  what is in Windows (an older or half set may have been replaced on the way). The result
+  also says whether the call got as far as changing Windows (`Changed`): one that did not
+  decides nothing, and the stored consent stays as it was;
+- **added and taken out again**: the laptop did not answer, and nothing of the description is
+  left;
 - **not confirmed**: the removal could not be confirmed, so something of the description may
   still be in Windows, and the message says where to look.
 
@@ -266,11 +268,12 @@ refuses, the history says that instead. Three more rules of that trial
   classes this start put back are removed on the way out. The consent stays, and the next
   start tries again. Classes that were in Windows before this start are not on trial and stay.
 
-**A known gap.** When Windows is signed out or shut down during the trial, the app does not
-get to remove anything: it is ended by Windows without its ordinary way out. The pair then
-stays in Windows unproven, and the next start finds it and uses it if the laptop answers
-through it. The window for this is the few tens of seconds of the trial, on a machine where
-the owner agreed to the description earlier.
+**A trial that Windows cuts short.** When Windows is signed out or shut down during the
+trial, the app is ended without its ordinary way out and cannot remove anything. For that the
+trial is also written into the settings (`AppSettings.OwnSchemaTrial`, set when the trial
+begins and cleared when it is settled), and the next start settles it by the same rules: an
+answer keeps the classes and writes the line into the history, a refusal takes them out and
+sets the consent to "not again", and silence leaves it to the retry of that start.
 
 ## 7. The rules of the start
 
@@ -329,13 +332,18 @@ Nothing is ever added on those paths.
 the next start would find the classes gone and put them back without asking. If the file
 cannot be written, nothing is removed and a card says why. After that:
 
-- **classes the app is not talking through** (MSI's description arrived later, so GhostDeck's
-  own is a spare) are deleted at once;
-- **classes the app is talking through** are deleted after the tray has shut down
+- **classes the laptop has not answered through** are deleted at once, and the app does not
+  restart: a spare next to MSI's description that arrived later, classes on trial (§6), or a
+  set from before the start that stays silent;
+- **classes the laptop has answered through** are deleted after the tray has shut down
   (`Program.cs`, after `Application.Run` returns), so nothing is cut off in the middle of a
   write. The app then starts again. The restart goes through `cmd` with a wait of about two
   seconds: while the old process is alive its "show your window" event still exists, and a new
   instance would only signal it and leave.
+
+Which of the two it is, is looked at when the owner confirms, not when the question came up
+(`RemoveOwnSchemaNow`): the retry of the start goes on behind an open question, and a trial
+that ended by itself in the meantime leaves nothing to remove and nothing to write twice.
 
 The line in the change history is written after the removal, and says so when Windows kept a
 class.
@@ -358,11 +366,10 @@ from the card or from a command line (§9).
 **The card *Description of the laptop's commands* under Settings → System.** It exists only
 where it has something to say (`OwnSchemaView.Show`): GhostDeck's classes are in Windows, or
 they could be added. It names the state in one sentence (in use, present but not in use,
-incomplete or out of date, missing) and has one button, *Add* or *Remove*. Classes on trial
-(§6) count as "not in use" until the laptop has answered through them. A set that was in
-Windows before the start is not on trial: where the laptop stays silent through it, the card
-still names it "in use", because it is the way to the laptop the app has chosen. A laptop that works
-through MSI's description and holds none of GhostDeck's never sees this card.
+incomplete or out of date, missing) and has one button, *Add* or *Remove*. "In use" is said
+only once the laptop has answered through the classes: not for classes on trial (§6), and not
+for a set from before the start that stays silent. A laptop that works through MSI's
+description and holds none of GhostDeck's never sees this card.
 
 **The change history** gets a line when the description is added, removed, or put back at
 start after Windows lost it. Each line is written after the fact: once the laptop has answered
@@ -443,7 +450,8 @@ nothing in Windows by itself and is not stored: the next ordinary start behaves 
 |---|---|
 | `Core/OwnSchema.cs` | the text, `Decide`, `State`, `TryLook`, `VendorDescribed`, `Add`, `Remove`, `Decline`, the compiler interface |
 | `Core/Ec.cs` | `UseOwnClasses`, `ThroughOwnClasses`, `ProbeFirmwareWithOwn`; `SessionLocked` takes the class names from the pair in use |
-| `TrayContext.cs` | `StartOwnSchema`, `ProbeAgain` (the retry of the start), `EndOwnTrial` and `EndOwnTrialForExit` (classes put back and not proven), the consent card, `AddOwnSchema`, `RemoveOwnSchema`, `AfterLateProbe` |
+| `TrayContext.cs` | `StartOwnSchema`, `ProbeAgain` (the retry of the start), `EndOwnTrial`, `EndOwnTrialForExit` and `MarkOwnTrial` (classes put back and not proven), the consent card, `AddOwnSchema`, `RemoveOwnSchema` and `RemoveOwnSchemaNow`, `AfterLateProbe` |
+| `Core/AppSettings.cs` | `OwnSchemaConsent`, `OwnSchemaTrial`: both belong to the machine and are not imported from a file |
 | `Program.cs` | the test switch; removal after the tray has shut down, and the restart |
 | `UI/SettingsPage.cs` | the card under Settings → System |
 | `Core/Cli.cs` | `--wmi-description` |

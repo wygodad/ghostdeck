@@ -331,6 +331,7 @@ public static class Cli
         if (own is { Status: FirmwareProbeStatus.Success } ok)
         {
             settings.OwnSchemaConsent = OwnSchema.ConsentGiven;
+            settings.OwnSchemaTrial = false;   // proven by this very read
             settings.Save();
             if (added.Created) ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands added to Windows");
             Console.WriteLine((added.Created ? "added" : "already there") + ": the laptop answers through GhostDeck's own description (" + ok.Firmware + ")");
@@ -344,10 +345,11 @@ public static class Cli
             Ec.UseOwnClasses(false);
             still = added.Created ? OwnSchema.Remove() : "it was there before this command and is left as it was";
         }
-        // three things can be true: something of ours is, or may be, in Windows; the adding itself
-        // failed and changed nothing; the laptop did not answer and what was added is out again
+        // Three things can be true: something of ours is, or may be, in Windows; the adding itself
+        // failed, and then nothing is claimed about Windows (an older or half set of ours may have
+        // been replaced on the way); the laptop did not answer and what was added is out again.
         Console.WriteLine(still != null ? "not added: " + err + "; in Windows, or not confirmed gone: " + still
-            : added.Error != null ? "not added, nothing was changed in Windows: " + err
+            : added.Error != null ? "not added: " + err
             : "not added, nothing of it is left in Windows: " + err);
         return 1;
     }

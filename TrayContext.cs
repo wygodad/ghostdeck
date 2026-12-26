@@ -933,8 +933,8 @@ public sealed partial class TrayContext : ApplicationContext
             probe = new FirmwareProbe(FirmwareProbeStatus.Success, late.Firmware, null);
         if (probe.Status == FirmwareProbeStatus.Success)
         {
-            // the classes this start put back have answered: now the history says so
-            if (_ownOnTrial) { _ownOnTrial = false; ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded")); }
+            // the classes on trial have answered: now the history says so
+            if (_ownOnTrial) { _ownOnTrial = false; MarkOwnTrial(false); ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded")); }
             return Retry.Alive;
         }
         if (_askOwnSchema && !asked) return Retry.Ask;
@@ -953,15 +953,33 @@ public sealed partial class TrayContext : ApplicationContext
     {
         _ownOnTrial = false;
         DropReadded(why);
+        bool save = _settings.OwnSchemaTrial;
+        _settings.OwnSchemaTrial = false;   // settled: nothing for the next start to look at
         if (forGood)
         {
             _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
-            _settings.Save();
+            save = true;
         }
+        if (save) _settings.Save();
         // where the probe through the vendor's classes left it: Windows has no description, which
         // is what the card under Settings → System goes by
         _probeStatus = FirmwareProbeStatus.ClassMissing;
     }
+
+    /// <summary>
+    /// Writes into the settings that classes are on trial, or that the trial is over. The mark is
+    /// what lets the next start settle a trial that Windows cut short (a sign-out or a shutdown
+    /// ends the app without its ordinary way out, so nothing can be removed then).
+    /// </summary>
+    private void MarkOwnTrial(bool on)
+    {
+        if (_settings.OwnSchemaTrial == on) return;
+        _settings.OwnSchemaTrial = on;
+        _settings.Save();
+    }
+
+    /// <summary>The laptop has answered through GhostDeck's own classes: only then are they "in use".</summary>
+    private bool OwnInUse => Ec.OnOwnClasses && _probeStatus == FirmwareProbeStatus.Success;
 
     /// <summary>
     /// GhostDeck closes while the classes this start put back are still on trial. Nothing of ours
@@ -1028,7 +1046,20 @@ public sealed partial class TrayContext : ApplicationContext
         switch (step)
         {
             case OwnSchemaStep.Use:
-                return ThroughOwn() ?? probe;
+                var through = ThroughOwn();
+                if (!_settings.OwnSchemaTrial) return through ?? probe;
+                // A start before this one put these classes back, and Windows ended it (a sign-out,
+                // a shutdown) before the laptop had answered through them. This start settles that
+                // trial: an answer keeps them, a refusal takes them out, silence leaves it to the retry.
+                if (through is { Status: FirmwareProbeStatus.Success })
+                {
+                    MarkOwnTrial(false);
+                    ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded"));
+                    return through.Value;
+                }
+                if (through != null) { _ownOnTrial = true; return through.Value; }
+                EndOwnTrial("the laptop refused the call through it", forGood: true);
+                return probe;
             case OwnSchemaStep.AddQuietly:
                 // agreed to on this machine earlier, and Windows has lost the classes since (a
                 // repaired WMI repository, a reset): they are put back, and the log says so once
@@ -1038,13 +1069,16 @@ public sealed partial class TrayContext : ApplicationContext
                 if (back is { Status: FirmwareProbeStatus.Success })
                 {
                     if (added.Created) ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded"));
+                    MarkOwnTrial(false);
                     return back.Value;
                 }
                 if (back != null)
                 {
                     // no answer for the moment (WMI still coming up): the retry asks again, and
-                    // takes the classes out when the laptop stays silent
+                    // takes the classes out when the laptop stays silent. The mark in the settings
+                    // lets the next start do that when Windows ends this one first.
                     _ownOnTrial = added.Created;
+                    if (added.Created) MarkOwnTrial(true);
                     return back.Value;
                 }
                 if (added.Created)
@@ -1052,6 +1086,7 @@ public sealed partial class TrayContext : ApplicationContext
                     DropReadded("the laptop did not answer through it");
                     // the laptop refused for good: not put back at every start, Settings → System still offers it
                     _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+                    _settings.OwnSchemaTrial = false;
                     _settings.Save();
                 }
                 else if (added.Left != null)
@@ -1155,6 +1190,7 @@ public sealed partial class TrayContext : ApplicationContext
         if (p is { Status: FirmwareProbeStatus.Success } ok)
         {
             _settings.OwnSchemaConsent = OwnSchema.ConsentGiven;
+            _settings.OwnSchemaTrial = false;   // proven by this very read
             _settings.Save();
             if (added.Created) ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_added"));
             DisarmProbeRetry();
@@ -1174,13 +1210,19 @@ public sealed partial class TrayContext : ApplicationContext
                 Ec.UseOwnClasses(false);
                 left = added.Created ? OwnSchema.Remove() : "the classes were in Windows before and are left as they were";
             }
-            // not asked again at every start; the card under Settings → System still offers it
-            _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
-            _settings.Save();
+            // An attempt that changed Windows and failed is not asked again at every start; the card
+            // under Settings → System still offers it. One that ended before it changed anything
+            // (Windows did not answer a look) decides nothing: the consent stays as it was.
+            if (added.Error == null || added.Changed)
+            {
+                _settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
+                _settings.OwnSchemaTrial = false;
+                _settings.Save();
+            }
             AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err + (left == null ? "" : "; still in Windows: " + left)), "own-schema-add");
             // Three things can be true, and the card says the one that is: something of ours is, or
-            // may be, in Windows (where to look and remove); the adding itself failed and changed
-            // nothing; the laptop did not answer and what was added is out again.
+            // may be, in Windows (where to look and remove); the adding itself failed (the text
+            // claims nothing about Windows); the laptop did not answer and what was added is out again.
             string lead = left != null ? string.Format(Lang.T("own_add_failed_left"), SettingsSystemPath())
                 : added.Error != null ? Lang.T("own_add_nothing")
                 : Lang.T("own_add_failed");
@@ -1190,18 +1232,27 @@ public sealed partial class TrayContext : ApplicationContext
     }
 
     /// <summary>
-    /// "Remove" in Settings. Classes the app is not talking through go at once. Classes it IS
-    /// talking through go after the tray has shut down, so nothing is cut off in the middle of a
-    /// write, and the app starts again without them.
+    /// "Remove" in Settings. Classes the laptop has not answered through go at once. Classes it
+    /// HAS answered through go after the tray has shut down, so nothing is cut off in the middle
+    /// of a write, and the app starts again without them.
     /// </summary>
     private void RemoveOwnSchema()
     {
-        bool inUse = Ec.OnOwnClasses;
         bool go = false;
-        using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), Lang.T(inUse ? "own_remove_q_inuse" : "own_remove_q"),
+        // "reaches the laptop through it" is said only where the laptop has answered through it
+        using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), Lang.T(OwnInUse ? "own_remove_q_inuse" : "own_remove_q"),
                    Lang.T("own_remove"), Lang.T("gen_cancel"), () => go = true))
             ask.ShowDialog(_main is { IsDisposed: false, Visible: true } ? _main : null);
-        if (!go) return;
+        if (go) RemoveOwnSchemaNow();
+    }
+
+    /// <summary>
+    /// The owner has said "Remove". The question can stay open for a while, and the retry of the
+    /// start goes on behind it, so the state is looked at now and not as it was when the question
+    /// came up.
+    /// </summary>
+    private void RemoveOwnSchemaNow()
+    {
         // The refusal is stored before anything is removed. With the earlier consent still in the
         // file, the next start would find the classes gone and put them back without asking.
         if (!OwnSchema.Decline(_settings))
@@ -1209,7 +1260,7 @@ public sealed partial class TrayContext : ApplicationContext
             ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_remove_unsaved"));
             return;
         }
-        if (inUse)
+        if (OwnInUse)
         {
             // they go, and the history says so, once the tray has shut down (Program.Main)
             OwnSchema.RemoveAtExit = true;
@@ -1217,14 +1268,36 @@ public sealed partial class TrayContext : ApplicationContext
             if (_ui != null) _ui.Post(_ => ExitApp(), null); else ExitApp();
             return;
         }
-        string? err = OwnSchema.Remove();
-        if (err == null) ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_removed"));
-        else
+        // Chosen as the way to the laptop and never answered through: on trial, or a set from
+        // before the start that stays silent. Nothing depends on them, so they go at once and the
+        // app does not restart.
+        bool chosen = Ec.OnOwnClasses, onTrial = _ownOnTrial;
+        if (chosen)
         {
-            ChangeLog.Add(ChangeSource.Panel, Lang.T("own_remove_failed"), err);
-            AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
-            ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_remove_failed") + "\n\n" + err);
+            DisarmProbeRetry();   // nothing is left to ask again through
+            _ownOnTrial = false;
+            Ec.UseOwnClasses(false);
+            _probeStatus = FirmwareProbeStatus.ClassMissing;
         }
+        // nothing of ours is in Windows any more (a trial that ended by itself behind the question):
+        // the refusal is stored, and there is nothing to remove or to write into the history twice
+        if (OwnSchema.TryLook() is not { Ours: false })
+        {
+            string? err = OwnSchema.Remove();
+            if (err == null)
+            {
+                // on trial the line of their coming back was not written yet: Windows was changed twice
+                if (onTrial) ChangeLog.Add(ChangeSource.Startup, Lang.T("own_log_readded"));
+                ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_removed"));
+            }
+            else
+            {
+                ChangeLog.Add(ChangeSource.Panel, Lang.T("own_remove_failed"), err);
+                AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
+                ShowCard("//WMI", Lang.T("own_title"), Lang.T("own_remove_failed") + "\n\n" + err);
+            }
+        }
+        if (chosen) { BuildMenu(); UpdateUi(_current); }   // the line under the name follows: no description in Windows
         _main?.OnDeviceDbChanged();   // Settings shows the card and its button by this state
     }
 
@@ -1240,8 +1313,9 @@ public sealed partial class TrayContext : ApplicationContext
             Present: own?.State == OwnSchemaState.Present,
             // one class of the two, or an older set: not usable, yet in Windows, so it can be removed
             Leftover: own is { State: not OwnSchemaState.Present, Ours: true },
-            // classes on trial have not answered yet: not "in use" until they have
-            InUse: Ec.OnOwnClasses && !_ownOnTrial,
+            // "in use" only once the laptop has answered through them: not on trial, and not a set
+            // from before the start that stays silent
+            InUse: OwnInUse,
             // Not where the vendor's data blocks answer, as for the card of the start. And only where
             // Windows says plainly that the vendor's class is missing: the probe's word alone can
             // come from a call that failed for another reason.
@@ -2226,7 +2300,13 @@ public sealed partial class TrayContext : ApplicationContext
                     // one of them does not say how it is: "off" is asked of every one that can be reached
                     int state = Microphone.State();
                     if (state < 0) _opError = "the state of the microphone could not be read";
-                    else if (!mc || state == 0) SetMicState(mc, source, osd: false);
+                    else if (!mc || state == 0)
+                    {
+                        SetMicState(mc, source, osd: false);
+                        // A game's scene that muted a microphone which was on, for all devices at
+                        // once: there is no way back for it, and the end of the game says so.
+                        if (took != null && !mc && state == 1 && _opError == null) took.MicMutedForAll = true;
+                    }
                 }
             });
         if (s.WinLock is { } wl) Step("Windows key lock", () => SetWinLockState(wl, source, osd: false));

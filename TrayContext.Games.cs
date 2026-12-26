@@ -212,6 +212,9 @@ public sealed partial class TrayContext
         public List<Microphone.Device>? MicKnown;
         public List<Hdr.Screen> Hdr = new();
         public List<Microphone.Device> Mic = new();
+        // The scene muted every microphone at once, because Windows did not say which ones there
+        // are: nothing knows which to switch on again, so the end of the game names it.
+        public bool MicMutedForAll;
         public bool Overlay, FanBoost, Webcam, WinLock, CrosshairOn;
         public int? TrueColor;
         public CrosshairStyle Look = new();
@@ -495,6 +498,8 @@ public sealed partial class TrayContext
                 if (b.Webcam != _webcamOn) SetWebcamState(b.Webcam, ChangeSource.Game, osd: false);
             });
         if (s.Mic != null && b.Mic.Count > 0) Step("microphone", () => SwitchMics(b.Mic, ChangeSource.Game));
+        // muted for all at once at the start of the game: it cannot be put back, and that is said like any other step that did not go back
+        if (b.MicMutedForAll) failed.Add("microphone: the scene muted every microphone at once, so it stays muted");
         if (s.WinLock != null && _winLock.Enabled != b.WinLock) Step("Windows key lock", () => SetWinLockState(b.WinLock, ChangeSource.Game, osd: false));
         if (s.Touchpad != null && b.Touchpad >= 0)
             Step("touchpad", () =>

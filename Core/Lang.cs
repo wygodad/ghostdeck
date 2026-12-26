@@ -4479,23 +4479,24 @@ public static class Lang
             "Deskripsi milik GhostDeck tidak dipakai, dan tidak dapat dipastikan bahwa tidak ada yang tersisa darinya di Windows. Di {0} Anda dapat melihat apa yang ada dan menghapusnya. Memasang MSI Center sekali tetap menjadi cara untuk mendapatkan deskripsi dari pabrikan.",
             "La descrizione propria di GhostDeck non è in uso, e non è stato possibile confermare che in Windows non ne sia rimasto nulla. In {0} puoi vedere cosa c'è e rimuoverlo. Installare MSI Center una volta resta il modo per avere la descrizione del produttore."
             };
-        // the adding itself failed before the laptop was asked, and nothing was changed (the reason follows in English)
+        // The adding itself failed before the laptop was asked (the reason follows in English). The
+        // text claims nothing about Windows: an older or half set of ours may have been replaced on the way.
         m["own_add_nothing"] = new[] {
-            "GhostDeck could not add its description, and nothing was changed in Windows.",
-            "GhostDeck nie mógł dodać swojego opisu i niczego nie zmienił w Windows.",
-            "GhostDeck konnte seine Beschreibung nicht hinzufügen, und in Windows wurde nichts geändert.",
-            "GhostDeck n'a pas pu ajouter sa description, et rien n'a été modifié dans Windows.",
-            "GhostDeck no pudo añadir su descripción y no se cambió nada en Windows.",
-            "GhostDeck 无法添加自己的描述，Windows 中没有任何更改。",
-            "O GhostDeck não conseguiu adicionar a própria descrição, e nada foi alterado no Windows.",
-            "GhostDeck не смог добавить своё описание, и в Windows ничего не изменено.",
-            "GhostDeck は独自の定義を追加できませんでした。Windows には何も変更を加えていません。",
-            "GhostDeck가 자체 설명을 추가하지 못했으며 Windows에서 변경된 것은 없습니다.",
-            "GhostDeck 無法加入自己的描述，Windows 中沒有任何變更。",
-            "GhostDeck kendi tanımını ekleyemedi ve Windows'ta hiçbir şey değiştirilmedi.",
-            "GhostDeck không thêm được mô tả của mình, và không có gì thay đổi trong Windows.",
-            "GhostDeck tidak dapat menambahkan deskripsinya, dan tidak ada yang diubah di Windows.",
-            "GhostDeck non è riuscito ad aggiungere la propria descrizione, e in Windows non è stato modificato nulla."
+            "GhostDeck could not add its description to Windows.",
+            "GhostDeck nie mógł dodać swojego opisu do Windows.",
+            "GhostDeck konnte seine Beschreibung nicht zu Windows hinzufügen.",
+            "GhostDeck n'a pas pu ajouter sa description à Windows.",
+            "GhostDeck no pudo añadir su descripción a Windows.",
+            "GhostDeck 无法将自己的描述添加到 Windows。",
+            "O GhostDeck não conseguiu adicionar a própria descrição ao Windows.",
+            "GhostDeck не смог добавить своё описание в Windows.",
+            "GhostDeck は独自の定義を Windows に追加できませんでした。",
+            "GhostDeck가 자체 설명을 Windows에 추가하지 못했습니다.",
+            "GhostDeck 無法將自己的描述加入 Windows。",
+            "GhostDeck kendi tanımını Windows'a ekleyemedi.",
+            "GhostDeck không thêm được mô tả của mình vào Windows.",
+            "GhostDeck tidak dapat menambahkan deskripsinya ke Windows.",
+            "GhostDeck non è riuscito ad aggiungere la propria descrizione a Windows."
             };
         // "Add" pressed, and the vendor's description has appeared in Windows since the start
         m["own_not_needed"] = new[] {

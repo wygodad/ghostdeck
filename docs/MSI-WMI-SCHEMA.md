@@ -133,8 +133,8 @@ as registered with the system until they are deleted.
   They are kept on the same condition: when the laptop refuses, stays silent, or GhostDeck is
   closed in the ordinary way before it has answered through them, GhostDeck removes them
   again. (When Windows itself is signed out or shut down in those few tens of seconds,
-  GhostDeck does not get to do that, and the next start looks at them again.) *Remove* ends
-  the adding again.
+  GhostDeck does not get to do that; it remembers the unfinished check, and the next start
+  finishes it the same way.) *Remove* ends the adding again.
 
 ![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
 

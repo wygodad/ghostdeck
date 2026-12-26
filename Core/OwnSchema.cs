@@ -18,10 +18,12 @@ public enum OwnSchemaStep { None, Use, AddQuietly, Ask }
 /// What <see cref="OwnSchema.Add"/> did. <paramref name="Error"/> null = both classes are in Windows
 /// in this version. <paramref name="Created"/> = this call put them there (false: they were there
 /// already, or it failed), so a caller takes out again only what its own call added.
+/// <paramref name="Changed"/> = the call got as far as changing Windows (removing an older or half
+/// set of ours, compiling); false = it ended before that, and Windows is as it was.
 /// <paramref name="Left"/> comes with an error: what could not be taken out again, so something of
 /// ours may still be in Windows; null = nothing of this call is left.
 /// </summary>
-public readonly record struct OwnSchemaAdded(string? Error, bool Created, string? Left);
+public readonly record struct OwnSchemaAdded(string? Error, bool Created, bool Changed, string? Left);
 
 /// <summary>
 /// GhostDeck's own description of the laptop's method interface, for a Windows that has none.
@@ -147,9 +149,12 @@ public static class OwnSchema
     public static bool Decline(AppSettings settings)
     {
         int was = settings.OwnSchemaConsent;
+        bool trial = settings.OwnSchemaTrial;
         settings.OwnSchemaConsent = ConsentDeclined;
+        settings.OwnSchemaTrial = false;   // nothing is left to settle at the next start
         if (settings.TrySave()) return true;
         settings.OwnSchemaConsent = was;
+        settings.OwnSchemaTrial = trial;
         return false;
     }
 
@@ -245,19 +250,19 @@ public static class OwnSchema
         {
             One a = Look(AcpiClass), p = Look(PackageClass);
             if (a == One.Foreign || p == One.Foreign)
-                return new($"a class named {(a == One.Foreign ? AcpiClass : PackageClass)} is already in Windows and is not GhostDeck's", false, null);
-            if (a == One.Current && p == One.Current) return new(null, false, null);
+                return new($"a class named {(a == One.Foreign ? AcpiClass : PackageClass)} is already in Windows and is not GhostDeck's", false, false, null);
+            if (a == One.Current && p == One.Current) return new(null, false, false, null);
             touched = true;
-            if ((a != One.Missing || p != One.Missing) && Remove() is { } old) return new(old, false, old);
+            if ((a != One.Missing || p != One.Missing) && Remove() is { } old) return new(old, false, true, old);
             string? err = Compile(MofText());
             if (err == null && (Look(AcpiClass) != One.Current || Look(PackageClass) != One.Current))
                 err = "the classes did not appear in Windows after the compiler accepted them";
-            return err == null ? new(null, true, null) : new(err, false, Remove());
+            return err == null ? new(null, true, true, null) : new(err, false, true, Remove());
         }
         catch (Exception ex) when (IsWmiFailure(ex))
         {
             // also a look that fails right after the compiler has run: the classes may be there
-            return new(ex.GetType().Name + ": " + ex.Message, false, touched ? Remove() : null);
+            return new(ex.GetType().Name + ": " + ex.Message, false, touched, touched ? Remove() : null);
         }
     }
 

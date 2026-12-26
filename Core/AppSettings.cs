@@ -144,6 +144,10 @@ public sealed class AppSettings
     // 1 = the owner agreed and the classes were added to this Windows, 2 = the owner removed them.
     // Machine-local as well: what another Windows holds says nothing about this one.
     public int OwnSchemaConsent { get; set; }
+    // The classes were put back at a start (after an earlier consent) and the laptop has not
+    // answered through them yet. It is in the file so that a start which Windows itself ended
+    // (sign-out, shutdown) before that answer is settled by the next start. Machine-local too.
+    public bool OwnSchemaTrial { get; set; }
 
     public bool BackupPathPassedFor(string? firmware) =>
         !string.IsNullOrEmpty(firmware) && BackupPathPassed.Contains(firmware, StringComparer.OrdinalIgnoreCase);
@@ -1196,6 +1200,7 @@ public sealed class AppSettings
         c.TrueColorEnabled = TrueColorEnabled; c.TrueColorConfirmed = TrueColorConfirmed;
         c.TrueColorUserVerified = TrueColorUserVerified; c.TrueColorLast = TrueColorLast; c.TrueColorLastUtc = TrueColorLastUtc;
         c.OwnSchemaConsent = OwnSchemaConsent;
+        c.OwnSchemaTrial = OwnSchemaTrial;
         return c;
     }
 }
