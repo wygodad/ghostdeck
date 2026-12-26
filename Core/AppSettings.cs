@@ -126,6 +126,11 @@ public sealed class AppSettings
     // comes back on its own. MinValue = not active. Any explicit limit change cancels it.
     public DateTime TravelUntil { get; set; } = DateTime.MinValue;
     public int TravelPrevLimit { get; set; }
+    // The threshold (%) the laptop held while GhostDeck did not manage the limit, for a travel mode that
+    // began during a game whose scene had changed it. Written to the laptop once when travel mode ends. 0 = none.
+    public int TravelPrevOnLaptop { get; set; }
+    /// <summary>That threshold, once travel mode is over and while the limit is still not managed; otherwise 0.</summary>
+    public int ChargeOwed() => TravelUntil == DateTime.MinValue && !ChargeManaged(ChargeLimit) ? TravelPrevOnLaptop : 0;
     // ---- Automation pause (roadmap #75): the scene schedule and the battery rules do nothing
     // until this moment, then come back on their own. MinValue = not paused.
     public DateTime AutomationPausedUntil { get; set; } = DateTime.MinValue;
@@ -804,6 +809,7 @@ public sealed class AppSettings
         DiskAlertSkip ??= new();
         DiskAlertSkip = DiskAlertSkip.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
         if (TravelPrevLimit != 0 && !ChargeManaged(TravelPrevLimit)) TravelPrevLimit = 0;
+        if (TravelPrevOnLaptop is < 10 or > 100) TravelPrevOnLaptop = 0;   // what the register can hold, not only what the slider offers
         if (!ChargeManaged(ChargeCustom)) ChargeCustom = 70;
         if (OsdSeconds is < 1 or > 15) OsdSeconds = 3;
         if (SessionPopupSeconds is < 0 or > 600) SessionPopupSeconds = 60;   // 0 = until closed
@@ -929,7 +935,7 @@ public sealed class AppSettings
         // Travel mode is machine state (this battery, this trip): the import adopts the file's
         // charge limit, so a revert pending from before the import no longer applies.
         TravelUntil = DateTime.MinValue;
-        TravelPrevLimit = 0;
+        TravelPrevLimit = TravelPrevOnLaptop = 0;
         AutomationPausedUntil = DateTime.MinValue;   // a pause belongs to the machine it was set on
         StatusOnTop = src.StatusOnTop;
         ExperimentalEnabled = src.ExperimentalEnabled;
@@ -1133,6 +1139,7 @@ public sealed class AppSettings
             OsdSeconds = OsdSeconds,
             TravelUntil = TravelUntil,
             TravelPrevLimit = TravelPrevLimit,
+            TravelPrevOnLaptop = TravelPrevOnLaptop,
             AutomationPausedUntil = AutomationPausedUntil,
             RefreshSwitchEnabled = RefreshSwitchEnabled,
             RefreshOnAC = RefreshOnAC,

@@ -109,10 +109,16 @@ public static class PowerPlan
     /// <summary>A plan the boost setting can be read from still exists (deleted custom plans fail here).</summary>
     public static bool SchemeExists(Guid scheme) => TryReadBoost(scheme, out _, out _);
 
+    // Set only by the test program: a turbo mode and a power mode that exist only there, so that a
+    // test never reaches the ones of the computer it runs on.
+    private sealed record MadeUp(Func<(uint Ac, uint Dc)> Boost, Action<uint, uint> SetBoost, Func<(Guid Ac, Guid Dc)> Mode, Action<Guid, Guid> SetMode);
+    private static MadeUp? _madeUp = null;
+
     // ---------------- turbo boost (PERFBOOSTMODE) ----------------
 
     public static bool TryReadBoost(Guid scheme, out uint ac, out uint dc)
     {
+        if (_madeUp is { } test) { (ac, dc) = test.Boost(); return true; }
         ac = dc = 0;
         try
         {
@@ -217,6 +223,7 @@ public static class PowerPlan
     /// <summary>Writes both values to the given plan; refreshes only when that plan is active.</summary>
     public static bool WriteBoost(Guid scheme, uint ac, uint dc)
     {
+        if (_madeUp is { } test) { test.SetBoost(ac, dc); return true; }
         try
         {
             if (PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref _subProcessor, ref _perfBoost, ac) != 0) return false;
@@ -601,6 +608,7 @@ public static class PowerPlan
     /// Windows may temporarily override it - see the effective watch below).</summary>
     public static bool TrySetPowerMode(Guid mode)
     {
+        if (_madeUp is { } test) { test.SetMode(mode, mode); return true; }
         try
         {
             if (_setAcMode != null && _setDcMode != null)
@@ -617,15 +625,17 @@ public static class PowerPlan
     /// <summary>The two power modes, each for its own source: Windows keeps one for the charger and one for the battery.</summary>
     public static bool TrySetPowerModes(Guid ac, Guid dc)
     {
+        if (_madeUp is { } test) { test.SetMode(ac, dc); return true; }
         try { return _setAcMode != null && _setDcMode != null && _setAcMode(ref ac) == 0 & _setDcMode(ref dc) == 0; }
         catch { return false; }
     }
 
     /// <summary>This Windows has an answer to "which power mode did the user pick" (Windows 11).</summary>
-    public static bool UserModeReadable => _getAcMode != null && _getDcMode != null;
+    public static bool UserModeReadable => _madeUp != null || _getAcMode != null && _getDcMode != null;
 
     public static bool TryGetUserPowerMode(out Guid ac, out Guid dc)
     {
+        if (_madeUp is { } test) { (ac, dc) = test.Mode(); return true; }
         ac = dc = Guid.Empty;
         try { return _getAcMode != null && _getDcMode != null && _getAcMode(out ac) == 0 && _getDcMode(out dc) == 0; }
         catch { return false; }

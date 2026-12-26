@@ -71,6 +71,7 @@ public sealed partial class TrayContext
         ChangeLog.Add(ChangeSource.Game, string.Format(Lang.T("log_game_start"), rule.Name));
         var skipped = new List<string>();
         _gameReturn = TakeReturn(scene, skipped);
+        int sets = _profileSets;
         // What could not be read could not be put back either, so the scene leaves it alone and says
         // so. Without the way back there is nothing to put back: the scene comes on whole.
         if (Current(rule).ReturnAfter) ApplyScene(_gameReturn.Scene.Clone(), ChangeSource.Game, skipped, _gameReturn);
@@ -83,6 +84,7 @@ public sealed partial class TrayContext
             ApplyScene(scene, ChangeSource.Game, note: _gameReturn);
         }
         _gameReturn.ProfileAfter = _current;
+        if (_profileSets == sets) _gameReturn.SetsProfile = false;   // the laptop refused the profile, so nothing followed it
     }
 
     private void OnGameStarted(GameRule rule)
@@ -202,6 +204,9 @@ public sealed partial class TrayContext
         public (Guid Scheme, uint Ac, uint Dc)? Turbo;
         public (Guid Ac, Guid Dc)? PowerModes;                 // Windows keeps one for the charger and one for the battery
         public Follow Follows = Follow.All;                    // what may follow the scene's profile: not what could not be read
+        // The scene set a profile, and Windows' power mode and turbo mode may have followed it. A scene
+        // of a curve alone sets none: those two are the user's then, also when moved during the game.
+        public bool SetsProfile;
         public int Hz, BrightnessPct = -1, ChargeLimit, Kbd = -1, Touchpad = -1;
         public int ChargeOnLaptop;                             // the threshold the controller held while GhostDeck did not manage it; 0 = not needed
         public string? HzPath;
@@ -222,14 +227,15 @@ public sealed partial class TrayContext
     }
 
     // The profiles set between here and the end of the way back: the scene's, Balanced when its curve
-    // meets Silent, and the present one again after the game. Empty = the scene leaves them alone.
+    // meets Silent, and the present one again after the game. Empty = the scene sets no profile: it
+    // brings none, and its curve runs under the present one.
     private List<ProfileId> ProfilesSetBy(SceneDef s)
     {
         var list = new List<ProfileId>();
-        if (s.Profile == null && s.CurvePreset == null) return list;
-        list.Add(_current);
-        if (Enum.TryParse<ProfileId>(s.Profile, out var id)) list.Add(id);
-        if (s.CurvePreset is { Length: > 0 } && list[^1] == ProfileId.Silent) list.Add(ProfileId.Balanced);
+        var at = _current;
+        if (Enum.TryParse<ProfileId>(s.Profile, out var id)) list.Add(at = id);
+        if (s.CurvePreset is { Length: > 0 } && at == ProfileId.Silent) list.Add(ProfileId.Balanced);
+        if (list.Count > 0) list.Insert(0, _current);
         return list;
     }
 
@@ -286,6 +292,7 @@ public sealed partial class TrayContext
             }, x => { x.Profile = null; x.CurvePreset = null; });
         // a profile can bring a turbo mode and a Windows power mode along
         var profiles = ProfilesSetBy(s);
+        b.SetsProfile = profiles.Count > 0;
         bool turboFollows = profiles.Any(p => PowerPlan.TurboFor(_settings, p) != (-1, -1));
         if (s.Turbo != null || turboFollows)
             Read("turbo", () =>
@@ -406,9 +413,10 @@ public sealed partial class TrayContext
                 }
                 else
                 {
-                    // the turbo and the power mode of before the game have steps of their own below
+                    // The turbo and the power mode of before the game have steps of their own below. Where the
+                    // scene set no profile, this one only brings the fans back, and Windows is left as it is.
                     SetProfile(b.Profile, osd: false, ChangeSource.Game, count: false, applyCurve: false,
-                               follow: b.PowerModes == null ? b.Follows & Follow.PowerMode : Follow.None);
+                               follow: b.SetsProfile && b.PowerModes == null ? b.Follows & Follow.PowerMode : Follow.None);
                     if (_opError == null && b.CurveRan) { PutBackCurve(b); return; }
                 }
                 // No curve ran before the game, and the scene's is still in the controller's tables, where
@@ -419,7 +427,7 @@ public sealed partial class TrayContext
             });
         }
         if (s.FanBoost != null && b.FanBoost && laptop) Step("fan boost", () => Boost(true));
-        if (b.Turbo is { } turbo && (s.Turbo != null || !profileStays))
+        if (b.Turbo is { } turbo && (s.Turbo != null || b.SetsProfile && !profileStays))
             Step("turbo", () =>
             {
                 uint ac = turbo.Ac, dc = turbo.Dc;
@@ -429,7 +437,7 @@ public sealed partial class TrayContext
                 if (err.Length > 0) _opError = "CPU turbo boost: " + err;
                 if (changed || err.Length > 0) ChangeLog.Add(ChangeSource.Game, "CPU turbo boost: " + (err.Length == 0 ? PowerPlan.TurboLabels() : err));
             });
-        if (b.PowerModes is { } modes && !newSource && !profileStays)
+        if (b.PowerModes is { } modes && b.SetsProfile && !newSource && !profileStays)
             Step("Windows power mode", () => { if (!PowerPlan.TrySetPowerModes(modes.Ac, modes.Dc)) _opError = Lang.T("pw_err_write"); });
         if (s.ChargeLimit != null)
             Step("charge limit", () =>
@@ -437,8 +445,14 @@ public sealed partial class TrayContext
                 if (_settings.TravelUntil != DateTime.MinValue)
                 {
                     // Travel mode began during the game and will go back to the limit it found, the
-                    // scene's one: it gets the user's own instead. The limit of now is travel mode's.
-                    if (_settings.TravelPrevLimit == s.ChargeLimit) { _settings.TravelPrevLimit = b.ChargeLimit; _settings.Save(); }
+                    // scene's one: it gets the user's own instead. The limit of now is travel mode's. Where
+                    // GhostDeck does not manage the limit, the user's own is the threshold the laptop held.
+                    if (_settings.TravelPrevLimit == s.ChargeLimit)
+                    {
+                        _settings.TravelPrevLimit = b.ChargeLimit;
+                        _settings.TravelPrevOnLaptop = b.ChargeOnLaptop;
+                        _settings.Save();
+                    }
                     return;
                 }
                 if (_settings.ChargeLimit != b.ChargeLimit) { _settings.ChargeLimit = b.ChargeLimit; _settings.Save(); }
@@ -531,17 +545,21 @@ public sealed partial class TrayContext
     }
 
     // A schedule window that began during the game and a battery rule that acted during it come into
-    // force after it, the newer one last: what they set has just been replaced by the way back.
+    // force after it, the newer one last: what they set has just been replaced by the way back. A
+    // battery rule the user has changed since does not: the old one is not wanted any more, and the
+    // new one has not been met yet. It acts when the battery reaches its level, as on any other day.
     private void AutomationAfterGame(GameReturn b)
     {
         if (AutomationPaused) return;
         void Schedule() { if ((ActiveScheduleRule(DateTime.Now)?.Id ?? "") is { Length: > 0 } now && now != b.ScheduleRule) CheckSchedule(applyNow: true); }
         void Battery()
         {
-            if (!_settings.BattRulesEnabled || _battFiredAt < b.At) return;
+            if (!_settings.BattRulesEnabled || _battFiredAt < b.At || _battFired is not { } acted) return;
             bool online = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online;
-            if (_battLowFired && _settings.BattLowEnabled && !online) RunBatteryAction(_settings.BattLowAction);
-            else if (_battHighFired && _settings.BattHighEnabled && online) RunBatteryAction(_settings.BattHighAction);
+            bool stands = acted.Low
+                ? _battLowFired && _settings.BattLowEnabled && !online && acted == (true, _settings.BattLowPct, _settings.BattLowAction)
+                : _battHighFired && _settings.BattHighEnabled && online && acted == (false, _settings.BattHighPct, _settings.BattHighAction);
+            if (stands) RunBatteryAction(acted.Action);
         }
         if (_battFiredAt >= _scheduleFiredAt) { Schedule(); Battery(); } else { Battery(); Schedule(); }
     }

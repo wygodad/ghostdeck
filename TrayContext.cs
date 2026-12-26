@@ -96,6 +96,7 @@ public sealed partial class TrayContext : ApplicationContext
     private int _lastBattPct = -1;             // battery rules: last seen percent (edge detection)
     private bool _battLowFired, _battHighFired;
     private long _battFiredAt, _scheduleFiredAt;   // Environment.TickCount64 of the last action of each engine
+    private (bool Low, int Pct, string Action)? _battFired;   // the battery rule that acted last, as it was then
 
     private bool Known => _device != null;
     // On the backup WMI path the tier and the experimental consent do not apply: writing there is
@@ -4091,7 +4092,9 @@ public sealed partial class TrayContext : ApplicationContext
 
     private void TryApplyChargeLimit()
     {
-        if (!AppSettings.ChargeManaged(_settings.ChargeLimit) || _simulate) return;   // nothing to write, or a preview
+        // the limit GhostDeck manages, or the one threshold still owed to a laptop whose limit it does not
+        int limit = AppSettings.ChargeManaged(_settings.ChargeLimit) ? _settings.ChargeLimit : _settings.ChargeOwed();
+        if (limit == 0 || _simulate) return;   // nothing to write, or a preview
         // Saved, not written: the caller (CLI, scene) must not call that "set". The preference
         // stays and is applied as soon as the gate opens again (the guard lifted, a tested model).
         if (Ec.OnBackupPath) { _opError = "the charge limit has no register on the backup WMI path; the preference was saved"; return; }
@@ -4100,11 +4103,13 @@ public sealed partial class TrayContext : ApplicationContext
             using var _ec = EcBusy();
             try
             {
-                Ec.SetChargeLimit(_device!, _settings.ChargeLimit);
+                Ec.SetChargeLimit(_device!, limit);
                 _chargeWroteAt = Environment.TickCount64;   // silences the external-change check briefly
                 ChangeLog.Add(ChangeSource.ChargeLimit,
-                    string.Format(Lang.T("log_charge"), _settings.ChargeLimit),
-                    $"{_device!.ChargeCtrl:X2}={(0x80 | _settings.ChargeLimit):X2}");
+                    string.Format(Lang.T("log_charge"), limit),
+                    $"{_device!.ChargeCtrl:X2}={(0x80 | limit):X2}");
+                // written, or out of date because a limit has been set since: owed no longer
+                if (_settings.TravelPrevOnLaptop != 0 && _settings.TravelUntil == DateTime.MinValue) { _settings.TravelPrevOnLaptop = 0; _settings.Save(); }
             }
             catch (Exception ex) { _opError = ex.Message; }
         }
@@ -4118,7 +4123,10 @@ public sealed partial class TrayContext : ApplicationContext
     private void StartTravel(int days)
     {
         if (_settings.TravelUntil == DateTime.MinValue)
+        {
             _settings.TravelPrevLimit = _settings.ChargeLimit;   // re-stamping while active keeps the original
+            _settings.TravelPrevOnLaptop = 0;
+        }
         // Full days from NOW, not calendar midnights: "1 day" picked at 23:50 must not end
         // ten minutes later.
         _settings.TravelUntil = DateTime.Now.AddDays(days);
@@ -4138,6 +4146,7 @@ public sealed partial class TrayContext : ApplicationContext
         _settings.TravelUntil = DateTime.MinValue;
         _settings.ChargeLimit = back;
         _settings.Save();
+        if (back == 0) back = _settings.ChargeOwed();
         TryApplyChargeLimit();   // no-op when back == 0: stop managing, the EC keeps its threshold
         string text = string.Format(Lang.T("log_travel_off"), back > 0 ? back + " %" : Lang.T("st_off"));
         ChangeLog.Add(ChangeSource.ChargeLimit, text);
@@ -4157,6 +4166,7 @@ public sealed partial class TrayContext : ApplicationContext
     {
         if (_settings.TravelUntil == DateTime.MinValue) return;
         _settings.TravelUntil = DateTime.MinValue;   // the caller saves settings right after
+        _settings.TravelPrevOnLaptop = 0;
         ChangeLog.Add(ChangeSource.ChargeLimit, Lang.T("log_travel_cancel"));
     }
 
@@ -4690,6 +4700,7 @@ public sealed partial class TrayContext : ApplicationContext
         {
             _battLowFired = true;
             _battFiredAt = Environment.TickCount64;
+            _battFired = (true, _settings.BattLowPct, _settings.BattLowAction);
             ChangeLog.Add(ChangeSource.Battery, string.Format(Lang.T("log_batt_low"), pct, _settings.BattLowPct));
             RunBatteryAction(_settings.BattLowAction);
         }
@@ -4698,6 +4709,7 @@ public sealed partial class TrayContext : ApplicationContext
         {
             _battHighFired = true;
             _battFiredAt = Environment.TickCount64;
+            _battFired = (false, _settings.BattHighPct, _settings.BattHighAction);
             ChangeLog.Add(ChangeSource.Battery, string.Format(Lang.T("log_batt_high"), pct, _settings.BattHighPct));
             RunBatteryAction(_settings.BattHighAction);
         }

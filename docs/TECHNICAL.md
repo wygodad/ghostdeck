@@ -3484,6 +3484,12 @@ minutes later. Design decisions:
   schedule cannot silently kill a trip's 100 % on Monday morning.
 - **Re-picking a length while active keeps the original `TravelPrevLimit`** - extending a
   trip must not turn "the limit from before the trip" into "100 %".
+- **A trip that began during a game** (§92.4) finds the limit of the game's scene. When the game
+  ends, `TravelPrevLimit` gets the user's own limit instead. Where GhostDeck did not manage the
+  limit, there is no such number, only the threshold the laptop held before the game: it goes to
+  `TravelPrevOnLaptop` and is written once when the trip ends (`AppSettings.ChargeOwed`), by the
+  app or by a one-shot command. A write that fails is reported and tried again at the next start;
+  a limit set in the meantime makes it out of date.
 - **A limit the app could only save answers with exit code 1.** `--travel` through the running
   app answers `1|travel mode: 100 % until <date>, but not applied: <reason>` (or `1|travel mode:
   off, but not applied: <reason>`) when `TryApplyChargeLimit` refused the write (backup WMI path,
@@ -6290,6 +6296,12 @@ does not bring its own (`Follow`). A Windows without the call that reads the pow
 only follows the profile, so it follows it there and back. With *After the game, go back* switched off the scene is
 applied whole.
 
+The turbo mode and the Windows power mode belong to the scene only where it sets a profile (`GameReturn.SetsProfile`),
+or turbo as a setting of its own. A scene of a curve alone sets none, except out of Silent, where the curve needs
+Balanced (`ProfilesSetBy`). Without one, both stay as the user has them at the end of the game, also when they were
+changed during it: the profile written on the way back only brings the fans back. The same holds for a profile that
+the laptop refused.
+
 What goes back is what the scene **changed**. A switch that already was as the scene wants it is taken off the list
 (`GameReturn.Back`), so a change made by hand during the game stays. Microphones and HDR displays are remembered one by
 one, by the identity Windows gives them: the scene switches those that differ, and only the ones that took the change
@@ -6338,9 +6350,12 @@ What changed by itself in the meantime has priority where it has a rule of its o
 | The same, with the refresh-rate switch on | The refresh rate of the present power source |
 | A schedule window began | The schedule's scene |
 | A battery rule acted, and the laptop is still on that power source | The rule acts again. When a schedule window began as well, the newer of the two has the last word |
+| The same, and the level or the action of that rule was changed since (`_battFired`) | Nothing: the old rule is not wanted any more, and the battery has not reached the new one yet |
+| The Windows power mode or turbo was changed by hand, and the scene brings only a curve | They stay as changed |
+| Points were moved on the *Fan curve* page and not saved | They stay on the page, also when it was first opened during the game (`FanCurvePage.PutBack` compares them with what the page was given). The laptop runs the curve from before the game |
 | Another profile was picked by hand, and the scene brings only a curve | The profile stays, the scene's curve goes |
 | Travel mode was on before the game | The scene leaves the charge limit alone, so there is nothing to put back |
-| Travel mode began | It keeps its limit, and goes back to the user's own limit later, not to the scene's |
+| Travel mode began | It keeps its limit, and goes back to the user's own limit later, not to the scene's. Where GhostDeck does not manage the limit, that is the threshold the laptop held before the game (`TravelPrevOnLaptop`, §63) |
 | The panic reset was used | What it reset (profile, fans, camera, touchpad, Windows key lock) stays reset, the rest goes back |
 | *After the game, go back* was switched off for this game | Everything stays as the scene left it |
 | A fan curve ran before the game | The profile first, then that curve again |

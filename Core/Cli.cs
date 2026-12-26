@@ -524,13 +524,19 @@ public static class Cli
             int back = settings.TravelPrevLimit;
             settings.TravelUntil = DateTime.MinValue;
             settings.ChargeLimit = back;
+            int owed = settings.ChargeOwed();   // not managed before the trip either: the threshold the laptop held, once
+            if (owed > 0) back = owed;
             settings.Save();
             string ended = $"Travel mode: ended (limit {(back > 0 ? back + " %" : "off")})";
             if (back > 0 && writable && dev != null)
             {
                 // The preference is saved either way; a write that fails is said out loud and logged
                 // instead of swallowed. The command the user asked for still runs on its own result.
-                try { Ec.SetChargeLimit(dev, back); }
+                try
+                {
+                    Ec.SetChargeLimit(dev, back);
+                    if (owed > 0) { settings.TravelPrevOnLaptop = 0; settings.Save(); }
+                }
                 catch (Exception ex)
                 {
                     ended += $", limit not written: {ex.Message}";
@@ -808,6 +814,7 @@ public static class Cli
                         settings.TravelUntil = DateTime.MinValue;
                         ChangeLog.Add(ChangeSource.Cli, "Travel mode cancelled (limit changed manually)");
                     }
+                    if (settings.TravelUntil == DateTime.MinValue) settings.TravelPrevOnLaptop = 0;
                     settings.ChargeLimit = limit;
                     settings.Save();
                     if (limit > 0)
@@ -830,7 +837,10 @@ public static class Cli
                     if (days > 0)
                     {
                         if (settings.TravelUntil == DateTime.MinValue)
+                        {
                             settings.TravelPrevLimit = settings.ChargeLimit;   // re-stamping while active keeps the original
+                            settings.TravelPrevOnLaptop = 0;
+                        }
                         settings.TravelUntil = DateTime.Now.AddDays(days);   // full days from now, not calendar midnights
                         settings.ChargeLimit = 100;
                         settings.Save();
@@ -844,8 +854,11 @@ public static class Cli
                         int back = settings.TravelPrevLimit;
                         settings.TravelUntil = DateTime.MinValue;
                         settings.ChargeLimit = back;
+                        int owed = settings.ChargeOwed();   // not managed before the trip either: the threshold the laptop held, once
+                        if (owed > 0) back = owed;
                         settings.Save();
                         if (back > 0) Ec.SetChargeLimit(dev, back);   // 0 = stop managing, the EC keeps its threshold
+                        if (owed > 0) { settings.TravelPrevOnLaptop = 0; settings.Save(); }
                         ChangeLog.Add(ChangeSource.Cli, $"Travel mode: off (limit {(back > 0 ? back + " %" : "off")})");
                         Console.WriteLine($"travel mode: off ({(back > 0 ? "limit " + back + " %" : "no longer managed")})");
                     }

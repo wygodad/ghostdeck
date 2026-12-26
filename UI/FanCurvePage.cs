@@ -38,6 +38,9 @@ public sealed class FanCurvePage : ThemedPage
     private FanCurveSpec? _fc;
     private int[] _cpuT, _cpuS, _gpuT, _gpuS;
     private bool _loaded;
+    // The points as the page last got them, from the laptop or from a preset applied outside the page.
+    // Others than these on the chart = the user has changed them here.
+    private (int[] CpuT, int[] CpuS, int[] GpuT, int[] GpuS)? _given;
     private bool _loading;   // background first-load in flight
     private int _dragFan = -1, _dragIdx = -1;
     private byte _fanMode;
@@ -244,16 +247,7 @@ public sealed class FanCurvePage : ThemedPage
                     BeginInvoke(() =>
                     {
                         _loading = false;
-                        if (c is { } v && v.cpuSpeed.Length == points)
-                        {
-                            // Defensive clamp: some boards keep other units in (or near) these
-                            // tables — out-of-range values pushed points off the plot and broke
-                            // the page's hit-testing (issue #28). Speeds cap at the model's own
-                            // scale (MSI Center's sliders reach 150 %), temperatures at 100 °C.
-                            _cpuT = ClampArr(v.cpuTemp, 100); _cpuS = ClampArr(v.cpuSpeed, MaxPct);
-                            _gpuT = ClampArr(v.gpuTemp, 100); _gpuS = ClampArr(v.gpuSpeed, MaxPct);
-                            _loaded = true;
-                        }
+                        if (c is { } v && v.cpuSpeed.Length == points) TakeFromLaptop(v);
                         Invalidate();
                     });
                 }
@@ -266,6 +260,24 @@ public sealed class FanCurvePage : ThemedPage
         LayoutButtons();
         Invalidate();
     }
+
+    private void TakeFromLaptop((int[] cpuTemp, int[] cpuSpeed, int[] gpuTemp, int[] gpuSpeed) v)
+    {
+        // Defensive clamp: some boards keep other units in (or near) these
+        // tables — out-of-range values pushed points off the plot and broke
+        // the page's hit-testing (issue #28). Speeds cap at the model's own
+        // scale (MSI Center's sliders reach 150 %), temperatures at 100 °C.
+        _cpuT = ClampArr(v.cpuTemp, 100); _cpuS = ClampArr(v.cpuSpeed, MaxPct);
+        _gpuT = ClampArr(v.gpuTemp, 100); _gpuS = ClampArr(v.gpuSpeed, MaxPct);
+        _loaded = true;
+        _given = Points();
+    }
+
+    private (int[] CpuT, int[] CpuS, int[] GpuT, int[] GpuS) Points() =>
+        ((int[])_cpuT.Clone(), (int[])_cpuS.Clone(), (int[])_gpuT.Clone(), (int[])_gpuS.Clone());
+
+    private bool PointsAre(int[] cpuT, int[] cpuS, int[] gpuT, int[] gpuS) =>
+        _cpuT.SequenceEqual(cpuT) && _cpuS.SequenceEqual(cpuS) && _gpuT.SequenceEqual(gpuT) && _gpuS.SequenceEqual(gpuS);
 
     // ---------------- views ----------------
     private static string[] ViewLabels() =>
@@ -398,6 +410,7 @@ public sealed class FanCurvePage : ThemedPage
         _cpuT = (int[])p.CpuTemp.Clone(); _cpuS = (int[])p.CpuSpeed.Clone();
         _gpuT = (int[])p.GpuTemp.Clone(); _gpuS = (int[])p.GpuSpeed.Clone();
         _loaded = true;
+        _given = Points();
         RefreshPresetUi(name);   // selects it in the picker; the sync guard keeps OnPresetPicked from re-applying
         Invalidate();
     }
@@ -405,7 +418,7 @@ public sealed class FanCurvePage : ThemedPage
     /// <summary>What the editor holds: its points (null = not read from the laptop yet) and the chosen preset.</summary>
     public sealed record Shown((int[] CpuT, int[] CpuS, int[] GpuT, int[] GpuS)? Points, string? Preset);
 
-    public Shown Showing => new(_loaded ? ((int[])_cpuT.Clone(), (int[])_cpuS.Clone(), (int[])_gpuT.Clone(), (int[])_gpuS.Clone()) : null, SelectedPresetName);
+    public Shown Showing => new(_loaded ? Points() : null, SelectedPresetName);
 
     /// <summary>
     /// After a game: the curve its scene brought is off the laptop, so it leaves the editor too, and
@@ -414,11 +427,16 @@ public sealed class FanCurvePage : ThemedPage
     public void PutBack(Shown? before, FanCurvePreset? scene)
     {
         if (_fc == null) return;
-        if (before?.Points is not { } p) _loaded = false;   // read from the laptop when the page is looked at
+        if (before?.Points is not { } p)
+        {
+            // The page had not been looked at before the game. What it read or was given since is the
+            // scene's curve: the laptop is asked again when the page is looked at.
+            if (_loaded && !(_given is { } g && PointsAre(g.CpuT, g.CpuS, g.GpuT, g.GpuS))) return;
+            _loaded = false;
+        }
         else
         {
-            if (scene == null || !_cpuT.SequenceEqual(scene.CpuTemp) || !_cpuS.SequenceEqual(scene.CpuSpeed) ||
-                !_gpuT.SequenceEqual(scene.GpuTemp) || !_gpuS.SequenceEqual(scene.GpuSpeed)) return;
+            if (scene == null || !PointsAre(scene.CpuTemp, scene.CpuSpeed, scene.GpuTemp, scene.GpuSpeed)) return;
             (_cpuT, _cpuS, _gpuT, _gpuS) = p;
         }
         RefreshPresetUi(before?.Preset);

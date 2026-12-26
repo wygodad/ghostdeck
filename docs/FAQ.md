@@ -355,7 +355,8 @@ setting the scene changed goes back to what it was, and only those: a microphone
 asked for it is not touched, so if you mute it during the game, it stays muted. If you want the scene to stay, switch
 off *After the game, go back to what was on before* for that game. If you plugged the charger in or out during the game
 and you use the AC / battery switch, the profile of the new power source is used instead; a battery rule or a schedule
-that acted during the game comes into force again after it. A setting GhostDeck could not read before the game is left
+that acted during the game comes into force again after it, except a battery rule you have changed since. Points you
+moved on the *Fan curve* page during the game stay there, saved or not. A setting GhostDeck could not read before the game is left
 alone, because it could not be put back; the change history names it, and also anything that did not go back. When you
 close GhostDeck during a game, the settings go back at that moment. When you shut Windows down or restart it during a
 game, they do not: the scene's settings stay, as after a scene you switched on by hand.
