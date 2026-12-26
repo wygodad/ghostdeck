@@ -100,6 +100,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Venture 16 AI A2HMG is a tested model** (model database 20270130) - @a4havi-lab's power test
   ([#467](../../issues/467)): every profile read back as written, Silent ran the processor at 20 W against Balanced's 35 W
   with the fan at about 2390 instead of 3210 rpm, Extreme at 42 W. The 71st tested model.
+- **Raider GE68 HX 14VIG / Vector 16 HX A13V: Super Battery writes the eco mode** (`15M1IMS2`, model database 20270131,
+  [#310](../../issues/310)) - the value MSI Center uses for ECO-Silent (`0xC2` with the battery limiter) in place of
+  `0xC6`, which is MSI Center's Manual mode.
+- **GF63 Thin 9SCSR on the backup WMI path** (`16R4EMS2`, model database 20270131, [#469](../../issues/469), thanks
+  @ling2e) - the data-block layout from the owner's report; profile switching unlocks once the path test passes.
+- **Vector 17 HX A14VHG** (`17S1IMS2`, model database 20270131, [#470](../../issues/470), thanks @Switchering) - the name
+  added to the tested Raider GE78 HX 14VHG; the owner's capture matches Silent, Balanced and Extreme.
 
 ## [1.50.0] - 2026-12-23
 

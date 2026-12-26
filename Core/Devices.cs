@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270130;
+    public const int DataVersion = 20270131;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -909,11 +909,13 @@ public static class Devices
         // Raider GE68 HX 14VIG board (15M1IMS2), also sold as Vector 16 HX A13V - the owner's
         // report (issue #104, taken on MSI Center 2.0.48, the last lineup with the real Silent
         // scenario) matches StdRecipes on the three main profiles: shift 0xD2 C1/C1/C4, fan
-        // 0xD4 1D/0D/0D with a true Silent 0x1D. Super Battery is NOT the family canon on this
-        // board: the vendor writes shift 0xC6 (not 0xC2) and never touches 0xEB (00 in every
-        // scenario; 0x50/0x51 rise to 4B/4B there as well), so the recipe mirrors the capture -
-        // 0xC6 and no 0xEB write - and ShiftEcoValue makes detection report it. Eco itself is
-        // unverified on hardware; the power test covers the three main profiles.
+        // 0xD4 1D/0D/0D with a true Silent 0x1D. The Super Battery column of that capture holds MSI
+        // Center's Manual mode, not eco: shift 0xC6 with the two CPU power limits at 0x50/0x51 =
+        // 4B/4B (75 W each, that mode's defaults); the second owner's (#234) reads C6 too. The
+        // recipe is the family eco, 0xC2 + 0xEB=0F: the Vector GP68 HX 13V on the same MS-15M1
+        // board has it in its capture (#262, MSI Center 2.0.48), and msi-ec lists it for this
+        // firmware. No eco capture from this firmware itself yet. The power test covers the three
+        // main profiles.
         // TESTED 2026-08-23 on the owner's power-test run (#105): Silent completes 73% of
         // Balanced's work at 2474 vs 3364 MHz, Extreme adds 10% on top (3649 MHz), recipe bytes
         // read back intact after every phase, 2% baseline drift. RPM: single-byte divisors at
@@ -927,8 +929,8 @@ public static class Devices
         //   also shows MSI Center engaging the curve as 0xD4 = 0x9D (bit 7 on the value already
         //   there) where we write the constant 0x8D - both reach advanced mode.
         //   Second owner (issue #234, Vector 16 HX A13VHG, firmware .112, MSI Center with the
-        //   real Silent): the per-scenario report matches every recipe byte including the
-        //   0xC6 Super Battery, and the curve wizard found the test curve at 0x72 / 0x8A
+        //   real Silent): the per-scenario report matches the recipe bytes of Silent, Balanced
+        //   and Extreme, and the curve wizard found the test curve at 0x72 / 0x8A
         //   again (MATCH). His power test is flat on the CPU side - the clock sat at 2258 MHz
         //   in every phase, so no CPU limit came into play - while the GPU side responded
         //   (GPU fan 2852 / 4179 / 6153 rpm across Silent / Balanced / Extreme). His repeat
@@ -936,14 +938,7 @@ public static class Devices
         //   Extreme +25% (4153 vs 3315 MHz at 98 C), clear of the run's 7% drift; Silent 94%
         //   sits inside the drift, on a slower CPU fan (2960 vs 3568 rpm).
         new() { Name = "MSI Raider GE68 HX 14VIG, Vector 16 HX A13V", FirmwarePrefixes = new[] { "15M1IMS2" }, Tier = Tier.Tested,
-                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, ShiftEcoValue = 0xC6,
-                Recipes = new()
-                {
-                    [ProfileId.Silent]       = new (byte, byte)[] { (0xD2, 0xC1), (0xD4, 0x1D) },
-                    [ProfileId.Balanced]     = new (byte, byte)[] { (0xD2, 0xC1), (0xD4, 0x0D) },
-                    [ProfileId.Extreme]      = new (byte, byte)[] { (0xD2, 0xC4), (0xD4, 0x0D) },
-                    [ProfileId.SuperBattery] = new (byte, byte)[] { (0xD2, 0xC6), (0xD4, 0x0D) },
-                },
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "dodi6161, alinayzIr", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/104",
                 CreditIssues = Issues("dodi6161:104,105,138; alinayzIr:234,236") },
         // Raider GE68 HX 14VGG (15M2IMS2) - owner-verified by measurement (issues #244 + #245,
@@ -952,8 +947,7 @@ public static class Devices
         // has no Super Battery tile, so that column repeated Balanced); the real Silent came from
         // the power test, which wrote 1D and read it back intact: Silent 72 % of Balanced's work
         // at 2486 vs 3462 MHz, 9 C cooler, 1 % drift. Extreme level with Balanced under the
-        // combined CPU+GPU load (shared budget, recorded). Unlike the sibling 15M1IMS2 the eco
-        // write is the family standard here (C2 + 0xEB), so StdRecipes stays.
+        // combined CPU+GPU load (shared budget, recorded).
         //   RPM: 0xC9/0xCB single-byte divisors, high bytes 00 in every dump (A3/A3 ~2900 rpm in
         //   Silent, 5A/4D ~5300/6200 in Extreme) - the sibling's HWiNFO-confirmed scheme;
         //   owner invited to cross-check. 0xD6 = 04 in every scenario, Extreme included (not the
@@ -1060,10 +1054,15 @@ public static class Devices
         // but no test curve was run, so the curve stays unverified. RPM at 0xC9/0xCB,
         // single-byte divisors, alive in every scenario (A6/A6/AA/B5 and A6/AA/A6/CD =
         // ~2300-2900 rpm).
-        new() { Name = "MSI Raider GE78 HX 14VHG",          FirmwarePrefixes = new[] { "17S1IMS2" }, Tier = Tier.Tested,
+        //   Vector 17 HX A14VHG added on its owner's report (issue #470, Switchering, firmware
+        //   .111, MSI Center given as "2.0.48 => 2.0.78(Eco-Silent)"; msi-ec lists the Vector 17 HX
+        //   for this firmware too): Silent, Balanced and Extreme match the recipes 1:1. The Super
+        //   Battery column holds MSI Center's Manual mode (shift C6, 0x50/0x51 = 4B/4B = both CPU
+        //   limits at 75 W), so eco stays as captured in #102: C2 + 0xEB=0F.
+        new() { Name = "MSI Raider GE78 HX 14VHG, Vector 17 HX A14VHG", FirmwarePrefixes = new[] { "17S1IMS2" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "OrbNRG", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/102",
-                CreditIssues = Issues("OrbNRG:102,103") },
+                Credit = "OrbNRG, Switchering", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/102",
+                CreditIssues = Issues("OrbNRG:102,103; Switchering:470") },
         // Raider GE78 HX Smart Touchpad 13V (17S2IMS1) - TESTED (issues #449-#452, necrospiritus, who
         // names the machine Raider GE78HX 13VG; firmware .114, MSI Center 2.0.48 with a real Silent, app
         // 1.48.0). Capture = the recipes 1:1: shift C1/C1/C4/C2, fan 1D/0D/0D/0D, 0xEB 0F only in Super
@@ -2518,8 +2517,17 @@ public static class Devices
                 CreditIssues = Issues("Heroofdarkness7788:344; kilimon:368") },
         new() { Name = "MSI GF63 Thin 10SCX / 10SCS", FirmwarePrefixes = new[] { "16R4EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+        // GF63 Thin 9SCSR (issue #469, ling2e, EC 16R4EMS2.102, BIOS E16R4IMS.505, Dragon Center
+        // 2.0.158): firmware without MSI_ACPI, block report in the Dragon Center-era layout (System
+        // 21 / CPU 19 / VGA 18 / AP 8 instances, all four markers). One idle reading with Dragon
+        // Center's services paused (shift 0x80, fan 0D), so it confirms no recipe; the recipes are
+        // msi-ec's and the layout is added so the path test can run. The second tachometer slot
+        // reads 0, as on the single-fan GF63 Thin 9SC.
         new() { Name = "MSI GF63 Thin 9SCSR", FirmwarePrefixes = new[] { "16R4EMS2" }, Tier = Tier.Experimental,
-                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
+                ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
+                BlockPath = DragonEraBlocks,   // block report in issue #469
+                Credit = "ling2e", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/469",
+                CreditIssues = Issues("ling2e:469") },
         // 10UC added on an owner's report (issue #86, GF63 Thin 10UC on 16R5EMS1): the machine
         // ships with Dragon Center (no MSI Center, so no per-scenario capture is possible), yet
         // two of the three hardware checks passed - Silent audibly quiets the machine and

@@ -487,8 +487,11 @@ and has one Intel member so far:
   itself is eco `C2` with `0xEB=00`).
 - Intel: `1841EMS1` Crosshair 18 HX AI (#183).
 
-A related but distinct exception is `15M1IMS2` (Raider GE68 HX / Vector 16 HX A13V, #104):
-`0xEB` also unused, but its eco writes a non-standard shift value `0xC6` — see the model entry.
+**`0xD2 = 0xC6` is not eco.** It is MSI Center's Manual mode, in which the user sets the two CPU
+power limits; they sit in `0x50` and `0x51` in watts, and the mode's defaults are 75 / 75
+(`4B`/`4B`). MSI Center offers it only on some boards. A capture whose Super Battery column reads
+`C6` with `4B`/`4B` shows that mode (`15M1IMS2`, #104; `17S1IMS2`, #470) and says nothing about eco,
+which stays `0xC2`.
 
 Practical rule when a new per-scenario dump arrives: if the Super Battery column shows
 `0xEB=00`, the entry's eco recipe drops the limiter write; a single per-scenario dump is
