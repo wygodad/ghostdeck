@@ -19,7 +19,7 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   the Scenarios tab and a Dashboard widget, *Graphics mode (MUX)* (tiles, a single tile or a list). *Send a report* opens a
   filled-in form once the full test is complete (it names the firmware the test was made on), and a checked report puts the model on the confirmed list for everyone
   and names its owner on the Models tab, where the confirmed switch is a feature of its own (a filter, a tile and a column). The list
-  travels in the signed model database, so a model is added without a release. `--gpu-mode status` reads the state as JSON
+  travels in the signed model database (from 20270203), so a model is added without a release. `--gpu-mode status` reads the state as JSON
   ([GPU-SWITCH.md](docs/GPU-SWITCH.md), [TECHNICAL.md §95](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **A fresh Windows no longer needs MSI Center installed first** ([discussion #56](https://github.com/wygodad/ghostdeck/discussions/56)).
   A new Windows install has no description of the laptop's control interface (it arrives with MSI Center), so GhostDeck said

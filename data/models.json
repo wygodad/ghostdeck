@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270202,
+  "dataVersion": 20270203,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -8829,6 +8829,9 @@
         "addr": "0xE8",
         "invert": true
       }
-    }
+    },
+    "gpuSwitch": [
+      "17S1IMS1"
+    ]
   }
 }
