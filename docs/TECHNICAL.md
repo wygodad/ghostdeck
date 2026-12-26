@@ -2383,23 +2383,30 @@ position - Fn or the left Windows key - maps to which. The bit is **4 in every c
 address is `0xBF` (older G1-era families) or `0xE8` (G2), and some families **invert** the
 direction. `Devices.FnWinSwapMap` was generated from the msi-ec source the same way as the
 keyboard-backlight map (§42): per-conf `ALLOWED_FW` prefixes joined with the conf's
-`(address, invert)` pair - 162 prefixes, no cross-conf contradictions at generation time.
+`(address, invert)` pair - 165 prefixes, no cross-conf contradictions. 148 of them are among the
+170 prefixes of the model database (20270201); the rest are boards GhostDeck does not list.
 
 Semantics follow msi-ec's `fn_key` sysfs attribute: **fn-left = !(raw bit ^ invert)**.
 The UI (Settings → System → Keyboard layout, shown only on mapped boards) is therefore a
 two-way position picker ("Fn on the left / right"), not a bare "swap" toggle - a toggle
 would need a per-model notion of "default", which the register does not express. Writes are
 a read-modify-write of bit 4 (`Ec.SetFnLeft`); the EC persists the setting itself across
-reboots, so the app never re-asserts it. CLI: `--fnswap left|right`.
+reboots, so the app never re-asserts it. The bit is read back after every write, and a controller
+that did not take it is reported (`Ec.SetFnLeft` returns false, the CLI ends with code 1).
+CLI: `--fnswap left|right`. Only on the method interface: the backup path of §81 has no slot for
+these bytes, so the card is not there.
 
 **Boards outside the map** (22 of the 170 prefixes, for example `17S2IMS2`, `1841EMS1` and `2651EMS1`)
 have the bit where the rest of their layout has it: `0xE8` with `0xD2` as the mode register, `0xBF` with
-`0xF2`. Captures show it moving on two of them (`17T4EMS1`, #148; `1833EMS1`, #203). What is not on
-record is which value means "Fn on the left". There the card is one button, *Swap Fn and Windows*, and
+`0xF2`. That address is inferred from the layout. On two of the boards captures from different
+reports differ in the bit: `17T4EMS1` has `0xE8` = `10` in #148 and `00` in #356, `1833EMS1` has `10`
+in #203 and `00` in #180. No owner has tried the swap on any of the 22 yet. What is not on record is which value means "Fn on the left". There the card is one button, *Swap Fn and Windows*, and
 names no side (`Devices.FnWinSwapAddrOnly`, `Ec.SwapFnWin`): the bit is flipped, read back, and a
 register that did not take it is reported as such. CLI: `--fnswap toggle`, which on a mapped board
 picks the other side; `left` / `right` are refused where the sides are unknown. An owner who says
 which key is on the left after a swap gives the board its place in the map.
+
+![The two forms of the Keyboard layout card: two sides where they are on record, one swap button elsewhere](images/settings_fn_swap.png)
 
 ## 48. Windows-key lock (v1.26)
 
@@ -4756,8 +4763,8 @@ for Fan 1 (CPU, `0x6A`-`0x70` / `0x72`-`0x78` on the modern layout) and for Fan 
 `0x82`-`0x88` / `0x8A`-`0x90`) - whether or not the chassis has two fans. The Cyborg 15 family
 (`15K1IMS1`, `15K2EMS1`, `15Q3EMS1`, `15T1EMS1`) has one fan; so do the Thin GF63 12VE, Thin 15
 B12, Modern 14 C12M and Summit E14 Flip entries, and from model database 20270201 seventeen more
-that MSI Center lists with one fan (named in the CHANGELOG; on the five with a capture on record
-only one tachometer reads). Those entries carry `SingleFan = true`: the
+that MSI Center lists with one fan (named in the CHANGELOG; on the five whose captures show a turning
+fan, `14D3EMS1`, `14P1IWS1`, `15A1EMS1`, `15H3IMS1` and `16R6EMS1`, only one tachometer reads). Those entries carry `SingleFan = true`: the
 editor shows one curve and the normal writes (Apply, the sweep) go to the Fan 1 tables only,
 which is what MSI Center's single slider does on the same boards (#293: on 2.0.74 the slider's
 values land at `0x72`, the Fan 2 table stays at its factory `38 40 45 54 60 68 78`; #282 and
@@ -4769,7 +4776,8 @@ and to a stop while the app still wrote both tables, and once the entry became `
 fan would not drop below ~2700 rpm with his curve at 0 % - the factory Fan 2 table's 45 % step
 at his idle GPU temperature, at the board's ~60 rpm per percent (msi-ec #848).
 
-**Measured on 2026-10-29 (#293, the same owner, the two-table test below):** the firmware follows
+**Measured on 2026-10-29 (#293, the same owner, the two-table test below)**, and later on
+`15T1EMS1` (#388), not on the other single-fan entries: the firmware follows
 the **higher** of the two tables. With both tables flat, 25/45, 45/25 and 45/45 all held ~2676
 rpm, 0/45 and 45/0 held ~2664, and 25/25 ~1494 (read as the 16-bit pair `0xC8:C9`; the single
 byte `0xC9` alone gave an impossible 7468 rpm, which is how the entry's tachometer format was
@@ -6513,6 +6521,8 @@ change, so they reach the new colour sooner and a moving edge leaves less of a t
 panels the pixel overshoots, which shows as a thin bright or dark edge around fast movement. The
 "?" next to the label says this in the app, in all 15 languages.
 
+![The OverDrive switch on the Display card and its explanation](images/settings_overdrive.png)
+
 **The registers** (modern layout, same meaning on every board seen):
 
 | Byte | Bit | Meaning |
@@ -6532,16 +6542,24 @@ not take it is reported and the switch returns to what the controller holds.
 - `0x2F` bit 4 is set. In our captures it is set on every capture of 40 boards, and on some
   captures only of `1833EMS1`, `15M3EMS1`, `1824EMS1` and `15MMIMS1`, because one board ships with
   different panels;
-- the built-in screen is active and its identifier (the second part of Windows' monitor path,
+- the built-in screen is active, also when it shows the same picture as an external monitor, and its identifier (the second part of Windows' monitor path,
   for example `AUO84A6`) is on the list in `Core/PanelOverDrive.cs`. These are the 76 panels MSI's
   own software offers the function for, in two groups: 60 with bit 5 clear, 16 with bit 5 set. A
   panel that is not listed gets no switch, as with MSI's software.
 
+A read of `FF` is not a state of these bytes and counts as a failed read. When the first read of
+`0x2F` failed, the row appears once the laptop answers; when `0x2E` cannot be read, the row stays and
+the switch is greyed out until it can.
+
 **What is written, and when.** Nothing until the user moves the switch. Switching on writes bit 4
 and the panel group's bit 5, as MSI's software does; switching off clears bit 4 only. The choice is
 kept in `settings.json` (`PanelOverDriveOn`, absent until then), and is written again when GhostDeck
-starts and six seconds after the laptop wakes, only if the controller holds the other state. It
-describes one screen, so it does not travel with exported settings. MSI Center has its own switch
+starts and six seconds after the laptop wakes, only if the controller holds the other state. When
+there is nothing to set it on at that moment (the laptop is recognised later, or its screen is off
+because the lid is closed), it waits and is looked at once more when the laptop is recognised or the
+connected displays change (`TryOverDriveDue`); a move of the switch by hand, or the next sleep, ends
+the wait. The choice describes one screen, so it is left out of exported settings and the import
+ignores it. MSI Center has its own switch
 and applies its own choice when it starts (on, unless turned off there); GhostDeck does not fight
 it, and the switch on the page follows what the controller holds.
 

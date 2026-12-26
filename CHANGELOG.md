@@ -103,7 +103,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   with the fan at about 2390 instead of 3210 rpm, Extreme at 42 W. The 71st tested model.
 - **Raider GE68 HX 14VIG / Vector 16 HX A13V: Super Battery writes the eco mode** (`15M1IMS2`, model database 20270131,
   [#104](../../issues/104)) - the value MSI Center uses for ECO-Silent (`0xC2` with the battery limiter) in place of
-  `0xC6`, which is MSI Center's Manual mode.
+  `0xC6`, which is MSI Center's Manual mode. It is the value of this board's family; its effect on this firmware has not been
+  measured.
 - **GF63 Thin 9SCSR on the backup WMI path** (`16R4EMS2`, model database 20270131, [#469](../../issues/469), thanks
   @ling2e) - the data-block layout from the owner's report; profile switching unlocks once the path test passes.
 - **Vector 17 HX A14VHG** (`17S1IMS2`, model database 20270131, [#470](../../issues/470), thanks @Switchering) - the name
@@ -111,15 +112,18 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **OverDrive switch for the built-in screen** - Settings → Power → *Display*, on laptops whose controller and screen both
   have the function. OverDrive makes the pixels change colour faster, so moving things leave less of a blurry trail; the "?"
   next to the switch explains it, including the thin edge that fast movement can get on some screens. GhostDeck changes
-  nothing until you move the switch; after that your choice is set again when it starts and after sleep. The diagnostic
+  nothing until you move the switch; after that your choice is set again when it starts and after sleep, or as soon as
+  the laptop's screen comes on when the lid was closed. The diagnostic
   package now names the built-in screen's model ([TECHNICAL.md §94](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **Fn and Windows key swap on 22 more firmware versions** - on models where it is not on record which side each key is on,
   Settings → System → *Keyboard layout* now has one button, *Swap Fn and Windows*. Press it again to swap them back. From a
-  command line: `--fnswap toggle` ([TECHNICAL.md §47](docs/TECHNICAL.md)).
+  command line: `--fnswap toggle` ([TECHNICAL.md §47](docs/TECHNICAL.md)). On every model the swap is now read back, and a
+  laptop that did not take it is reported instead of a success.
 - **17 more models marked as single-fan** (model database 20270201) - MSI Center lists them with one fan, and on the five
-  with a capture on record only one tachometer reads. The Fan curve page now shows one graph for them instead of two and
-  writes table 1, as MSI Center does; the *Write to both fan tables* switch is available there
-  and lets the fan slow down as far as before ([FAQ](docs/FAQ.md)). Firmware: `13Q2EMS1`,
+  whose captures show a turning fan only one tachometer reads. The Fan curve page now shows one graph for them instead of two and
+  writes table 1, as MSI Center does. Table 2 stays as it was, so the fan can be louder than the curve shows; a note above
+  the graph says so and points to the *Write to both fan tables* switch, which puts the one curve into both
+  ([FAQ](docs/FAQ.md)). Firmware: `13Q2EMS1`,
   `13Q3EMS1`, `14C4EMS1`, `14C6EMS1`, `14D2EMS1`, `14D3EMS1`, `14P1IMS1`, `14P1IWS1`, `15A1EMS1`, `15A3EMS1`, `15H1IMS1`,
   `15H3IMS1`, `15QLIMS1`, `16R6EMS1`, `16R7IMS1`, `16RKIMS1`, `16RKIMS2`.
 

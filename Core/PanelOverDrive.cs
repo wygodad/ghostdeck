@@ -29,13 +29,16 @@ internal static class PanelOverDrive
         "CMN1617", "CMN162F", "CMN175C", "SHP153C", "AUOC8A7", "AUOEAC0", "AUODFC0", "TMA2045",
     };
 
+    private static Func<string?>? _madeUp = null;   // set only by the tests: a screen that exists only there
+
     /// <summary>The identifier of the active built-in screen ("AUO84A6"), or null when it is off
     /// (lid closed, "second screen only") or Windows does not name it.</summary>
     public static string? PanelId()
     {
+        if (_madeUp is { } made) return made();
         // \\?\DISPLAY#AUO84A6#4&a65e876&0&UID8388688#{e6f07b5f-...}
-        foreach (var m in Display.MonitorIdentities().Values)
-            if (m.Internal && m.Path?.Split('#') is { Length: >= 3 } p && p[1].Length > 0) return p[1];
+        foreach (string path in Display.BuiltInPaths())
+            if (path.Split('#') is { Length: >= 3 } p && p[1].Length > 0) return p[1];
         return null;
     }
 

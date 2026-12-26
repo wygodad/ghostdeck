@@ -623,6 +623,15 @@ public sealed class AppSettings
 
     public void Save() => TrySave();
 
+    /// <summary>The text of an exported settings file: everything but the OverDrive choice, which is about
+    /// the screen of this one laptop (the import does not take it either).</summary>
+    public string ForExport()
+    {
+        var all = JsonSerializer.SerializeToNode(this)!.AsObject();
+        all.Remove(nameof(PanelOverDriveOn));
+        return all.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
     /// <summary>The same save; false = the file was not written. For a step that must not go on without what it has just stored.</summary>
     public bool TrySave()
     {

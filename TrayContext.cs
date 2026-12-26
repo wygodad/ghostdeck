@@ -216,7 +216,7 @@ public sealed partial class TrayContext : ApplicationContext
             SetProfile(startProf, osd: false, ChangeSource.Restore, count: false);
         if (AutoWritable && _settings.AutoSwitchEnabled) ApplyForPower(_lastPower.Value, osd: false);
         TryRestoreCurve();   // (#49) after the profile settles; no-op unless opted in
-        TryRestoreOverDrive();
+        RestoreOverDrive();
         ApplyRefreshForPower(_lastPower.Value);   // align the panel with the current power source once at start
 
         _poll.Tick += (_, _) => Poll();
@@ -580,7 +580,7 @@ public sealed partial class TrayContext : ApplicationContext
                     if (_fnSwap == null) return _fnSwapOnly != 0
                         ? "1|the sides of this model are not on record; use --fnswap toggle"
                         : "1|no Fn/Win swap register on this model";
-                    SetFnLeftState(cmd.Arg == "left", ChangeSource.Cli);
+                    if (!SetFnLeftState(cmd.Arg == "left", ChangeSource.Cli)) return "1|" + (_opError ?? "not writable");
                     return CliDone("fn key: " + cmd.Arg);
                 case CliKind.Scene:
                 {
@@ -1022,12 +1022,13 @@ public sealed partial class TrayContext : ApplicationContext
         RedetectFromFirmware();
         if (_firmwareChanged) ShowFirmwareDialog();
         if (AutoWritable) TryApplyChargeLimit();
+        TryOverDriveDue();   // the start had no laptop to set it on
         // The start registered only the hotkeys that need no controller, and looked at the scene
         // schedule while nothing could be written. The hotkeys are registered now; the schedule
         // window that is running comes into force at the next poll, as a window that has just begun.
         ApplyHotkeys();
         _lastScheduleRule = null;
-        // deliberately minimal beyond this point: the profile of the start is not replayed here
+        // deliberately minimal beyond this point: the profile and the curve of the start are not replayed here
         ShowState();
     }
 
@@ -2079,24 +2080,27 @@ public sealed partial class TrayContext : ApplicationContext
         try { return Ec.GetFnLeft(fs) ? 1 : 0; } catch { return -1; }
     }
 
-    private void SetFnLeftState(bool left, ChangeSource source, bool osd = true)
+    private bool SetFnLeftState(bool left, ChangeSource source, bool osd = true)
     {
-        if (_fnSwap is not { } fs || !Writable) { ShowState(); return; }
+        if (_fnSwap is not { } fs || !Writable) { ShowState(); return false; }
         try
         {
             if (_simulate) _fnLeftSim = left;
-            else Ec.SetFnLeft(fs, left);
+            else if (!Ec.SetFnLeft(fs, left)) throw new InvalidOperationException(Lang.T("fnswap_no_effect"));
             string name = Lang.T(left ? "fnswap_left" : "fnswap_right");
             string read = "(simulate)";
             if (!_simulate) { try { read = $"{fs.Addr:X2}={Ec.ReadByte(fs.Addr):X2}"; } catch { read = Lang.T("log_read_fail"); } }
             ChangeLog.Add(source, Lang.T("fnswap_title") + ": " + name, read);
             if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("fnswap_title"), name, Color.FromArgb(0x17, 0xC0, 0xEB));
             if (_main is { IsDisposed: false }) _main.RefreshActive();
+            return true;
         }
         catch (Exception ex)
         {
             _opError = ex.Message;
             _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+            if (_main is { IsDisposed: false }) _main.RefreshActive();
+            return false;
         }
     }
 
@@ -2105,7 +2109,7 @@ public sealed partial class TrayContext : ApplicationContext
     private bool SwapFnWin(ChangeSource source, bool osd = true)
     {
         int side = FnLeftState();
-        if (side >= 0) { SetFnLeftState(side == 0, source, osd); return _opError == null; }
+        if (side >= 0) return SetFnLeftState(side == 0, source, osd);
         if (_fnSwapOnly == 0 || !Writable) { ShowState(); return false; }
         try
         {
@@ -2137,19 +2141,22 @@ public sealed partial class TrayContext : ApplicationContext
         if (!Known || Ec.OnBackupPath || !Writable) return false;
         if (_simulate) return true;
         if (_odCapable is { } c) return c;
-        try { _odCapable = c = Ec.GetOverDriveSupported(); return c; } catch { return false; }
+        try { _odCapable = Ec.GetOverDriveSupported(); } catch { }
+        return _odCapable == true;
     }
 
-    /// <summary>1 = on, 0 = off, -1 = this laptop or its screen has no OverDrive switch.</summary>
+    /// <summary>1 = on, 0 = off, -1 = this laptop or its screen has no OverDrive switch, -2 = it has one,
+    /// and the controller does not say now how it stands.</summary>
     private int OverDriveState()
     {
         if (!OverDriveCapable() || PanelOverDrive.GroupOf(PanelOverDrive.PanelId()) == 0) return -1;
         if (_simulate) return _odSim ? 1 : 0;
-        try { using (Ec.Shared(Ec.SharedMs)) return Ec.GetOverDrive() ? 1 : 0; } catch { return -1; }
+        try { using (Ec.Shared(Ec.SharedMs)) return Ec.GetOverDrive() switch { true => 1, false => 0, null => -2 }; } catch { return -2; }
     }
 
     private void SetOverDriveState(bool on, ChangeSource source)
     {
+        _odDue = false;   // whatever still waits to be set again is older than this
         int group = PanelOverDrive.GroupOf(PanelOverDrive.PanelId());
         if (!OverDriveCapable() || group == 0) { ShowState(); return; }
         try
@@ -2169,18 +2176,40 @@ public sealed partial class TrayContext : ApplicationContext
         if (_main is { IsDisposed: false }) _main.RefreshActive();   // the switch shows what the controller holds, also after a failure
     }
 
+    // The user's choice waits to be set again: true from a start or a wake until it was looked at
+    // once. It keeps waiting while there is nothing to look at: the laptop is not recognised yet, or
+    // its screen is off (lid closed, only an external monitor). AfterLateProbe and a change of the
+    // connected displays then try again; a move of the switch by hand ends the wait.
+    private bool _odDue;
+
     /// <summary>After a start and after sleep: the user's choice again, when the laptop came back with the other one.</summary>
-    private void TryRestoreOverDrive()
+    private void RestoreOverDrive()
     {
-        if (_settings.PanelOverDriveOn is not { } want || _simulate || !AutoWritable) return;
+        _odDue = _settings.PanelOverDriveOn != null && !_simulate;
+        TryOverDriveDue();
+    }
+
+    private void TryOverDriveDue()
+    {
+        if (!_odDue || _settings.PanelOverDriveOn is not { } want || !AutoWritable) return;
         try
         {
-            if (!OverDriveCapable() || PanelOverDrive.GroupOf(PanelOverDrive.PanelId()) == 0) return;
-            bool now;
-            using (Ec.Fresh()) now = Ec.GetOverDrive();
-            if (now != want) SetOverDriveState(want, ChangeSource.Restore);
+            if (!OverDriveCapable())
+            {
+                if (_odCapable == false) _odDue = false;   // the laptop answered: it has no OverDrive
+                return;
+            }
+            if (PanelOverDrive.PanelId() is not { } panel) return;
+            bool? now = null;
+            if (PanelOverDrive.GroupOf(panel) != 0)
+            {
+                using (Ec.Fresh()) now = Ec.GetOverDrive();
+                if (now == null) return;
+            }
+            _odDue = false;
+            if (now is { } n && n != want) SetOverDriveState(want, ChangeSource.Restore);
         }
-        catch { }   // best effort, like the curve: a refused write must not disturb the start
+        catch { }   // best effort, like the curve: a refused read or write must not disturb the start
     }
 
     // ---------------- touchpad ----------------
@@ -3146,6 +3175,7 @@ public sealed partial class TrayContext : ApplicationContext
         {
             _profileBeforeSleep = Writable ? _current : null;
             _setsBeforeSleep = _profileSets;
+            _odDue = false;   // asked anew after the wake, once the controller has settled
             return;
         }
         if (e.Mode != PowerModes.Resume) return;
@@ -3173,7 +3203,7 @@ public sealed partial class TrayContext : ApplicationContext
                 if (wantProfile && sets == _profileSets && AutoWritable && !_settings.AutoSwitchEnabled && want is { } w)
                     SetProfile(w, osd: true, ChangeSource.Restore, count: false);
                 TryRestoreCurve();   // after the profile, so its recipe can't overwrite the fan mode
-                TryRestoreOverDrive();
+                RestoreOverDrive();
                 if (wantCharge) TryApplyChargeLimit();   // hibernation can drop the EC threshold; same byte again is harmless
                 if (!AutomationPaused) CheckSchedule();     // last, so a window crossed during sleep outranks the restore
             };
@@ -3292,6 +3322,7 @@ public sealed partial class TrayContext : ApplicationContext
                     if (_closing) return;
                     if (_overlay is { IsDisposed: false }) _overlay.OnMonitorsChanged();
                     _crosshair?.ApplySettings();
+                    TryOverDriveDue();   // the laptop's own screen may have just come on
                 };
             }
             _monitorTimer.Stop();
@@ -3655,7 +3686,7 @@ public sealed partial class TrayContext : ApplicationContext
         },
         SetWebcamBlock = SetWebcamBlockState,
         FnLeft = FnLeftState,
-        SetFnLeft = left => SetFnLeftState(left, ChangeSource.Panel),
+        SetFnLeft = left => { SetFnLeftState(left, ChangeSource.Panel); },
         FnSwapOnly = () => _fnSwapOnly != 0 && Writable,
         SwapFnWin = () => SwapFnWin(ChangeSource.Panel),
         OverDriveState = OverDriveState,

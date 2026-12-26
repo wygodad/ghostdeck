@@ -3302,21 +3302,21 @@ public static class Lang
         m["fc_fan_single"]  = new[] { "Fan (CPU)", "Wentylator (CPU)", "Lüfter (CPU)", "Ventilateur (CPU)", "Ventilador (CPU)", "风扇（CPU）", "Ventoinha (CPU)", "Вентилятор (CPU)", "ファン（CPU）", "팬(CPU)", "風扇（CPU）", "Fan (CPU)", "Quạt (CPU)", "Kipas (CPU)", "Ventola (CPU)" };
         m["fc_single_note"] = new[]
         {
-            "This model has a single controllable fan curve",
-            "Ten model ma jedną sterowalną krzywą wentylatora",
-            "Dieses Modell hat eine einzige steuerbare Lüfterkurve",
-            "Ce modèle a une seule courbe de ventilateur contrôlable",
-            "Este modelo tiene una sola curva de ventilador controlable",
-            "该机型只有一条可控风扇曲线",
-            "Este modelo tem uma única curva de ventoinha controlável",
-            "У этой модели одна управляемая кривая вентилятора",
-            "このモデルは制御可能なファンカーブが 1 本のみです",
-            "이 모델은 제어 가능한 팬 곡선이 하나입니다",
-            "此機型只有一條可控風扇曲線",
-            "Bu modelde tek bir kontrol edilebilir fan eğrisi var",
-            "Model này chỉ có một đường cong quạt điều khiển được",
-            "Model ini hanya memiliki satu kurva kipas yang dapat dikontrol",
-            "Questo modello ha una sola curva ventole controllabile"
+            "One fan: your curve goes into the first of the laptop's two fan tables. If the fan runs faster than the curve shows, “Write to both fan tables” below may help",
+            "Jeden wentylator: krzywa trafia do pierwszej z dwóch tablic wentylatora w laptopie. Jeśli wentylator kręci się szybciej, niż pokazuje krzywa, może pomóc „Zapisuj do obu tablic wentylatora” poniżej",
+            "Ein Lüfter: Deine Kurve geht in die erste der zwei Lüftertabellen des Laptops. Läuft der Lüfter schneller, als die Kurve zeigt, kann „In beide Lüftertabellen schreiben“ unten helfen",
+            "Un seul ventilateur : votre courbe va dans la première des deux tables de ventilateur du portable. S'il tourne plus vite que la courbe ne l'indique, « Écrire dans les deux tables de ventilateur » ci-dessous peut aider",
+            "Un solo ventilador: tu curva va a la primera de las dos tablas del ventilador del portátil. Si gira más rápido de lo que muestra la curva, puede ayudar «Escribir en ambas tablas del ventilador», abajo",
+            "单风扇：你的曲线写入笔记本两个风扇表中的第一个。如果风扇转得比曲线显示的快，可以试试下方的“写入两个风扇表”",
+            "Uma só ventoinha: a curva vai para a primeira das duas tabelas da ventoinha do portátil. Se ela girar mais depressa do que a curva mostra, “Escrever em ambas as tabelas da ventoinha”, em baixo, pode ajudar",
+            "Один вентилятор: кривая попадает в первую из двух таблиц вентилятора ноутбука. Если он крутится быстрее, чем показывает кривая, может помочь «Писать в обе таблицы вентилятора» ниже",
+            "ファンは 1 基：カーブはノート PC の 2 つのファンテーブルのうち 1 つ目に書かれます。カーブより速く回る場合は、下の「両方のファンテーブルに書き込む」が役立つことがあります",
+            "팬 1개: 곡선은 노트북의 두 팬 테이블 중 첫 번째에 쓰입니다. 팬이 곡선보다 빠르게 돌면 아래의 “두 팬 테이블 모두에 쓰기”가 도움이 될 수 있습니다",
+            "單風扇：你的曲線寫入筆電兩個風扇表中的第一個。如果風扇轉得比曲線顯示的快，可以試試下方的「寫入兩個風扇表」",
+            "Tek fan: eğriniz dizüstünün iki fan tablosundan ilkine yazılır. Fan eğrinin gösterdiğinden hızlı dönüyorsa aşağıdaki “Her iki fan tablosuna yaz” yardımcı olabilir",
+            "Một quạt: đường cong của bạn được ghi vào bảng đầu tiên trong hai bảng quạt của máy. Nếu quạt quay nhanh hơn đường cong, “Ghi vào cả hai bảng quạt” bên dưới có thể giúp",
+            "Satu kipas: kurva Anda ditulis ke tabel pertama dari dua tabel kipas laptop. Jika kipas berputar lebih cepat dari kurva, “Tulis ke kedua tabel kipas” di bawah mungkin membantu",
+            "Una sola ventola: la curva va nella prima delle due tabelle ventola del portatile. Se gira più veloce di quanto mostra la curva, «Scrivi in entrambe le tabelle ventola» qui sotto può aiutare"
         };
         m["fc_apply"]       = new[] { "Apply", "Zastosuj", "Anwenden", "Appliquer", "Aplicar", "应用", "Aplicar", "Применить", "適用", "적용", "套用", "Uygula", "Áp dụng", "Terapkan", "Applica" };
         m["fc_restore"]     = new[] { "Restore automatic fans", "Przywróć automatyczne", "Automatik wiederherstellen", "Rétablir l'automatique", "Restaurar automático", "恢复自动", "Restaurar automático", "Вернуть авто", "自動ファンに戻す", "자동 팬 복원", "還原自動風扇", "Otomatik fanları geri yükle", "Khôi phục quạt tự động", "Pulihkan kipas otomatis", "Ripristina ventole automatiche" };

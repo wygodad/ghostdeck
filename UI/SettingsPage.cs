@@ -236,7 +236,7 @@ public sealed partial class SettingsPage : ThemedPage
         var det = Devices.Detect(fw);
         var own = D.OwnSchema?.Invoke();   // the card of GhostDeck's own description: there or not, and which button
         return string.Join("|", det is { Tier: Tier.Experimental } ? det.MatchedPrefix(fw) : "",
-            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0, D.FnSwapOnly(), D.OverDriveState() >= 0,
+            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0, D.FnSwapOnly(),
             D.Status().Known || D.Hw().CpuTemp > 0,
             own?.Present, own?.Leftover, own?.InUse, own?.CanAdd);
     }
@@ -472,6 +472,7 @@ public sealed partial class SettingsPage : ThemedPage
     // build-time values otherwise). Language drift = full rebuild (every label changes anyway);
     // theme drift = re-point the segment (Selected does not raise SelectedChanged, so no loop).
     private ToggleSwitch? _odToggle;   // the OverDrive switch on the Display card, null = not offered here
+    private SegControl? _fnSeg;         // which side the Fn key is on, null = the card is not here or names no side
     private void SyncExternal()
     {
         if (_uiLang != Lang.CurrentCode)
@@ -484,9 +485,19 @@ public sealed partial class SettingsPage : ThemedPage
         if (_refreshNow is { IsDisposed: false })
             _refreshNow.Text = Display.Current() > 0 ? Display.Current() + " Hz" : "-";
         _syncRefreshMan?.Invoke();
+        // the side the controller holds, also after a swap it did not take
+        if (_cur == SubSystem && _fnSeg is { IsDisposed: false } fns && D.FnLeft() is >= 0 and var left) fns.Selected = left == 1 ? 0 : 1;
         // OverDrive can change outside this page (MSI Center has the same switch)
-        if (_cur == SubPower && _odToggle is { IsDisposed: false } odt && D.OverDriveState() is >= 0 and var od && odt.Checked != (od == 1))
-            odt.Checked = od == 1;
+        if (_cur != SubPower) return;
+        int od = D.OverDriveState();
+        if ((od != -1) != (_odToggle != null))   // the row has to appear or go: the first reads failed, or the screen changed
+        {
+            if (_dispCard != null && _buildDisp != null) _dispCard = RebuildCard(_dispCard, _buildDisp);
+            return;
+        }
+        if (_odToggle is not { IsDisposed: false } odt) return;
+        if (odt.Enabled != (od >= 0)) odt.Enabled = od >= 0;   // a state that cannot be read keeps the row, greyed out
+        if (od >= 0 && odt.Checked != (od == 1)) odt.Checked = od == 1;
     }
 
     // (discussion #101) A new profile order touches four colour rows and a handful of lists.
@@ -1183,9 +1194,12 @@ public sealed partial class SettingsPage : ThemedPage
             // OverDrive of the built-in screen, only where the laptop and the panel have it; what it
             // does and what may be noticed is behind the "?"
             _odToggle = null;
-            if (D.OverDriveState() is >= 0 and var od)
+            if (D.OverDriveState() is not -1 and var od)
+            {
                 disp.AddRow(Lang.T("od_title"), _odToggle = Toggle(od == 1, v => D.SetOverDrive(v)),
                     new HelpDot { TextProvider = () => Lang.T("od_help") });
+                _odToggle.Enabled = od >= 0;
+            }
             return disp;
         }
         _buildDisp = BuildDisp;
@@ -1845,6 +1859,7 @@ public sealed partial class SettingsPage : ThemedPage
         }
 
         // Fn/Win key swap - EC-persisted layout switch (msi-ec fn_win_swap), only on mapped boards.
+        _fnSeg = null;
         if (D.FnLeft() >= 0)
         {
             var fnCard = new CardSection(Lang.T("fnswap_grp"), "");
@@ -1856,6 +1871,7 @@ public sealed partial class SettingsPage : ThemedPage
             var fnSeg = new SegControl(new[] { Lang.T("fnswap_left"), Lang.T("fnswap_right") },
                 D.FnLeft() == 1 ? 0 : 1) { Size = new Size(280, 34) };   // dpi-ok: SegControl's MinimumSize grows it to its labels
             fnSeg.SelectedChanged += i => D.SetFnLeft(i == 0);
+            _fnSeg = fnSeg;
             fnCard.AddRow(null, fnInfo);
             fnCard.AddRow(null, fnSeg);
             _gLeft[SubSystem].Add(fnCard);
@@ -2037,7 +2053,7 @@ public sealed partial class SettingsPage : ThemedPage
             // the custom crosshair picture rides inside the exported file (and only there)
             try { if (CrosshairPainter.HasImage) D.Settings.CrosshairImageBase64 = Convert.ToBase64String(File.ReadAllBytes(CrosshairPainter.ImagePath)); }
             catch { D.Settings.CrosshairImageBase64 = null; }
-            File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(D.Settings, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(dlg.FileName, D.Settings.ForExport());
         }
         catch (Exception ex)
         {

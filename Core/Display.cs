@@ -145,19 +145,39 @@ public static class Display
         var res = new Dictionary<string, MonitorIdentity>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint np, out uint nm) != 0 || np == 0) return res;
-            var paths = new PathInfo[np];
-            var modes = new ModeInfo[Math.Max(1u, nm)];
-            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return res;
-            for (int i = 0; i < np; i++)
+            foreach (var p in ActivePaths())
             {
-                if (SourceGdiName(paths[i].Source.AdapterId, paths[i].Source.Id) is not { } gdi || res.ContainsKey(gdi)) continue;
-                var (name, path) = TargetInfo(paths[i].Target.AdapterId, paths[i].Target.Id);
-                res[gdi] = new MonitorIdentity(name, path, BuiltIn(paths[i].Target.OutputTechnology));
+                if (SourceGdiName(p.Source.AdapterId, p.Source.Id) is not { } gdi || res.ContainsKey(gdi)) continue;
+                var (name, path) = TargetInfo(p.Target.AdapterId, p.Target.Id);
+                res[gdi] = new MonitorIdentity(name, path, BuiltIn(p.Target.OutputTechnology));
             }
         }
         catch { }
         return res;
+    }
+
+    /// <summary>The monitorDevicePath of every active built-in screen, also of one that shows the same
+    /// picture as another monitor (the two share a GDI name, so the list above names only one).</summary>
+    public static List<string> BuiltInPaths()
+    {
+        var res = new List<string>();
+        try
+        {
+            foreach (var p in ActivePaths())
+                if (BuiltIn(p.Target.OutputTechnology) && TargetInfo(p.Target.AdapterId, p.Target.Id).Path is { } path) res.Add(path);
+        }
+        catch { }
+        return res;
+    }
+
+    // What Windows drives right now, one entry per connected monitor; empty when it does not answer.
+    private static PathInfo[] ActivePaths()
+    {
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint np, out uint nm) != 0 || np == 0) return Array.Empty<PathInfo>();
+        var paths = new PathInfo[np];
+        var modes = new ModeInfo[Math.Max(1u, nm)];
+        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref np, paths, ref nm, modes, IntPtr.Zero) != 0) return Array.Empty<PathInfo>();
+        return paths[..(int)np];
     }
 
     private static bool BuiltIn(uint technology) => technology is OT_INTERNAL or OT_DP_EMBEDDED or OT_UDI_EMBEDDED or OT_LVDS;

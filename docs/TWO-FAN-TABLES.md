@@ -13,12 +13,13 @@ Every MSI laptop GhostDeck knows keeps **two fan-curve tables** in its controlle
 "Fan 1", driven by the CPU temperature, and one for "Fan 2", driven by the GPU temperature.
 That is true even on a laptop with **one physical fan** - the Cyborg 15 family, the Thin GF63 /
 Thin 15, the Modern 14 C12M, the Summit E14 Flip and the other models marked "(single fan)" in
-[SUPPORTED_MODELS.md](SUPPORTED_MODELS.md). On such a laptop the one fan listens to
-**both** tables and runs at whichever of the two asks for more.
+[SUPPORTED_MODELS.md](SUPPORTED_MODELS.md). On the two boards measured so far, both Cyborg 15, the
+one fan listens to **both** tables and runs at whichever of the two asks for more. The number of
+fans does not prove that rule on another model; the two-table test below does.
 
 MSI Center shows one slider on these laptops and writes it into table 1 only. Table 2 keeps its
 factory curve, whose lowest step is about 38 %. GhostDeck does the same by default. The
-consequence: however low you drag your curve, the fan never goes below what table 2 asks for
+consequence on a board that takes the higher table: however low you drag your curve, the fan never goes below what table 2 asks for
 at the current GPU temperature - on a Cyborg 15 that is roughly 2700 rpm at idle.
 
 ![One fan, two tables: the firmware follows the higher request](images/two_fan_tables_higher.svg)
@@ -110,6 +111,11 @@ Off by default. It appears on the Fan curve page, next to the curve switch, only
 whose entry is marked single-fan.
 
 ![The switch next to the curve switch, with the note it adds to the page](images/both_tables_switch.png)
+
+While it is off, a note above the graph says that your curve goes into the first table and names the
+switch, for a fan that runs faster than the curve shows:
+
+![The note above the graph on a single-fan laptop, with the switch off](images/single_fan_note.png)
 
 Before it goes on, a card explains four things: how the writes have been done until now, what
 changes, what it means for the fan, and that you turn it on at your own risk.

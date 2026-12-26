@@ -869,12 +869,12 @@ public static class Cli
                     }
                     if (cmd.Arg == "toggle")
                     {
-                        Ec.SetFnLeft(fs, !Ec.GetFnLeft(fs));
+                        if (!Ec.SwapFnWin(fs.Addr)) { Console.WriteLine("the laptop did not take the swap"); return 1; }
                         ChangeLog.Add(ChangeSource.Cli, "Fn and Win: swapped");
                         Console.WriteLine("fn and win: swapped");
                         return 0;
                     }
-                    Ec.SetFnLeft(fs, cmd.Arg == "left");
+                    if (!Ec.SetFnLeft(fs, cmd.Arg == "left")) { Console.WriteLine("the laptop did not take the swap"); return 1; }
                     ChangeLog.Add(ChangeSource.Cli, $"Fn key: {cmd.Arg}");
                     Console.WriteLine($"fn key: {cmd.Arg}");
                     return 0;

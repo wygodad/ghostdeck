@@ -861,8 +861,10 @@ public static class Ec
     // two bits ever change. Which panels: PanelOverDrive.
     private const byte OverDriveAddr = 0x2E, OverDriveCapAddr = 0x2F, OverDriveMask = 0x10, OverDriveHighMask = 0x20;
 
-    public static bool GetOverDriveSupported() => (ReadByte(OverDriveCapAddr) & OverDriveMask) != 0;
-    public static bool GetOverDrive() => (ReadByte(OverDriveAddr) & OverDriveMask) != 0;
+    // 0xFF is not a state of either byte but a read that found nothing: null, neither yes nor no
+    public static bool? GetOverDriveSupported() => Bit4(ReadByte(OverDriveCapAddr));
+    public static bool? GetOverDrive() => Bit4(ReadByte(OverDriveAddr));
+    private static bool? Bit4(byte v) => v == 0xFF ? null : (v & OverDriveMask) != 0;
 
     /// <summary>Writes the switch and reads it back. False = the controller did not take it. Switching on
     /// also sets the panel group's strength bit, as MSI's software does; switching off leaves it.</summary>
@@ -871,12 +873,13 @@ public static class Ec
         lock (_wmiLock)
         {
             byte cur = ReadFresh(OverDriveAddr);
-            if (cur == 0xFF) return false;   // not a state of this byte, a read that found nothing
+            if (cur == 0xFF) return false;   // a read that found nothing
             byte touched = on ? (byte)(OverDriveMask | OverDriveHighMask) : OverDriveMask;
             byte bits = on ? (byte)(OverDriveMask | (high ? OverDriveHighMask : 0)) : (byte)0;
             byte next = (byte)((cur & ~touched) | bits);
             if (next != cur) WriteRaw(OverDriveAddr, next);
-            return ((ReadFresh(OverDriveAddr) ^ next) & touched) == 0;
+            byte back = ReadFresh(OverDriveAddr);
+            return back != 0xFF && ((back ^ next) & touched) == 0;
         }
     }
 
@@ -888,8 +891,16 @@ public static class Ec
     public static bool GetFnLeft((byte Addr, bool Invert) fs) =>
         !(((ReadByte(fs.Addr) & FnWinSwapMask) != 0) ^ fs.Invert);
 
-    public static void SetFnLeft((byte Addr, bool Invert) fs, bool left) =>
-        SetMaskedBit(fs.Addr, FnWinSwapMask, !left ^ fs.Invert);
+    /// <summary>Puts the Fn key on the named side and reads the bit back. False = the controller did not take it.</summary>
+    public static bool SetFnLeft((byte Addr, bool Invert) fs, bool left)
+    {
+        bool bit = !left ^ fs.Invert;
+        lock (_wmiLock)
+        {
+            SetMaskedBit(fs.Addr, FnWinSwapMask, bit);
+            return ((ReadFresh(fs.Addr) & FnWinSwapMask) != 0) == bit;
+        }
+    }
 
     /// <summary>Fn and Windows change places, whichever side each is on now: flips the bit and reads it
     /// back. False = the register did not take it (a board that has no such switch).</summary>

@@ -18,7 +18,8 @@ public static class Diagnostics
         string? id = PanelOverDrive.PanelId();
         string line = $"Built-in screen: {id ?? "not active"}   OverDrive panel group: {PanelOverDrive.GroupOf(id)}";
         if (Ec.OnBackupPath) return line;
-        try { return line + $"   laptop: {(Ec.GetOverDriveSupported() ? "supported" : "not supported")}, {(Ec.GetOverDrive() ? "on" : "off")}"; }
+        static string Say(bool? v, string yes, string no) => v is { } b ? b ? yes : no : "not read";
+        try { return line + $"   laptop: {Say(Ec.GetOverDriveSupported(), "supported", "not supported")}, {Say(Ec.GetOverDrive(), "on", "off")}"; }
         catch { return line; }
     }
 

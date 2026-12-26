@@ -53,7 +53,7 @@ public sealed class MainDeps
     public required Action<bool> SetFnLeft { get; init; }
     public required Func<bool> FnSwapOnly { get; init; }           // the side is not on record for this board: offer a plain swap
     public required Action SwapFnWin { get; init; }
-    public required Func<int> OverDriveState { get; init; }        // built-in screen: 1 = on, 0 = off, -1 = no support
+    public required Func<int> OverDriveState { get; init; }        // built-in screen: 1 = on, 0 = off, -1 = not offered here, -2 = offered, but the state cannot be read now
     public required Action<bool> SetOverDrive { get; init; }
     public required Func<bool> WinLockOn { get; init; }            // software Windows-key lock (hook)
     public required Action<bool> SetWinLock { get; init; }

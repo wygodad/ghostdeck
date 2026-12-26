@@ -922,7 +922,7 @@ public static class Devices
         // scenario) matches StdRecipes on the three main profiles: shift 0xD2 C1/C1/C4, fan
         // 0xD4 1D/0D/0D with a true Silent 0x1D. The Super Battery column of that capture holds MSI
         // Center's Manual mode, not eco: shift 0xC6 with the two CPU power limits at 0x50/0x51 =
-        // 4B/4B (75 W each, that mode's defaults); the second owner's (#234) reads C6 too. The
+        // 4B/4B (75 W each, that mode's defaults). The
         // recipe is the family eco, 0xC2 + 0xEB=0F: the Vector GP68 HX 13V on the same MS-15M1
         // board has it in its capture (#262, MSI Center 2.0.48), and msi-ec lists it for this
         // firmware. No eco capture from this firmware itself yet. The power test covers the three
