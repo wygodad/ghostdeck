@@ -12,6 +12,16 @@ namespace GhostDeck;
 /// </summary>
 public static class Diagnostics
 {
+    // the panel's identifier (a model, not a serial number) decides whether the OverDrive switch is offered
+    private static string OverDriveLine()
+    {
+        string? id = PanelOverDrive.PanelId();
+        string line = $"Built-in screen: {id ?? "not active"}   OverDrive panel group: {PanelOverDrive.GroupOf(id)}";
+        if (Ec.OnBackupPath) return line;
+        try { return line + $"   laptop: {(Ec.GetOverDriveSupported() ? "supported" : "not supported")}, {(Ec.GetOverDrive() ? "on" : "off")}"; }
+        catch { return line; }
+    }
+
     /// <summary>Write the package to <paramref name="path"/>. Throws on an IO failure.</summary>
     public static void Save(string path, string appVersion, string firmware, string model, string tier)
     {
@@ -24,6 +34,7 @@ public static class Diagnostics
         sb.AppendLine($"Detected model: {model}   Tier: {tier}");
         if (Ec.OnBackupPath) sb.AppendLine("EC path: backup WMI path (data blocks), read-only in this build");
         sb.AppendLine($"Windows: {Environment.OSVersion.VersionString}   64-bit: {Environment.Is64BitOperatingSystem}");
+        sb.AppendLine(OverDriveLine());
         sb.AppendLine(TrueColor.DiagLine());   // roadmap #119: version, path, running, recorded profile, exe hash (triage only)
         sb.AppendLine();
         sb.AppendLine("Contents: ec-dump.txt (read-only EC snapshot, or the exact error it produced),");

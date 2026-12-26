@@ -108,6 +108,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   @ling2e) - the data-block layout from the owner's report; profile switching unlocks once the path test passes.
 - **Vector 17 HX A14VHG** (`17S1IMS2`, model database 20270131, [#470](../../issues/470), thanks @Switchering) - the name
   added to the tested Raider GE78 HX 14VHG; the owner's capture matches Silent, Balanced and Extreme.
+- **OverDrive switch for the built-in screen** - Settings → Power → *Display*, on laptops whose controller and screen both
+  have the function. OverDrive makes the pixels change colour faster, so moving things leave less of a blurry trail; the "?"
+  next to the switch explains it, including the thin edge that fast movement can get on some screens. GhostDeck changes
+  nothing until you move the switch; after that your choice is set again when it starts and after sleep. The diagnostic
+  package now names the built-in screen's model ([TECHNICAL.md §94](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
 - **Fn and Windows key swap on 22 more firmware versions** - on models where it is not on record which side each key is on,
   Settings → System → *Keyboard layout* now has one button, *Swap Fn and Windows*. Press it again to swap them back. From a
   command line: `--fnswap toggle` ([TECHNICAL.md §47](docs/TECHNICAL.md)).

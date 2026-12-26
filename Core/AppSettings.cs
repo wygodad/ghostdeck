@@ -363,6 +363,10 @@ public sealed class AppSettings
     // opt-in (#49): przywroc ostatnia AKTYWNA krzywa wentylatora po starcie/wznowieniu -
     // EC przy zimnym starcie wraca do fabrycznego trybu i gubi kazda wlasna krzywa
     public bool RestoreCurveOnResume { get; set; }
+    // OverDrive wbudowanego ekranu: null = nigdy nie ruszane (zostaje, co ustawil laptop albo MSI Center);
+    // inaczej wybor uzytkownika, ustawiany ponownie po starcie i wybudzeniu. Dotyczy TEGO ekranu, wiec
+    // nie wedruje z eksportem i importem ustawien.
+    public bool? PanelOverDriveOn { get; set; }
     // ostatnia aktywna krzywa - PUNKTY, nie nazwa presetu (pokrywa tez reczne krzywe z edytora)
     public bool CurveActive { get; set; }
     public string CurveName { get; set; } = "";                        // nazwa presetu do logu ("" = reczna z edytora)

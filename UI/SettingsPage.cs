@@ -236,7 +236,7 @@ public sealed partial class SettingsPage : ThemedPage
         var det = Devices.Detect(fw);
         var own = D.OwnSchema?.Invoke();   // the card of GhostDeck's own description: there or not, and which button
         return string.Join("|", det is { Tier: Tier.Experimental } ? det.MatchedPrefix(fw) : "",
-            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0, D.FnSwapOnly(),
+            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0, D.FnSwapOnly(), D.OverDriveState() >= 0,
             D.Status().Known || D.Hw().CpuTemp > 0,
             own?.Present, own?.Leftover, own?.InUse, own?.CanAdd);
     }
@@ -471,6 +471,7 @@ public sealed partial class SettingsPage : ThemedPage
     // the theme from the header moon button while this page exists (built controls keep their
     // build-time values otherwise). Language drift = full rebuild (every label changes anyway);
     // theme drift = re-point the segment (Selected does not raise SelectedChanged, so no loop).
+    private ToggleSwitch? _odToggle;   // the OverDrive switch on the Display card, null = not offered here
     private void SyncExternal()
     {
         if (_uiLang != Lang.CurrentCode)
@@ -483,6 +484,9 @@ public sealed partial class SettingsPage : ThemedPage
         if (_refreshNow is { IsDisposed: false })
             _refreshNow.Text = Display.Current() > 0 ? Display.Current() + " Hz" : "-";
         _syncRefreshMan?.Invoke();
+        // OverDrive can change outside this page (MSI Center has the same switch)
+        if (_cur == SubPower && _odToggle is { IsDisposed: false } odt && D.OverDriveState() is >= 0 and var od && odt.Checked != (od == 1))
+            odt.Checked = od == 1;
     }
 
     // (discussion #101) A new profile order touches four colour rows and a handful of lists.
@@ -1176,6 +1180,12 @@ public sealed partial class SettingsPage : ThemedPage
                 {
                     try { if (Hdr.Set(v)) ChangeLog.Add(ChangeSource.Panel, "HDR: " + Lang.T(v ? "st_on" : "st_off")); } catch { }
                 }));
+            // OverDrive of the built-in screen, only where the laptop and the panel have it; what it
+            // does and what may be noticed is behind the "?"
+            _odToggle = null;
+            if (D.OverDriveState() is >= 0 and var od)
+                disp.AddRow(Lang.T("od_title"), _odToggle = Toggle(od == 1, v => D.SetOverDrive(v)),
+                    new HelpDot { TextProvider = () => Lang.T("od_help") });
             return disp;
         }
         _buildDisp = BuildDisp;

@@ -394,6 +394,14 @@ leaves it out, together with the lines about games in the change history, the ga
 snapshot and every file path in the error log. The names you give your scenes and presets do go into the package, so do
 not name a scene after a game you want to keep to yourself. A settings file you export yourself does contain the list.
 
+## What does the OverDrive switch do? Why don't I see it?
+
+It makes the pixels of the laptop's built-in screen change colour faster, so moving things leave less of a blurry trail. On some screens fast movement then gets a thin bright or dark edge; if that bothers you, turn it off. It does not change the refresh rate or the FPS, and it does nothing on an external monitor. The switch is under Settings → Power → *Display* (from version 1.51).
+
+It is shown only when the laptop reports the function **and** its screen is one MSI's own software offers OverDrive for. The same model is sold with different screens, so one laptop can have the switch and another of the same name not. With the lid closed or the built-in screen switched off, the switch is not shown either.
+
+GhostDeck leaves OverDrive alone until you move the switch. After that it remembers your choice and sets it again when it starts and after sleep. MSI Center has its own switch and applies its own choice when it starts, so if you use both, set the same thing in both. Details: [TECHNICAL.md §94](TECHNICAL.md).
+
 ## Does GhostDeck switch MSI True Color profiles? (sRGB, Gamer, Movie, Anti-Blue, Office, AdobeRGB, Display P3)
 
 Yes, as an **experimental, opt-in** feature since 1.39 (Settings → System → *MSI True Color*). MSI Center used to switch the True Color profile together with its scenario; GhostDeck can do the same with a **scene field** (*MSI True Color: leave alone / sRGB / Gamer / Movie / Anti-Blue / Office / AdobeRGB / Display P3*), by hand on the Settings card, from the tray menu, with `GhostDeck.exe --truecolor movie` or `ghostdeck://truecolor/movie`.

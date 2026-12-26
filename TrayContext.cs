@@ -216,6 +216,7 @@ public sealed partial class TrayContext : ApplicationContext
             SetProfile(startProf, osd: false, ChangeSource.Restore, count: false);
         if (AutoWritable && _settings.AutoSwitchEnabled) ApplyForPower(_lastPower.Value, osd: false);
         TryRestoreCurve();   // (#49) after the profile settles; no-op unless opted in
+        TryRestoreOverDrive();
         ApplyRefreshForPower(_lastPower.Value);   // align the panel with the current power source once at start
 
         _poll.Tick += (_, _) => Poll();
@@ -2124,6 +2125,64 @@ public sealed partial class TrayContext : ApplicationContext
         }
     }
 
+    // ---------------- OverDrive of the built-in screen ----------------
+    // Offered when the controller says the laptop can do it AND the panel is on the list MSI's own
+    // software goes by (PanelOverDrive). GhostDeck never touches it until the user does; from then
+    // on it is set again after a start and after sleep, the way MSI Center does at every start.
+    private bool? _odCapable;      // 0x2F bit 4, null = not read yet (a failed read is asked again)
+    private bool _odSim = true;
+
+    private bool OverDriveCapable()
+    {
+        if (!Known || Ec.OnBackupPath || !Writable) return false;
+        if (_simulate) return true;
+        if (_odCapable is { } c) return c;
+        try { _odCapable = c = Ec.GetOverDriveSupported(); return c; } catch { return false; }
+    }
+
+    /// <summary>1 = on, 0 = off, -1 = this laptop or its screen has no OverDrive switch.</summary>
+    private int OverDriveState()
+    {
+        if (!OverDriveCapable() || PanelOverDrive.GroupOf(PanelOverDrive.PanelId()) == 0) return -1;
+        if (_simulate) return _odSim ? 1 : 0;
+        try { using (Ec.Shared(Ec.SharedMs)) return Ec.GetOverDrive() ? 1 : 0; } catch { return -1; }
+    }
+
+    private void SetOverDriveState(bool on, ChangeSource source)
+    {
+        int group = PanelOverDrive.GroupOf(PanelOverDrive.PanelId());
+        if (!OverDriveCapable() || group == 0) { ShowState(); return; }
+        try
+        {
+            if (_simulate) _odSim = on;
+            else if (!Ec.SetOverDrive(on, high: group == 2)) throw new InvalidOperationException(Lang.T("od_no_effect"));
+            if (_settings.PanelOverDriveOn != on) { _settings.PanelOverDriveOn = on; _settings.Save(); }
+            string read = "(simulate)";
+            if (!_simulate) { try { read = $"2E={Ec.ReadByte(0x2E):X2}"; } catch { read = Lang.T("log_read_fail"); } }
+            ChangeLog.Add(source, "OverDrive: " + Lang.T(on ? "st_on" : "st_off"), read);
+        }
+        catch (Exception ex)
+        {
+            _opError = ex.Message;
+            _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+        }
+        if (_main is { IsDisposed: false }) _main.RefreshActive();   // the switch shows what the controller holds, also after a failure
+    }
+
+    /// <summary>After a start and after sleep: the user's choice again, when the laptop came back with the other one.</summary>
+    private void TryRestoreOverDrive()
+    {
+        if (_settings.PanelOverDriveOn is not { } want || _simulate || !AutoWritable) return;
+        try
+        {
+            if (!OverDriveCapable() || PanelOverDrive.GroupOf(PanelOverDrive.PanelId()) == 0) return;
+            bool now;
+            using (Ec.Fresh()) now = Ec.GetOverDrive();
+            if (now != want) SetOverDriveState(want, ChangeSource.Restore);
+        }
+        catch { }   // best effort, like the curve: a refused write must not disturb the start
+    }
+
     // ---------------- touchpad ----------------
     // Device-level switch (CM devnode), independent of EC writability - works on any laptop.
     private void ToggleTouchpad()
@@ -3095,10 +3154,11 @@ public sealed partial class TrayContext : ApplicationContext
         bool wantCurve = _settings.RestoreCurveOnResume && _settings.CurveActive;   // (#49)
         bool wantSchedule = _settings.ScheduleEnabled;
         bool wantCharge = AppSettings.ChargeManaged(_settings.ChargeLimit);
+        bool wantOverDrive = _settings.PanelOverDriveOn != null;
         // Poll would otherwise run the schedule check ~3 s after wake - before the EC settled
         // and BEFORE the restore below, which would then overwrite the scheduled scene.
         _scheduleHoldUntil = Environment.TickCount64 + 8000;
-        if (!wantProfile && !wantCurve && !wantSchedule && !wantCharge) return;
+        if (!wantProfile && !wantCurve && !wantSchedule && !wantCharge && !wantOverDrive) return;
         var want = _profileBeforeSleep;
         int sets = _setsBeforeSleep;
         _ui?.Post(_ =>
@@ -3113,6 +3173,7 @@ public sealed partial class TrayContext : ApplicationContext
                 if (wantProfile && sets == _profileSets && AutoWritable && !_settings.AutoSwitchEnabled && want is { } w)
                     SetProfile(w, osd: true, ChangeSource.Restore, count: false);
                 TryRestoreCurve();   // after the profile, so its recipe can't overwrite the fan mode
+                TryRestoreOverDrive();
                 if (wantCharge) TryApplyChargeLimit();   // hibernation can drop the EC threshold; same byte again is harmless
                 if (!AutomationPaused) CheckSchedule();     // last, so a window crossed during sleep outranks the restore
             };
@@ -3597,6 +3658,8 @@ public sealed partial class TrayContext : ApplicationContext
         SetFnLeft = left => SetFnLeftState(left, ChangeSource.Panel),
         FnSwapOnly = () => _fnSwapOnly != 0 && Writable,
         SwapFnWin = () => SwapFnWin(ChangeSource.Panel),
+        OverDriveState = OverDriveState,
+        SetOverDrive = on => SetOverDriveState(on, ChangeSource.Panel),
         WinLockOn = () => _winLock.Enabled,
         SetWinLock = on => SetWinLockState(on, ChangeSource.Panel),
         TouchpadState = Touchpad.State,

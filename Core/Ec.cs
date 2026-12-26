@@ -856,6 +856,30 @@ public static class Ec
     public static bool GetWebcamBlock() => (ReadByte(WebcamBlockAddr) & WebcamMask) == 0;
     public static void SetWebcamBlock(bool blocked) => SetMaskedBit(WebcamBlockAddr, WebcamMask, !blocked);
 
+    // Panel OverDrive: 0x2E bit 4 = on, bit 5 = which of the two strengths the panel takes;
+    // 0x2F bit 4 = the laptop can do it. 0x2E is the byte of the camera switch, so only these
+    // two bits ever change. Which panels: PanelOverDrive.
+    private const byte OverDriveAddr = 0x2E, OverDriveCapAddr = 0x2F, OverDriveMask = 0x10, OverDriveHighMask = 0x20;
+
+    public static bool GetOverDriveSupported() => (ReadByte(OverDriveCapAddr) & OverDriveMask) != 0;
+    public static bool GetOverDrive() => (ReadByte(OverDriveAddr) & OverDriveMask) != 0;
+
+    /// <summary>Writes the switch and reads it back. False = the controller did not take it. Switching on
+    /// also sets the panel group's strength bit, as MSI's software does; switching off leaves it.</summary>
+    public static bool SetOverDrive(bool on, bool high)
+    {
+        lock (_wmiLock)
+        {
+            byte cur = ReadFresh(OverDriveAddr);
+            if (cur == 0xFF) return false;   // not a state of this byte, a read that found nothing
+            byte touched = on ? (byte)(OverDriveMask | OverDriveHighMask) : OverDriveMask;
+            byte bits = on ? (byte)(OverDriveMask | (high ? OverDriveHighMask : 0)) : (byte)0;
+            byte next = (byte)((cur & ~touched) | bits);
+            if (next != cur) WriteRaw(OverDriveAddr, next);
+            return ((ReadFresh(OverDriveAddr) ^ next) & touched) == 0;
+        }
+    }
+
     // Fn/Windows key swap, msi-ec fn_win_swap: bit 4 at a per-family address with a per-family
     // direction invert (Devices.FnWinSwapFor). Normalized like msi-ec's fn_key attribute:
     // fn-left = !(raw bit ^ invert). Persisted by the EC itself, survives reboots.

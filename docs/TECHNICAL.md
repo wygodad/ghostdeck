@@ -301,9 +301,9 @@ are the modern layout's):
 | Byte | Meaning | In GhostDeck |
 |---|---|---|
 | `0x2E` bit 1 | camera switch | written by the webcam switch |
-| `0x2E` bit 4 | display OverDrive on / off | not used |
+| `0x2E` bit 4, bit 5 | display OverDrive on / off, and which of two strengths the panel takes (§94) | written by the OverDrive switch |
 | `0x2F` bit 1 | MSI Center reads it as "this board has a camera switch"; GhostDeck reads 0 as "camera blocked". 0 in every capture from `15M1IMS2`, `15M2IMS2`, `17S1IMS2`, `17S2IMS2` and `1594EMS1`; it also differs between firmware versions of one board (`1841EMS1`) | read and written by the camera block |
-| `0x2F` bit 4 | the panel supports OverDrive | not used |
+| `0x2F` bit 4 | the laptop supports OverDrive (§94) | read |
 | `0x50`, `0x51` | Manual mode (`0xD2 = C6`): CPU limits PL1 and PL2 in watts | not used |
 | `0x60`, `0x61` | Manual mode on `1824EMS1` / `15M3EMS1`: GPU Dynamic Boost (bit 7 + watts, `99` = 25 W) and GPU temperature target (`57` = 87 C) | not used |
 | `0xD9` bit 3 | the board offers Manual limits: set on `15M1IMS2`, `15M2IMS2`, `15M3EMS1`, `17S1IMS2`, `17S2IMS2`, `1824EMS1`, `2651EMS1`, `2653EMS1`; clear on `15M1IMS1`, `15M2IMS1`, `17S1IMS1`, `17S2IMS1` | not used |
@@ -513,6 +513,20 @@ power limits; they sit in `0x50` and `0x51` in watts, and the mode's defaults ar
 (`4B`/`4B`). MSI Center offers it only on some boards. A capture whose Super Battery column reads
 `C6` with `4B`/`4B` shows that mode (`15M1IMS2`, #104; `17S1IMS2`, #470) and says nothing about eco,
 which stays `0xC2`.
+
+GhostDeck does not offer the mode. Measured on 2026-12-26 on `17S1IMS1.114` (Raider GE78HX 13V, a
+board whose `0xD9` bit 3 is clear) with all CPU threads loaded: the controller stores `C6` and both
+limits and keeps them, but the CPU does not follow them.
+
+| State | `0xD2` | `0x50` / `0x51` | Average CPU package power |
+|---|---|---|---|
+| Balanced, before | `C1` | - | 117.6 W |
+| Manual, 55 / 55 W | `C6` | `37` / `37` | 107.2 W |
+| Manual, 75 / 75 W | `C6` | `4B` / `4B` | 105.0 W |
+| Balanced, after | `C1` | - | 104.1 W |
+
+MSI Center was running during the test; the mode and the limits were still in place at the end of
+each step. Whether the limits act on a board with bit 3 set has not been measured.
 
 Practical rule when a new per-scenario dump arrives: if the Super Battery column shows
 `0xEB=00`, the entry's eco recipe drops the limiter write; a single per-scenario dump is
@@ -6490,3 +6504,49 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
 - **Code:** `Core/OwnSchema.cs`; `Ec.UseOwnClasses` and `Ec.ProbeFirmwareWithOwn`;
   `TrayContext.StartOwnSchema`, `ProbeAgain`, `AddOwnSchema`, `RemoveOwnSchema`;
   `Cli.RunWmiDescription`; the test switch `--own-wmi-only`.
+
+## 94. OverDrive of the built-in screen (v1.51)
+
+Settings → Power → *Display* has a switch, *OverDrive (less blur in motion)*, on laptops whose
+controller and panel both have the function. OverDrive drives the pixels harder during a colour
+change, so they reach the new colour sooner and a moving edge leaves less of a trail. On some
+panels the pixel overshoots, which shows as a thin bright or dark edge around fast movement. The
+"?" next to the label says this in the app, in all 15 languages.
+
+**The registers** (modern layout, same meaning on every board seen):
+
+| Byte | Bit | Meaning |
+|---|---|---|
+| `0x2F` | 4 | the laptop supports OverDrive |
+| `0x2E` | 4 | OverDrive on |
+| `0x2E` | 5 | which of two strengths the panel takes |
+
+`0x2E` bit 1 is the camera switch, so the write is a
+read-modify-write under the EC lock (`Ec.SetOverDrive`) and is read back; a controller that did
+not take it is reported and the switch returns to what the controller holds.
+
+**When the switch is shown.** All of these:
+
+- the model is recognised, writing is allowed, and the laptop is on the method interface (the
+  backup path of §81 has no slot for these bytes);
+- `0x2F` bit 4 is set. In our captures it is set on every capture of 40 boards, and on some
+  captures only of `1833EMS1`, `15M3EMS1`, `1824EMS1` and `15MMIMS1`, because one board ships with
+  different panels;
+- the built-in screen is active and its identifier (the second part of Windows' monitor path,
+  for example `AUO84A6`) is on the list in `Core/PanelOverDrive.cs`. These are the 76 panels MSI's
+  own software offers the function for, in two groups: 60 with bit 5 clear, 16 with bit 5 set. A
+  panel that is not listed gets no switch, as with MSI's software.
+
+**What is written, and when.** Nothing until the user moves the switch. Switching on writes bit 4
+and the panel group's bit 5, as MSI's software does; switching off clears bit 4 only. The choice is
+kept in `settings.json` (`PanelOverDriveOn`, absent until then), and is written again when GhostDeck
+starts and six seconds after the laptop wakes, only if the controller holds the other state. It
+describes one screen, so it does not travel with exported settings. MSI Center has its own switch
+and applies its own choice when it starts (on, unless turned off there); GhostDeck does not fight
+it, and the switch on the page follows what the controller holds.
+
+The diagnostic package names the panel's identifier (a model number, not a serial number), its
+group and both flags, so a laptop whose panel is missing from the list can be recognised from it.
+
+Not measured: whether the setting survives a restart or sleep by itself, and the difference in
+pixel response time.

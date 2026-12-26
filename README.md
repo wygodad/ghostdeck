@@ -63,6 +63,7 @@ Built because **MSI Center 2.0 removed the _Silent_ profile**. This app talks to
 - 🔁 **Fn / Windows key swap** - swap the two keys **in hardware** on boards where msi-ec documents the `fn_win_swap` register (163 firmware prefixes): pick the side the Fn key sits on in Settings → System or with `--fnswap left|right`; on supported models where the sides are not on record there is one *Swap Fn and Windows* button (`--fnswap toggle`); the setting lives in the EC itself, so it survives reboots
 - 🚫 **Windows-key lock** - block both Win keys while gaming so the Start menu never steals focus: a brick on Scenarios, a scene field, a hotkey shipped as `Ctrl+Alt+F8` (off by default) and `--winlock on|off`. Software hook, works on **any** laptop; fine print: Win+L is blocked too while active, Ctrl+Alt+Del never is, and a **panic reset always unlocks**
 - ☀️ **Screen brightness in scenes & CLI** - the internal panel's brightness as a scene field (Gaming 80 % · Work 45 % · Travel 25 %) or `--brightness <0-100>`; driver-free Windows WMI, works on any laptop (external monitors excluded)
+- 🎞️ **OverDrive switch** - less blur behind moving things on the built-in screen, in Settings → Power → *Display*, on laptops and screens that have it; your choice is set again after a restart and after sleep ([FAQ](docs/FAQ.md))
 - 🌈 **HDR in scenes & CLI** - switch HDR on for games and films and off for work, automatically as part of a scene or with `--hdr on|off` (Windows DisplayConfig API; shown only on HDR-capable displays)
 - 🖱️ **Touchpad switch** - turn the precision touchpad off for gaming from a scene, a brick, a hotkey (`Ctrl+Alt+F9`, off by default) or `--touchpad on|off` - device-level, works on any laptop; the hotkey and a **panic reset always re-enable it**
 - 🎤 **Microphone switch** - mute and unmute the default Windows recording device for every app at once: a brick on Scenarios, a hotkey (`Ctrl+Alt+F11`, off by default) and `--mic on|off`. It is the Windows mute flag itself, so it follows a mute made elsewhere and works on **any** laptop; when Windows uses a separate device for calls, that one is muted too
@@ -136,6 +137,7 @@ GhostDeck is a small, focused tool - it deliberately does one thing (power/fan p
 | CPU / GPU temperature in the notification area | ❌ | ✅ *(opt-in, own thresholds + colours)* |
 | Keyboard-backlight level (EC register) | ✅ | ✅ *(supported single-colour models)* |
 | Webcam switch + hard camera block | ✅ *(switch)* | ✅ *(switch + firmware-level block)* |
+| Panel OverDrive (less blur in motion) | ✅ | ✅ *(same laptops and screens)* |
 | Screen brightness as part of a scene | ❌ | ✅ |
 | Time-based scene schedule (work hours / nights / weekends) | ❌ | ✅ |
 | Battery-level rules (below X % / above Y %) | ❌ | ✅ |
