@@ -108,6 +108,11 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   @ling2e) - the data-block layout from the owner's report; profile switching unlocks once the path test passes.
 - **Vector 17 HX A14VHG** (`17S1IMS2`, model database 20270131, [#470](../../issues/470), thanks @Switchering) - the name
   added to the tested Raider GE78 HX 14VHG; the owner's capture matches Silent, Balanced and Extreme.
+- **17 more models marked as single-fan** (model database 20270201) - MSI Center lists them with one fan, and on the five
+  with a capture on record only one tachometer reads. The Fan curve page now shows one graph for them instead of two and
+  writes table 1, as MSI Center does; the *Write to both fan tables* switch is available there. Firmware: `13Q2EMS1`,
+  `13Q3EMS1`, `14C4EMS1`, `14C6EMS1`, `14D2EMS1`, `14D3EMS1`, `14P1IMS1`, `14P1IWS1`, `15A1EMS1`, `15A3EMS1`, `15H1IMS1`,
+  `15H3IMS1`, `15QLIMS1`, `16R6EMS1`, `16R7IMS1`, `16RKIMS1`, `16RKIMS2`.
 
 ## [1.50.0] - 2026-12-23
 

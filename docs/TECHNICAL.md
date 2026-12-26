@@ -4713,7 +4713,9 @@ Every board on record carries two fan-curve tables in its controller - temperatu
 for Fan 1 (CPU, `0x6A`-`0x70` / `0x72`-`0x78` on the modern layout) and for Fan 2 (GPU,
 `0x82`-`0x88` / `0x8A`-`0x90`) - whether or not the chassis has two fans. The Cyborg 15 family
 (`15K1IMS1`, `15K2EMS1`, `15Q3EMS1`, `15T1EMS1`) has one fan; so do the Thin GF63 12VE, Thin 15
-B12, Modern 14 C12M and Summit E14 Flip entries. Those entries carry `SingleFan = true`: the
+B12, Modern 14 C12M and Summit E14 Flip entries, and from model database 20270201 seventeen more
+that MSI Center lists with one fan (named in the CHANGELOG; on the five with a capture on record
+only one tachometer reads). Those entries carry `SingleFan = true`: the
 editor shows one curve and the normal writes (Apply, the sweep) go to the Fan 1 tables only,
 which is what MSI Center's single slider does on the same boards (#293: on 2.0.74 the slider's
 values land at `0x72`, the Fan 2 table stays at its factory `38 40 45 54 60 68 78`; #282 and

@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270131;
+    public const int DataVersion = 20270201;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -633,7 +633,7 @@ public static class Devices
         //   the test curve byte for byte at 0x72 / 0x8A. Its dump again shows 0xC9 live (E2) and
         //   0xCB = 00, as in #118.
         new() { Name = "MSI GF63 Thin 11UC / 11SC", FirmwarePrefixes = new[] { "16R6EMS1" }, Tier = Tier.Tested,
-                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurveVerified with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Qaron-makaron, SrBeans, boudywho", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/30",
                 CreditIssues = Issues("Qaron-makaron:30; SrBeans:118; boudywho:407") },
 
@@ -1095,11 +1095,11 @@ public static class Devices
         // so ModernCurve here is still a read-only preview (Verified=false) until eyeballed against MSI Center.
         new() { Name = "MSI Summit E13 Flip A12MT",         FirmwarePrefixes = new[] { "13P3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Summit 13 AI+ Evo A2VM",        FirmwarePrefixes = new[] { "13P5EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige 13 AI Evo A1MG",       FirmwarePrefixes = new[] { "13Q2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige 13 AI+ Evo A2VMG",     FirmwarePrefixes = new[] { "13Q3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige 14 A11SCX",            FirmwarePrefixes = new[] { "14C4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Prestige 14 Evo A12M",          FirmwarePrefixes = new[] { "14C6EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Modern 14 B11M",                FirmwarePrefixes = new[] { "14D2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Prestige 13 AI Evo A1MG",       FirmwarePrefixes = new[] { "13Q2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Prestige 13 AI+ Evo A2VMG",     FirmwarePrefixes = new[] { "13Q3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Prestige 14 A11SCX",            FirmwarePrefixes = new[] { "14C4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Prestige 14 Evo A12M",          FirmwarePrefixes = new[] { "14C6EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Modern 14 B11M",                FirmwarePrefixes = new[] { "14D2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Modern 14 B11MOU (14D3EMS1) - the vendor's high-performance tile writes shift
         // 0xD2 = C0, not the family's C4: two independent per-scenario captures from the
         // owner's machine agree (issue #170, MSI Center Pro 2.1.42, firmware .116 - the Pro
@@ -1109,7 +1109,7 @@ public static class Devices
         // holds a vendor flag in bit 7 on this board (80/8F), which the masked 0xEB write
         // preserves. His power test could not be scored (20% baseline drift) - promotion
         // awaits a readable run.
-        new() { Name = "MSI Modern 14 B11MOU",              FirmwarePrefixes = new[] { "14D3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve,
+        new() { Name = "MSI Modern 14 B11MOU",              FirmwarePrefixes = new[] { "14D3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true },
                 ShiftTurboValue = 0xC0,
                 Recipes = new()
                 {
@@ -1185,7 +1185,7 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "gkyrios", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/156",
                 CreditIssues = Issues("gkyrios:156,157,158") },
-        new() { Name = "MSI Cyborg 14 A13VF",               FirmwarePrefixes = new[] { "14P1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Cyborg 14 A13VF",               FirmwarePrefixes = new[] { "14P1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Creator M14 A13VE (14P1IWS1) - the Creator build of the SAME board as the Cyborg 14
         // above: its BIOS is E14P1IMS, and msi-ec carries the sibling prefix 14P1IMS1 in
         // CONF_G2_3, whose map is byte-identical to what StdRecipes writes here (shift 0xD2
@@ -1209,7 +1209,7 @@ public static class Devices
         // load (CPU pinned at ~2457 MHz throughout); likely a shared package budget on this
         // thin 14" chassis, so C4 is kept as the recipe and the equality is just recorded here.
         new() { Name = "MSI Creator M14 A13VE",             FirmwarePrefixes = new[] { "14P1IWS1" }, Tier = Tier.Tested,
-                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "otherpartsoftheworld-spec", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/91",
                 CreditIssues = Issues("otherpartsoftheworld-spec:91") },
         new() { Name = "MSI Venture 14 AI A2HMG",           FirmwarePrefixes = new[] { "14Q2EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
@@ -1433,7 +1433,7 @@ public static class Devices
                 CreditIssues = Issues("Khamigen:425") },
         // Prestige 16 AI Evo B1MG (15A1EMS1) - owner's capture (issue #261, MSI Center 2.0.74 without a
         // real Silent) matches the recipes in Balanced, Extreme and Super Battery.
-        new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+        new() { Name = "MSI Prestige 16 AI Evo B1MG",       FirmwarePrefixes = new[] { "15A1EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Jasper0122333", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/261",
                 CreditIssues = Issues("Jasper0122333:261") },
         // Prestige 16 AI Studio B1VFG (15A2EMS1, board MS-15A2) - owner-verified by measurement
@@ -1459,7 +1459,7 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "halexys, u9328009", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/237",
                 CreditIssues = Issues("halexys:237; u9328009:289") },
-        new() { Name = "MSI Prestige 16 AI+ Evo B2VMG",     FirmwarePrefixes = new[] { "15A3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Prestige 16 AI+ Evo B2VMG",     FirmwarePrefixes = new[] { "15A3EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Prestige 16 AI+ MercedesAMG B2VMG (15A3EBA1) - msi-ec import from the weekly diff (#359):
         // upstream lists it in CONF_G2_3 next to the Evo above (same MS-15A3 board, its own EC
         // line), so it takes the same recipes, curve layout and family maps.
@@ -1548,7 +1548,7 @@ public static class Devices
                 CreditIssues = Issues("Sagajaz:199; Fleishmann83:399") },
         new() { Name = "MSI Stealth A16 Mercedes AMG AI+ A3XWGG", FirmwarePrefixes = new[] { "15FMIBA1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI CreatorPro Z16HXStudio B13VJTO / B13VKTO", FirmwarePrefixes = new[] { "15G2EWS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Modern 15 B13M",                FirmwarePrefixes = new[] { "15H1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Modern 15 B13M",                FirmwarePrefixes = new[] { "15H1IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Modern 15 B12HW",               FirmwarePrefixes = new[] { "15H2IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Modern 15 B11M (15H3IMS1) - a prefix absent from msi-ec, from one owner's reports (issues
         // #300-#302, rock3tup, firmware .105, MSI Center Pro 2.1.42, a build from source carrying
@@ -1561,7 +1561,7 @@ public static class Devices
         //   RPM: wide-tach 16-bit pair 0xC8:0xC9 - the curve capture reads 01:40 (~1490 rpm), a
         //   high byte a single-byte scheme never sets; 0xCA:0xCB read 00:00 (no discrete GPU).
         new() { Name = "MSI Modern 15 B11M",                FirmwarePrefixes = new[] { "15H3IMS1" }, Tier = Tier.Experimental,
-                CpuRpmAddr16 = 0xC8, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                CpuRpmAddr16 = 0xC8, FanCurve = ModernCurveVerified with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "rock3tup", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/302",
                 CreditIssues = Issues("rock3tup:300,301,302") },
         new() { Name = "MSI Modern 15 H B13M",              FirmwarePrefixes = new[] { "15H4IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
@@ -1634,7 +1634,7 @@ public static class Devices
         //   capture set and the run's starting state), the no-0xEB pattern (TECHNICAL 17).
         //   Tachometers read 00 in every capture - RPM stays off.
         new() { Name = "MSI Cyborg A15 AI B2HWGKG / B2HWEKG", FirmwarePrefixes = new[] { "15QLIMS1" }, Tier = Tier.Tested,
-                FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
+                FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "ondrapa150", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/198",
                 CreditIssues = Issues("ondrapa150:198") },
         // Cyborg 15 C13WEO (15T1EMS1, board MS-15T1) - NEW prefix, absent from msi-ec; added
@@ -1730,7 +1730,7 @@ public static class Devices
                 Credit = "Xakson, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/228",
                 CreditIssues = Issues("Xakson:228,229; AiM-lab-owl:391,393,395,424") },
         new() { Name = "MSI GV62 8RD",                      FirmwarePrefixes = new[] { "16JFEMS1" }, Tier = Tier.Experimental, ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null) },
-        new() { Name = "MSI Thin GF63 12HW",                FirmwarePrefixes = new[] { "16R7IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Thin GF63 12HW",                FirmwarePrefixes = new[] { "16R7IMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         // Thin 15 B12UCX / B12VE (16R8IMS2) - fan curve VERIFIED (issue #111): the test curve sits
         // byte-for-byte at the shipped 0x72; the GPU part was not written, the same signature as
         // the sibling 16R8IMS1 (Thin GF63 12VE) on the same MS-16R8 board, and teardown videos of
@@ -1754,8 +1754,8 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, FanCurve = ModernCurveVerified with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "arcfybr, pushtamper-nice, skinthread", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/111",
                 CreditIssues = Issues("arcfybr:110,111,112,159; pushtamper-nice:162; skinthread:271") },
-        new() { Name = "MSI Thin A15 B7VF",                 FirmwarePrefixes = new[] { "16RKIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
-        new() { Name = "MSI Thin A15 B7VF",                 FirmwarePrefixes = new[] { "16RKIMS2" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Thin A15 B7VF",                 FirmwarePrefixes = new[] { "16RKIMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
+        new() { Name = "MSI Thin A15 B7VF",                 FirmwarePrefixes = new[] { "16RKIMS2" }, Tier = Tier.Experimental, FanCurve = ModernCurve with { SingleFan = true }, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Prestige 15 A11SCX",            FirmwarePrefixes = new[] { "16S6EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI Prestige 15 A12SC / A12UC",     FirmwarePrefixes = new[] { "16S8EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },
         new() { Name = "MSI GS66 Stealth 11UE / 11UG",      FirmwarePrefixes = new[] { "16V4EMS1" }, Tier = Tier.Experimental, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB) },

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270131,
+  "dataVersion": 20270201,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -543,7 +543,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": true,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "Qaron-makaron, SrBeans, boudywho",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/30",
@@ -1896,7 +1896,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -1936,7 +1936,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -1976,7 +1976,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -2016,7 +2016,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -2056,7 +2056,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -2097,7 +2097,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "userman21-d",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/170",
@@ -2434,7 +2434,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -2476,7 +2476,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "otherpartsoftheworld-spec",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/91",
@@ -3525,7 +3525,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "Jasper0122333",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/261",
@@ -3627,7 +3627,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -4148,7 +4148,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -4229,7 +4229,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": true,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "rock3tup",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/302",
@@ -4503,7 +4503,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "credit": "ondrapa150",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/198",
@@ -4690,7 +4690,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -4789,7 +4789,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
@@ -4829,7 +4829,7 @@
         "gpuSpeedBase": "0x8A",
         "points": 6,
         "verified": false,
-        "singleFan": false
+        "singleFan": true
       },
       "added": "2026-06-29",
       "recipes": {
