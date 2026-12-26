@@ -369,6 +369,17 @@ public static class Devices
         return map.TryGetValue(FwPrefix(firmware), out var v) ? v : null;
     }
 
+    /// <summary>
+    /// The Fn/Win swap register of a board that is NOT in the map above: the bit is where the rest of
+    /// its family has it (0xE8 on the 0xD2 layout, 0xBF on the 0xF2 one), only which value means "Fn on
+    /// the left" is not on record. So the app offers a plain swap there and names no side. 0 = the board
+    /// is in the map (use FnWinSwapFor), or its layout is neither of the two.
+    /// </summary>
+    public static byte FnWinSwapAddrOnly(DeviceProfile? dev, string firmware) =>
+        dev == null || FnWinSwapFor(firmware) != null ? (byte)0
+        : dev.ShiftMode == 0xD2 ? (byte)0xE8
+        : dev.ShiftMode == 0xF2 ? (byte)0xBF : (byte)0;
+
     // "login:1,2; other:3" -> ordered map (the Credit order is kept for display and the dump)
     private static IReadOnlyDictionary<string, int[]> Issues(string spec)
     {

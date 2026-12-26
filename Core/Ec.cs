@@ -867,6 +867,18 @@ public static class Ec
     public static void SetFnLeft((byte Addr, bool Invert) fs, bool left) =>
         SetMaskedBit(fs.Addr, FnWinSwapMask, !left ^ fs.Invert);
 
+    /// <summary>Fn and Windows change places, whichever side each is on now: flips the bit and reads it
+    /// back. False = the register did not take it (a board that has no such switch).</summary>
+    public static bool SwapFnWin(byte addr)
+    {
+        lock (_wmiLock)
+        {
+            byte next = (byte)(ReadFresh(addr) ^ FnWinSwapMask);
+            WriteRaw(addr, next);
+            return ((ReadFresh(addr) ^ next) & FnWinSwapMask) == 0;
+        }
+    }
+
     private static void SetMaskedBit(byte addr, byte mask, bool set)
     {
         lock (_wmiLock)

@@ -89,7 +89,7 @@ public static class Cli
           GhostDeck.exe --travel <days|off>     charge to 100% for a trip; the previous limit returns after <days> (1-90)
           GhostDeck.exe --kbd <off|low|mid|high|0-3>   keyboard-backlight level (supported models)
           GhostDeck.exe --webcam <on|off>       EC-level webcam switch (same as the Fn camera key)
-          GhostDeck.exe --fnswap <left|right>   which side the Fn key is on (EC-level Fn/Win swap)
+          GhostDeck.exe --fnswap <left|right|toggle>   which side the Fn key is on (EC-level Fn/Win swap); toggle = the two change places
           GhostDeck.exe --brightness <0-100>    internal-panel brightness (works on any machine)
           GhostDeck.exe --hdr <on|off>          HDR / advanced color (HDR-capable displays)
           GhostDeck.exe --touchpad <on|off>     enable/disable the precision touchpad (device level)
@@ -186,7 +186,7 @@ public static class Cli
             case "--webcam":
                 return Arg1().ToLowerInvariant() is "on" or "off" ? new CliCommand(CliKind.Webcam, Arg1().ToLowerInvariant()) : null;
             case "--fnswap":
-                return Arg1().ToLowerInvariant() is "left" or "right" ? new CliCommand(CliKind.FnSwap, Arg1().ToLowerInvariant()) : null;
+                return Arg1().ToLowerInvariant() is "left" or "right" or "toggle" ? new CliCommand(CliKind.FnSwap, Arg1().ToLowerInvariant()) : null;
             case "--brightness":
                 return int.TryParse(Arg1(), out int bri) && bri is >= 0 and <= 100 ? new CliCommand(CliKind.Brightness, bri.ToString()) : null;
             case "--winlock":
@@ -853,7 +853,27 @@ public static class Cli
                 }
                 case CliKind.FnSwap:
                 {
-                    if (Devices.FnWinSwapFor(fw) is not { } fs) { Console.WriteLine("no Fn/Win swap register on this model"); return 1; }
+                    if (cmd.Arg == "toggle" && Devices.FnWinSwapAddrOnly(dev, fw) is var only and not 0)
+                    {
+                        if (!Ec.SwapFnWin(only)) { Console.WriteLine("the laptop did not take the swap"); return 1; }
+                        ChangeLog.Add(ChangeSource.Cli, "Fn and Win: swapped");
+                        Console.WriteLine("fn and win: swapped");
+                        return 0;
+                    }
+                    if (Devices.FnWinSwapFor(fw) is not { } fs)
+                    {
+                        Console.WriteLine(Devices.FnWinSwapAddrOnly(dev, fw) != 0
+                            ? "the sides of this model are not on record; use --fnswap toggle"
+                            : "no Fn/Win swap register on this model");
+                        return 1;
+                    }
+                    if (cmd.Arg == "toggle")
+                    {
+                        Ec.SetFnLeft(fs, !Ec.GetFnLeft(fs));
+                        ChangeLog.Add(ChangeSource.Cli, "Fn and Win: swapped");
+                        Console.WriteLine("fn and win: swapped");
+                        return 0;
+                    }
                     Ec.SetFnLeft(fs, cmd.Arg == "left");
                     ChangeLog.Add(ChangeSource.Cli, $"Fn key: {cmd.Arg}");
                     Console.WriteLine($"fn key: {cmd.Arg}");

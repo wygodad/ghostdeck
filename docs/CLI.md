@@ -61,7 +61,7 @@ directory and it works even when the app can't start.
 | `--wmi-description remove` | Remove GhostDeck's own description from Windows (it stays behind when the exe is deleted). The refusal is stored in the settings first, so the app does not put the description back at its next start; nothing is removed when the settings cannot be written. Administrator; refused while the app is running | `removed: GhostDeck's own description is not in Windows` |
 | `--kbd <off\|low\|mid\|high\|0-3>` | Keyboard-backlight level (models with the EC brightness register) | `keyboard backlight: high` |
 | `--webcam on\|off` | EC-level webcam switch - same switch as the Fn camera key. Refused while the hard camera block (Settings → System → Privacy) is active | `webcam: off` |
-| `--fnswap <left\|right>` | Which side the Fn key is on - the EC-persisted Fn/Windows swap (boards in msi-ec's `fn_win_swap` map) | `fn key: left` |
+| `--fnswap <left\|right\|toggle>` | Which side the Fn key is on - the EC-persisted Fn/Windows swap (`left` / `right`: boards in msi-ec's `fn_win_swap` map); `toggle` = the two keys change places, on every supported model | `fn key: left` |
 | `--winlock on\|off` | Block both Windows keys - software hook, any laptop (runs in the app; starts the app when it is not running) | `win key lock: on` |
 | `--overlay on\|off` | Show/hide the gaming overlay (runs in the app; starts the app when it is not running) | `overlay: on` |
 | `--crosshair on\|off` | Show/hide the crosshair (runs in the app; starts the app when it is not running) | `crosshair: on` |

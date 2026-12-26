@@ -2378,9 +2378,14 @@ would need a per-model notion of "default", which the register does not express.
 a read-modify-write of bit 4 (`Ec.SetFnLeft`); the EC persists the setting itself across
 reboots, so the app never re-asserts it. CLI: `--fnswap left|right`.
 
-`17S2IMS2` (Raider GE78 HX 14V) is the same board as the tested `17S1IMS1` (§19.5) but does
-not appear in msi-ec at all, so it stays outside the map until an owner verifies the
-register - the Settings card simply does not show there.
+**Boards outside the map** (22 of the 170 prefixes, for example `17S2IMS2`, `1841EMS1` and `2651EMS1`)
+have the bit where the rest of their layout has it: `0xE8` with `0xD2` as the mode register, `0xBF` with
+`0xF2`. Captures show it moving on two of them (`17T4EMS1`, #148; `1833EMS1`, #203). What is not on
+record is which value means "Fn on the left". There the card is one button, *Swap Fn and Windows*, and
+names no side (`Devices.FnWinSwapAddrOnly`, `Ec.SwapFnWin`): the bit is flipped, read back, and a
+register that did not take it is reported as such. CLI: `--fnswap toggle`, which on a mapped board
+picks the other side; `left` / `right` are refused where the sides are unknown. An owner who says
+which key is on the left after a swap gives the board its place in the map.
 
 ## 48. Windows-key lock (v1.26)
 

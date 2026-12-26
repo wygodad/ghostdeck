@@ -51,6 +51,8 @@ public sealed class MainDeps
     public required Action<bool> SetWebcamBlock { get; init; }
     public required Func<int> FnLeft { get; init; }                // Fn key side: 1 = left, 0 = right, -1 = no support
     public required Action<bool> SetFnLeft { get; init; }
+    public required Func<bool> FnSwapOnly { get; init; }           // the side is not on record for this board: offer a plain swap
+    public required Action SwapFnWin { get; init; }
     public required Func<bool> WinLockOn { get; init; }            // software Windows-key lock (hook)
     public required Action<bool> SetWinLock { get; init; }
     public required Func<int> TouchpadState { get; init; }         // 1 = on, 0 = disabled, -1 = none

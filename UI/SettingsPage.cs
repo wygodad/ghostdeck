@@ -236,7 +236,7 @@ public sealed partial class SettingsPage : ThemedPage
         var det = Devices.Detect(fw);
         var own = D.OwnSchema?.Invoke();   // the card of GhostDeck's own description: there or not, and which button
         return string.Join("|", det is { Tier: Tier.Experimental } ? det.MatchedPrefix(fw) : "",
-            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0,
+            D.KbdLevel() >= 0, D.WebcamState() >= 0, D.TouchpadState() >= 0, D.MicState() >= 0, D.FnLeft() >= 0, D.FnSwapOnly(),
             D.Status().Known || D.Hw().CpuTemp > 0,
             own?.Present, own?.Leftover, own?.InUse, own?.CanAdd);
     }
@@ -1848,6 +1848,21 @@ public sealed partial class SettingsPage : ThemedPage
             fnSeg.SelectedChanged += i => D.SetFnLeft(i == 0);
             fnCard.AddRow(null, fnInfo);
             fnCard.AddRow(null, fnSeg);
+            _gLeft[SubSystem].Add(fnCard);
+        }
+        else if (D.FnSwapOnly())
+        {
+            var fnCard = new CardSection(Lang.T("fnswap_grp"), "");
+            var fnInfo = new Label
+            {
+                Text = Lang.T("fnswap_swap_desc"), AutoSize = true, MaximumSize = new Size(360, 0),
+                Font = Dpi.Font("Segoe UI", 9f), Tag = "muted",
+            };
+            var fnBtn = new Button { Text = Lang.T("fnswap_swap"), AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
+            Ui.StyleGhost(fnBtn);
+            fnBtn.Click += (_, _) => D.SwapFnWin();
+            fnCard.AddRow(null, fnInfo);
+            fnCard.AddRow(null, fnBtn);
             _gLeft[SubSystem].Add(fnCard);
         }
 

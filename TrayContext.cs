@@ -88,6 +88,7 @@ public sealed partial class TrayContext : ApplicationContext
     private bool _webcamSupported;             // (#27) EC webcam switch expected on this board
     private bool _webcamOn = true;             // cached switch state, kept in sync by Poll (Fn key changes it too)
     private (byte Addr, bool Invert)? _fnSwap; // Fn/Win swap register (null = model not in the msi-ec map)
+    private byte _fnSwapOnly;                  // Fn/Win swap register of a board whose sides are not on record, 0 = none
     private bool _fnLeftSim;                   // simulated Fn side when MSIPS_FORCE_FIRMWARE is set
     private readonly WinKeyLock _winLock = new();   // software Win-key lock (LL keyboard hook)
     private string? _lastScheduleRule;         // schedule engine: rule active at the last check ("" = none)
@@ -573,7 +574,11 @@ public sealed partial class TrayContext : ApplicationContext
                     SetWebcamState(cmd.Arg == "on", ChangeSource.Cli);
                     return CliDone("webcam: " + cmd.Arg);
                 case CliKind.FnSwap:
-                    if (_fnSwap == null) return "1|no Fn/Win swap register on this model";
+                    if (cmd.Arg == "toggle" && (_fnSwap != null || _fnSwapOnly != 0))
+                        return SwapFnWin(ChangeSource.Cli) ? CliDone("fn and win: swapped") : "1|" + (_opError ?? "not writable");
+                    if (_fnSwap == null) return _fnSwapOnly != 0
+                        ? "1|the sides of this model are not on record; use --fnswap toggle"
+                        : "1|no Fn/Win swap register on this model";
                     SetFnLeftState(cmd.Arg == "left", ChangeSource.Cli);
                     return CliDone("fn key: " + cmd.Arg);
                 case CliKind.Scene:
@@ -686,6 +691,7 @@ public sealed partial class TrayContext : ApplicationContext
         _kbdAddr = kbd != 0 && (!Ec.OnBackupPath || Ec.BackupHasRegister(kbd)) ? kbd : (byte)0;   // (#26, #230)
         _webcamSupported = extras && Devices.WebcamSupported(_firmware);    // (#27)
         _fnSwap = extras ? Devices.FnWinSwapFor(_firmware) : null;
+        _fnSwapOnly = extras ? Devices.FnWinSwapAddrOnly(_device, _firmware) : (byte)0;
     }
 
     private string DeviceName() => Known ? _device!.Name : Lang.T("unsupported_title");
@@ -2090,6 +2096,31 @@ public sealed partial class TrayContext : ApplicationContext
         {
             _opError = ex.Message;
             _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+        }
+    }
+
+    /// <summary>Fn and Windows change places. Where the map knows the sides this is the other side; elsewhere
+    /// the bit is flipped and no side is named.</summary>
+    private bool SwapFnWin(ChangeSource source, bool osd = true)
+    {
+        int side = FnLeftState();
+        if (side >= 0) { SetFnLeftState(side == 0, source, osd); return _opError == null; }
+        if (_fnSwapOnly == 0 || !Writable) { ShowState(); return false; }
+        try
+        {
+            if (!_simulate && !Ec.SwapFnWin(_fnSwapOnly)) throw new InvalidOperationException(Lang.T("fnswap_no_effect"));
+            string read = "(simulate)";
+            if (!_simulate) { try { read = $"{_fnSwapOnly:X2}={Ec.ReadByte(_fnSwapOnly):X2}"; } catch { read = Lang.T("log_read_fail"); } }
+            string name = Lang.T("fnswap_swapped");
+            ChangeLog.Add(source, Lang.T("fnswap_title") + ": " + name, read);
+            if (osd) _osd.ShowProfile(OsdPrefix + Lang.T("fnswap_title"), name, Color.FromArgb(0x17, 0xC0, 0xEB));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _opError = ex.Message;
+            _osd.ShowProfile(OsdPrefix + Lang.T("err"), ex.Message, Color.Firebrick);
+            return false;
         }
     }
 
@@ -3564,6 +3595,8 @@ public sealed partial class TrayContext : ApplicationContext
         SetWebcamBlock = SetWebcamBlockState,
         FnLeft = FnLeftState,
         SetFnLeft = left => SetFnLeftState(left, ChangeSource.Panel),
+        FnSwapOnly = () => _fnSwapOnly != 0 && Writable,
+        SwapFnWin = () => SwapFnWin(ChangeSource.Panel),
         WinLockOn = () => _winLock.Enabled,
         SetWinLock = on => SetWinLockState(on, ChangeSource.Panel),
         TouchpadState = Touchpad.State,
