@@ -153,6 +153,37 @@ public sealed class AppSettings
     // answered through them yet. It is in the file so that a start which Windows itself ended
     // (sign-out, shutdown) before that answer is settled by the next start. Machine-local too.
     public bool OwnSchemaTrial { get; set; }
+    // The graphics mode switch (Core/GpuSwitch): the consent version the owner agreed to on this
+    // laptop (0 = off; anything but GpuConsent.Version asks again) and the recovery bundle made
+    // for it. Machine-local as well: a consent given on another laptop says nothing about this one.
+    public int GpuSwitchConsent { get; set; }
+    public DateTime? GpuSwitchConsentUtc { get; set; }
+    public string GpuSwitchBundleDir { get; set; } = "";
+    public string GpuSwitchBundleHash { get; set; } = "";
+    public DateTime? GpuSwitchBundleUtc { get; set; }
+    // "Do not show again" on the card that says a switch worked, and when the report button was last used.
+    public bool GpuSwitchResultCardOff { get; set; }
+    // The graphics mode bar on the Scenarios tab drawn over a colour run (performance to battery life) instead of plain.
+    public bool GpuBarGradient { get; set; }
+    public DateTime? GpuSwitchReportUtc { get; set; }
+    [JsonIgnore]
+    public bool GpuSwitchOn => GpuSwitchConsent == GpuConsent.Version;
+    // The board (firmware prefix) the consent was given on. A settings file carried whole to
+    // another laptop brings the consent's number with it; it counts only where the board matches.
+    public string GpuSwitchConsentBoard { get; set; } = "";
+    // A mark of the Windows installation the consent was given on (GpuConsent.MachineMark). Two
+    // laptops of one model have the same board; the mark tells them apart, so a settings file
+    // carried to the other one does not bring the consent with it.
+    public string GpuSwitchConsentMachine { get; set; } = "";
+
+    /// <summary>Whether switching is turned on for this laptop: the consent of the current version, given on this board and on this Windows installation.</summary>
+    public bool GpuSwitchOnFor(string? firmware)
+    {
+        if (!GpuSwitchOn || GpuSwitchConsentBoard.Length == 0 || GpuSwitchConsentMachine.Length == 0) return false;
+        string board = Devices.BoardOf(firmware);
+        return string.Equals(GpuSwitchConsentBoard, board, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(GpuSwitchConsentMachine, GpuConsent.MachineMark(board), StringComparison.Ordinal);
+    }
 
     public bool BackupPathPassedFor(string? firmware) =>
         !string.IsNullOrEmpty(firmware) && BackupPathPassed.Contains(firmware, StringComparer.OrdinalIgnoreCase);
@@ -1221,6 +1252,16 @@ public sealed class AppSettings
         c.TrueColorUserVerified = TrueColorUserVerified; c.TrueColorLast = TrueColorLast; c.TrueColorLastUtc = TrueColorLastUtc;
         c.OwnSchemaConsent = OwnSchemaConsent;
         c.OwnSchemaTrial = OwnSchemaTrial;
+        c.GpuSwitchConsent = GpuSwitchConsent;
+        c.GpuSwitchConsentUtc = GpuSwitchConsentUtc;
+        c.GpuSwitchConsentBoard = GpuSwitchConsentBoard;
+        c.GpuSwitchConsentMachine = GpuSwitchConsentMachine;
+        c.GpuSwitchBundleDir = GpuSwitchBundleDir;
+        c.GpuSwitchBundleHash = GpuSwitchBundleHash;
+        c.GpuSwitchBundleUtc = GpuSwitchBundleUtc;
+        c.GpuSwitchResultCardOff = GpuSwitchResultCardOff;
+        c.GpuBarGradient = GpuBarGradient;
+        c.GpuSwitchReportUtc = GpuSwitchReportUtc;
         return c;
     }
 }

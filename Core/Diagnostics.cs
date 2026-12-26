@@ -39,7 +39,8 @@ public static class Diagnostics
         sb.AppendLine(TrueColor.DiagLine());   // roadmap #119: version, path, running, recorded profile, exe hash (triage only)
         sb.AppendLine();
         sb.AppendLine("Contents: ec-dump.txt (read-only EC snapshot, or the exact error it produced),");
-        sb.AppendLine("wmi-interface.txt (schema registration and its source file), settings.json,");
+        sb.AppendLine("wmi-interface.txt (schema registration and its source file), gpu-switch.txt (what the");
+        sb.AppendLine("laptop reports about its graphics switch, read only), settings.json,");
         sb.AppendLine("changelog.json, errors.log (only when it exists).");
         sb.AppendLine("settings.json, changelog.json and errors.log are cleaned copies. Left out: the disk write");
         sb.AppendLine("alert's list of exceptions and the text of its entries (program names, folders, file paths),");
@@ -68,6 +69,7 @@ public static class Diagnostics
         AddText(zip, "ec-dump.txt", dump);
         AddText(zip, "msi-wmi-blocks.txt", MsiTelemetry.Dump());   // (#48) telemetry-mode triage
         AddText(zip, "wmi-interface.txt", WmiInterfaceInfo());     // (#56) schema/plumbing triage
+        AddText(zip, "gpu-switch.txt", GpuSwitchText());           // what the laptop reports about its graphics switch (read only)
 
         // settings.json, changelog.json and errors.log go in as cleaned copies, never as the files
         // themselves: the package is made to be attached to a report. The disk write alert leaves folder
@@ -101,6 +103,12 @@ public static class Diagnostics
             if (root.ContainsKey(field))
                 root[field] = new System.Text.Json.Nodes.JsonArray(root[field] is System.Text.Json.Nodes.JsonArray list
                     ? $"({list.Count} entries, left out of the diagnostic package)" : "(left out of the diagnostic package)");
+        // where the recovery bundle of the graphics mode switch was saved (a folder the owner picked,
+        // often with the Windows account's name in it), the checksum of the firmware variable, and
+        // the mark of this Windows installation the consent is tied to
+        foreach (var field in new[] { nameof(AppSettings.GpuSwitchBundleDir), nameof(AppSettings.GpuSwitchBundleHash), nameof(AppSettings.GpuSwitchConsentMachine) })
+            if (root[field] is System.Text.Json.Nodes.JsonValue value && (!value.TryGetValue(out string? text) || text.Length > 0))
+                root[field] = "(left out of the diagnostic package)";
         return root.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
 
@@ -132,6 +140,12 @@ public static class Diagnostics
     /// schema file is deployed and signed, and the ACPI-WMI mapper devices. Answers "why is
     /// this machine unsupported" from one zip instead of a round of scripts. Read-only.
     /// </summary>
+    private static string GpuSwitchText()
+    {
+        try { return GpuSwitchInfo.Report(GpuSwitchInfo.Read(false)); }
+        catch (Exception ex) { return "Graphics mode switch: not read (" + ex.Message + ")"; }
+    }
+
     private static string WmiInterfaceInfo()
     {
         var sb = new StringBuilder();

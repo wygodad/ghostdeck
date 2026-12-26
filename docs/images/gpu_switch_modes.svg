@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 438" width="980" height="438" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="438" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">Three graphics modes</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">The mode says which card drives the laptop's own screen. The firmware sets it while the laptop starts,</text>
+  <text x="40" y="88" fill="#8d98ab" font-size="14">so every change needs a full shutdown and a start.</text>
+  <rect x="40" y="112" width="290" height="176" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="60" y="138" fill="#dbe4f0" font-size="15" font-weight="600">Hybrid (both cards)</text>
+  <text x="60" y="161" fill="#8d98ab" font-size="14">the integrated card drives the screen,</text>
+  <text x="60" y="182" fill="#8d98ab" font-size="14">the dedicated card joins in for games</text>
+  <text x="60" y="203" fill="#8d98ab" font-size="14">and heavy programs</text>
+  <rect x="60" y="250" width="250" height="22" rx="11" fill="#10283a"/>
+  <text x="185.0" y="266" fill="#46c8ff" font-size="12" font-weight="600" text-anchor="middle">the everyday mode</text>
+  <rect x="345" y="112" width="290" height="176" rx="10" fill="#151d2c" stroke="#f47067"/>
+  <text x="365" y="138" fill="#dbe4f0" font-size="15" font-weight="600">Dedicated card only</text>
+  <text x="365" y="161" fill="#8d98ab" font-size="14">the screen is wired straight</text>
+  <text x="365" y="182" fill="#8d98ab" font-size="14">to the dedicated card;</text>
+  <text x="365" y="203" fill="#8d98ab" font-size="14">displays on USB-C may not work</text>
+  <rect x="365" y="250" width="250" height="22" rx="11" fill="#40191a"/>
+  <text x="490.0" y="266" fill="#f47067" font-size="12" font-weight="600" text-anchor="middle">highest frame rates</text>
+  <rect x="650" y="112" width="290" height="176" rx="10" fill="#151d2c" stroke="#3fb950"/>
+  <text x="670" y="138" fill="#dbe4f0" font-size="15" font-weight="600">Integrated card only</text>
+  <text x="670" y="161" fill="#8d98ab" font-size="14">the dedicated card is switched off;</text>
+  <text x="670" y="182" fill="#8d98ab" font-size="14">the outputs wired to it</text>
+  <text x="670" y="203" fill="#8d98ab" font-size="14">show nothing</text>
+  <rect x="670" y="250" width="250" height="22" rx="11" fill="#12351f"/>
+  <text x="795.0" y="266" fill="#3fb950" font-size="12" font-weight="600" text-anchor="middle">longest battery life</text>
+  <rect x="40" y="310" width="900" height="88" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="60" y="336" fill="#dbe4f0" font-size="15" font-weight="600">The same on every laptop</text>
+  <text x="60" y="358" fill="#8d98ab" font-size="13">The laptop's own screen works in every mode. Which modes are offered is read from the laptop: some offer two.</text>
+  <text x="60" y="378" fill="#8d98ab" font-size="13">GhostDeck does not move the mode by itself: no scene, schedule, shortcut or command line switches it.</text>
+</svg>

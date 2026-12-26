@@ -42,7 +42,15 @@ public static class ModelDb
         DeviceProfile[] Models,
         Dictionary<string, byte> KbdBacklight,
         HashSet<string> NoWebcamCtrl,
-        Dictionary<string, (byte Addr, bool Invert)> FnWinSwap);
+        Dictionary<string, (byte Addr, bool Invert)> FnWinSwap)
+    {
+        /// <summary>
+        /// Firmware prefixes with a confirmed graphics mode switch. Null in a database from before
+        /// the list existed: the compiled list stays in force then, and the file is written back
+        /// without it (so its bytes, and with them its signature, round-trip).
+        /// </summary>
+        public HashSet<string>? GpuSwitch { get; init; }
+    }
 
     // Field defaults come from a blank DeviceProfile, so dump and parse can never disagree
     // with the class initialisers.
@@ -58,17 +66,18 @@ public static class ModelDb
     /// <summary>Canonical JSON bytes of the COMPILED tables (data/models.json is exactly this).</summary>
     public static byte[] Dump() =>
         DumpCore(Devices.BuiltIn, Devices.KbdBacklightRef,
-                 Devices.NoWebcamCtrlRef, Devices.FnWinSwapRef, Devices.DataVersion);
+                 Devices.NoWebcamCtrlRef, Devices.FnWinSwapRef, Devices.GpuSwitchRef, Devices.DataVersion);
 
     /// <summary>Re-serialise a parsed database - byte-equal to its source file (round-trip proof).</summary>
     public static byte[] DumpParsed(Parsed p) =>
-        DumpCore(p.Models, p.KbdBacklight, p.NoWebcamCtrl, p.FnWinSwap, p.DataVersion);
+        DumpCore(p.Models, p.KbdBacklight, p.NoWebcamCtrl, p.FnWinSwap, p.GpuSwitch, p.DataVersion);
 
     private static byte[] DumpCore(
         IReadOnlyList<DeviceProfile> models,
         IReadOnlyDictionary<string, byte> kbd,
         IReadOnlyCollection<string> noCam,
         IReadOnlyDictionary<string, (byte Addr, bool Invert)> fnSwap,
+        IReadOnlyCollection<string>? gpuSwitch,
         int dataVersion)
     {
         using var ms = new MemoryStream();
@@ -98,6 +107,14 @@ public static class ModelDb
                 w.WriteEndObject();
             }
             w.WriteEndObject();
+            if (gpuSwitch != null)
+            {
+                // boards with a confirmed graphics mode switch; versions from before it skip a map they do not know
+                w.WriteStartArray("gpuSwitch");
+                foreach (var p in gpuSwitch.OrderBy(x => x, StringComparer.Ordinal))
+                    w.WriteStringValue(p);
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
             w.WriteEndObject();
         }
@@ -239,7 +256,14 @@ public static class ModelDb
                 fnSwap[p.Name] = (ParseByte(p.Value.GetProperty("addr").GetString()),
                                   p.Value.GetProperty("invert").GetBoolean());
 
-            var result = new Parsed(dataVersion, models.ToArray(), kbd, noCam, fnSwap);
+            HashSet<string>? gpuSwitch = null;
+            if (maps.TryGetProperty("gpuSwitch", out var gs))
+            {
+                gpuSwitch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var e in gs.EnumerateArray()) gpuSwitch.Add(e.GetString() ?? "");
+            }
+
+            var result = new Parsed(dataVersion, models.ToArray(), kbd, noCam, fnSwap) { GpuSwitch = gpuSwitch };
             if (!Validate(result, out error)) return false;
             parsed = result;
             error = "";
@@ -367,6 +391,8 @@ public static class ModelDb
     {
         error = "";
         if (p.Models.Length == 0) { error = "no models"; return false; }
+        // the list switches a consent line and two shortcuts, never a write; still, an entry has to look like a firmware prefix
+        if (p.GpuSwitch != null && p.GpuSwitch.Any(pf => pf.Length is < 4 or > 12)) { error = "bad graphics switch prefix"; return false; }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in p.Models)
         {

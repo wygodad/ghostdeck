@@ -84,6 +84,10 @@ public sealed class MainDeps
     public Func<OwnSchemaView>? OwnSchema { get; init; }
     public Action? OwnSchemaAdd { get; init; }
     public Action? OwnSchemaRemove { get; init; }
+    // The graphics mode switch (Core/GpuSwitch): one read of what the laptop reports. Reads only.
+    public Func<GpuRead>? GpuSwitch { get; init; }
+    // The same look with nothing settled and no file touched: for a report, which must only read.
+    public Func<GpuRead>? GpuSwitchLook { get; init; }
     public required Func<bool> OverlayOn { get; init; }
     public required Action<bool> SetOverlay { get; init; }
     public required Action ApplyOverlaySettings { get; init; }   // re-read overlay options after a settings edit

@@ -87,6 +87,58 @@ internal static class Ui
 
     private static readonly HashSet<Control> Batching = new();
 
+    /// <summary>
+    /// The button of an action that asks for care: amber, like the warnings on the page
+    /// (turning on something experimental). The same frame as a ghost button, so a button that
+    /// changes between the two keeps its size.
+    /// </summary>
+    public static void StyleWarn(Button b)
+    {
+        Color amber = Theme.Amber;
+        static Color Mix(Color a, Color to, float t) =>
+            Color.FromArgb((int)(a.R + (to.R - a.R) * t), (int)(a.G + (to.G - a.G) * t), (int)(a.B + (to.B - a.B) * t));
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderColor = amber;
+        b.FlatAppearance.BorderSize = 1;
+        b.FlatAppearance.MouseOverBackColor = Mix(amber, Color.White, 0.22f);
+        b.FlatAppearance.MouseDownBackColor = Mix(amber, Color.Black, 0.14f);
+        b.BackColor = amber;
+        b.ForeColor = Color.FromArgb(0x1B, 0x13, 0x05);   // dark on amber in both themes
+        b.Font = Dpi.Font("Segoe UI", 10.5f, FontStyle.Bold);
+        b.Cursor = Cursors.Hand;
+        b.Height = ButtonHeight(b.Font);
+    }
+
+    /// <summary>
+    /// A button that takes something away or turns it off: the plain button's shape with the
+    /// frame and the words in red. Not filled: it is not the thing to press by default.
+    /// </summary>
+    public static void StyleDanger(Button b)
+    {
+        StyleGhost(b);
+        b.FlatAppearance.BorderColor = Theme.Red;
+        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(Theme.Dark ? 0x3A : 0xFB, Theme.Dark ? 0x16 : 0xE4, Theme.Dark ? 0x1E : 0xE7);
+        b.ForeColor = Theme.Red;
+    }
+
+    /// <summary>
+    /// A button that cannot be used now still says what it is. A flat button that is switched off
+    /// draws its label in a shade of its own background, which on the dark surface cannot be read;
+    /// this draws the label again in the faint text colour. Call once, when the button is made.
+    /// </summary>
+    public static void ReadableWhenOff(Button b)
+    {
+        b.Paint += (_, e) =>
+        {
+            if (b.Enabled) return;
+            var inside = b.ClientRectangle;
+            inside.Inflate(-b.FlatAppearance.BorderSize, -b.FlatAppearance.BorderSize);
+            using (var bg = new SolidBrush(b.BackColor)) e.Graphics.FillRectangle(bg, inside);
+            TextRenderer.DrawText(e.Graphics, b.Text, b.Font, b.ClientRectangle, Theme.Faint,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+        };
+    }
+
     public static void StyleGhost(Button b)
     {
         b.FlatStyle = FlatStyle.Flat;

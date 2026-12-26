@@ -24,6 +24,8 @@ public sealed class ScenariosPage : ThemedPage
     private readonly Button _addScene = new(), _addExamples = new();
     private readonly Button _importScenes = new(), _exportScenes = new();   // (roadmap #48) scenes to and from a file
     private readonly Button _gear = new();                  // -> Settings visibility card (flashed)
+    private readonly GpuModeBar _gpuBar = new() { Visible = false };   // the graphics mode under the tiles, where it is offered (GpuSwitchHub)
+    private bool _gpuBarOn;                                 // kept apart from _gpuBar.Visible, which answers false while the page is not shown
     private readonly Button _orderBtn = new();              // -> profile order editor (discussion #101)
     private readonly ToolTip _gearTip = new();
     private int _headH, _subY, _bricksTop, _scenesHeadY;
@@ -168,6 +170,14 @@ public sealed class ScenariosPage : ThemedPage
         _gear.Click += (_, _) => D.OpenScenSettings();
         _gearTip.SetToolTip(_gear, Lang.T("scen_gear_tip"));
         Controls.Add(_gear);
+        // the graphics mode as a bar under the tiles, on a laptop the switch was confirmed on
+        _gpuBar.Picked += mode => GpuSwitchHub.Pick(mode, FindForm());
+        // the bar's own small switch between its two looks; the same setting as the row under Settings
+        _gpuBar.LookToggled += () => { D.Settings.GpuBarGradient = !D.Settings.GpuBarGradient; D.SaveSettings(); GpuSwitchHub.Notify(); };
+        Controls.Add(_gpuBar);
+        GpuSwitchHub.Changed += SyncGpuBar;
+        Disposed += (_, _) => GpuSwitchHub.Changed -= SyncGpuBar;
+        SyncGpuBar();
 
         // Pencil above the profile tiles, right-aligned like the gear below them: opens the
         // order editor (discussion #101). Same flat glyph styling as the gear.
@@ -386,6 +396,7 @@ public sealed class ScenariosPage : ThemedPage
 
     public override void OnEnter()
     {
+        SyncGpuBar();                                          // the consent or the mode can have changed on another tab
         _addScene.Text = "+  " + Lang.T("scene_add");          // follow a language change
         _addExamples.Text = Lang.T("scene_add_examples");
         _importScenes.Text = Lang.T("fc_ps_import");
@@ -439,6 +450,7 @@ public sealed class ScenariosPage : ThemedPage
     public override void ApplyTheme()
     {
         base.ApplyTheme();
+        _gpuBar.Invalidate();
         foreach (var t in _tiles) t.Invalidate();
         _charge.Invalidate(); _auto.Invalidate();
         _kbd?.Invalidate();
@@ -462,6 +474,22 @@ public sealed class ScenariosPage : ThemedPage
     }
 
     // Wrapped so the scroll extent is recomputed afterwards - see ThemedPage.LayoutAndSyncScroll.
+    // The bar follows the hub: shown only where the quick switch is offered, with the last read's modes.
+    private void SyncGpuBar()
+    {
+        if (IsDisposed) return;
+        bool on = GpuSwitchHub.Convenient && GpuSwitchHub.Last?.Status is { Var: { Known: true } };
+        if (on)
+        {
+            var s = GpuSwitchHub.Last!.Status!;
+            _gpuBar.Set(s.Modes, s.Var!.Value.Current, GpuSwitchHub.Waiting, s.CanPick && !GpuSwitchHub.Busy, GpuSwitchHub.GradientBar);
+        }
+        bool changed = on != _gpuBarOn;
+        _gpuBarOn = on;
+        _gpuBar.Visible = on;
+        if (changed && IsHandleCreated) Relayout();
+    }
+
     private void Relayout() => LayoutAndSyncScroll(RelayoutPass);
 
     private void RelayoutPass()
@@ -496,8 +524,15 @@ public sealed class ScenariosPage : ThemedPage
         // (Settings → General → Scenarios tab) are skipped entirely.
         // the gear sits right-aligned in its own band between the tiles and the bricks,
         // fully visible with breathing room above and below
-        _gear.Location = new Point(Pad + avail - _gear.Width + ox, _headH + th + 6 + oy);
-        _bricksTop = _headH + th + 6 + _gear.Height + 10;
+        // the graphics mode bar, where it is offered, stands between the tiles and that band
+        int barH = 0;
+        if (_gpuBarOn)
+        {
+            _gpuBar.SetBounds(Pad + ox, _headH + th + 16 + oy, avail, _gpuBar.PreferredHeight);
+            barH = 16 + _gpuBar.PreferredHeight;
+        }
+        _gear.Location = new Point(Pad + avail - _gear.Width + ox, _headH + th + barH + 6 + oy);
+        _bricksTop = _headH + th + barH + 6 + _gear.Height + 10;
         int cols = avail >= 1080 ? 3 : 2;
         int bw = (avail - Gap * (cols - 1)) / cols;
         var visBricks = new List<FeatureBrick>();

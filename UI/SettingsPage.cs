@@ -27,8 +27,8 @@ public sealed partial class SettingsPage : ThemedPage
     // Sub-tab groups: 0 = Start (tiles), then the six content groups. The active one is
     // persisted (AppSettings.SettingsSubTab), so Settings reopens where the user left off,
     // across app restarts too.
-    private const int SubHome = 0, SubGeneral = 1, SubPower = 2, SubNotif = 3, SubGaming = 4, SubHotkeys = 5, SubSystem = 6;
-    private const int GroupCount = 7;
+    private const int SubHome = 0, SubGeneral = 1, SubPower = 2, SubNotif = 3, SubGaming = 4, SubHotkeys = 5, SubSystem = 6, SubLab = 7;
+    private const int GroupCount = 8;
     private readonly List<CardSection>[] _gLeft = new List<CardSection>[GroupCount];
     private readonly List<CardSection>[] _gRight = new List<CardSection>[GroupCount];
     private SubTabs? _subTabs;
@@ -102,6 +102,7 @@ public sealed partial class SettingsPage : ThemedPage
         _subTabs?.SetActive(_cur);
         if (save && D.Settings.SettingsSubTab != _cur) { D.Settings.SettingsSubTab = _cur; D.SaveSettings(); }
         AutoScrollPosition = Point.Empty;   // each sub-page starts at its top
+        if (_cur == SubLab) ReadGpuSwitch();   // the card shows what the laptop says now
         ApplyVisibility();
         Layout2();
         // Layout2 re-enters itself through Resize when a child resize creates the vertical
@@ -461,6 +462,7 @@ public sealed partial class SettingsPage : ThemedPage
         if (s.ExperimentalWriteAllowedFor(Devices.Detect(homeFw)?.MatchedPrefix(homeFw)))
             sys += " · " + Lang.T("st2_exp");   // worth surfacing: it gates EC writes on this machine
         _tiles[5].SetState(sys, s.Autostart);
+        if (_tiles.Count > 6) _tiles[6].SetState(GpuTileState(), null);
 
         foreach (var t in _tiles) t.SyncToggle();
         _homeHeader?.Invalidate();
@@ -528,6 +530,7 @@ public sealed partial class SettingsPage : ThemedPage
         _title.BackColor = Theme.Surface;
         if (_themeSeg is { } ts) ts.Selected = Theme.Dark ? 1 : 0;   // follow the header toggle
         foreach (var c in AllCards()) c.ApplyTheme();
+        _styleGpuSwitch?.Invoke();   // its amber button is not a card colour
         _subTabs?.Invalidate();
         foreach (var t in _tiles) t.Invalidate();
         _overlayPanel?.ApplyThemeColors();
@@ -1959,15 +1962,18 @@ public sealed partial class SettingsPage : ThemedPage
         // Gaming: Start | overlay | crosshair (roadmap #118); the choice is remembered like the sub-tab
         BuildGamingViews();
 
-        // ---- sub-tab strip (Start + six groups, MDL2 glyphs like the main tab strip) ----
+        // ---- Experimental: features that are still being checked on more laptops ----
+        _gLeft[SubLab].Add(BuildGpuSwitchCard());
+
+        // ---- sub-tab strip (Start + seven groups, MDL2 glyphs like the main tab strip) ----
         _subTabs = new SubTabs(
             new[]
             {
                 Lang.T("set_sub_home"), Lang.T("set_sub_general"), Lang.T("set_grp_power"),
                 Lang.T("set_sub_auto"), Lang.T("set_sub_gaming"), Lang.T("set_sub_hotkeys"),
-                Lang.T("set_sub_system"),
+                Lang.T("set_sub_system"), Lang.T("set_sub_lab"),
             },
-            new[] { "", "", "", "", "", "", "" });
+            new[] { "", "", "", "", "", "", "", "\uEA80" });
         _subTabs.Changed += i => SelectSub(i, save: true);
         _subTabs.SetActive(_cur);
         Controls.Add(_subTabs);
@@ -1981,6 +1987,7 @@ public sealed partial class SettingsPage : ThemedPage
             (SubGaming,  "", "set_sub_gaming",  "set_tile_gaming"),
             (SubHotkeys, "", "set_sub_hotkeys", "set_tile_hotkeys"),
             (SubSystem,  "", "set_sub_system",  "set_tile_system"),
+            (SubLab,     "\uEA80", "set_sub_lab",     "set_tile_lab"),
         };
         foreach (var t in tiles)
         {
@@ -2688,6 +2695,10 @@ public sealed partial class SettingsPage : ThemedPage
         public CardSection(string title, string glyph = "")
         {
             DoubleBuffered = true;
+            // a card that grows or shrinks while it is shown (a note that takes another line) is
+            // repainted whole: without this only the new strip was painted, and the old bottom
+            // edge stayed across the last row
+            ResizeRedraw = true;
             BackColor = Theme.Card;
             _glyph = glyph;
             _head = new Label { Text = Lang.Upper(title), AutoSize = true, UseMnemonic = false, Font = Dpi.Font("Segoe UI", 9.5f, FontStyle.Bold) };   // "Startup & tray" keeps its &

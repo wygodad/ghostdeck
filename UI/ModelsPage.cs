@@ -38,7 +38,7 @@ public sealed class ModelsPage : ThemedPage
     private readonly Panel _footer = new();
     private readonly ToolTip _tip = new() { InitialDelay = 250, AutoPopDelay = 8000 };
 
-    internal readonly HashSet<string> Filters = new();   // List chips: t e g1 g2 c r a n
+    internal readonly HashSet<string> Filters = new();   // List chips: t e g1 g2 c r a gpu n
     internal DeviceProfile? Expanded;                    // List row opened for details
 
     public ModelsPage(MainDeps d) : base(d)
@@ -278,6 +278,7 @@ public sealed class ModelsPage : ThemedPage
                 "c"  => r.Where(x => x.FanCurve != null),
                 "r"  => r.Where(ModelsStats.HasRpm),
                 "a"  => r.Where(x => x.FourthMode != null),
+                "gpu" => r.Where(Devices.GpuSwitchConfirmedFor),
                 "n"  => r.Where(IsNew),
                 _    => r,
             };

@@ -1,0 +1,81 @@
+name: Graphics mode switch report
+description: Tell the project how the graphics mode switch (Hybrid / Dedicated only / Integrated only) went on your laptop
+title: "[GPU switch] <your model> (<EC firmware>)"
+labels: ["gpu-switch"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting how it went.
+
+        This form is filled in for you by the app: **Settings → Experimental → Graphics mode (MUX) → Send a report**.
+        The button can be used once your laptop has been through every direction; the card the app shows
+        after the last one has it too.
+        GhostDeck keeps a short history of the switches made on your laptop, direction by direction, and
+        the report below is that history. A laptop model is marked as confirmed once an owner reports the
+        full test: every direction between the modes the laptop offers (six with three modes, two with
+        two), with the laptop starting in the picked mode each time. From then on every owner of that
+        model gets the bar on the Scenarios tab and the Dashboard widget without a test of their own.
+        Once the report has been checked, your GitHub name is shown next to the model on the app's Models
+        tab. Until then the app tells every owner of that model that nobody has confirmed it yet.
+
+        A direction that keeps failing is worth a report too. Open this form by hand, say which
+        direction it was and what you saw, and paste what the app's card shows under
+        "Switches on this laptop".
+
+  - type: input
+    id: model
+    attributes:
+      label: Laptop model
+      description: Exact model (sticker on the bottom). The app fills in the name the laptop reports.
+      placeholder: MSI ...
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: EC firmware
+      description: From the app → Status → "EC firmware" (e.g. 17S1IMS1.114).
+      placeholder: xxxxIMS1.xxx
+    validations:
+      required: true
+
+  - type: textarea
+    id: report
+    attributes:
+      label: Switch report (from the app)
+      description: |
+        Filled in by the app: the model, the firmware and BIOS versions, the modes the laptop offers and
+        every direction with its result. Please leave it as it is. (In a report opened by hand: the
+        directions you tried and how each ended.)
+      render: text
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: seen
+    attributes:
+      label: What you saw (tick what is true)
+      options:
+        - label: After each switch the laptop started by itself and Windows came up as usual.
+        - label: The mode shown by the app after the start was the mode I had picked.
+        - label: The built-in screen worked in every mode I tried.
+        - label: I switched in every direction the laptop offers (the card says 6 of 6, or 2 of 2).
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything you noticed (optional)
+      description: |
+        A start that took much longer than usual, a black screen, a BitLocker recovery question, an
+        external monitor that stayed dark in one of the modes, a mode the laptop does not offer -
+        anything the report alone would not show.
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I made these switches myself, on the laptop named above, with GhostDeck.
+          required: true

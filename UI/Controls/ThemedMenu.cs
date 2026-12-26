@@ -24,6 +24,8 @@ public static class ThemedMenu
         public bool? Dot;
         public Color? Swatch;
         public MenuTone Tone;
+        public Action<Graphics, RectangleF>? Picture;
+        public bool Current;
     }
 
     private static readonly ConditionalWeakTable<ToolStripItem, Look> Looks = new();
@@ -120,6 +122,21 @@ public static class ThemedMenu
         it.Invalidate();
     }
 
+    /// <summary>
+    /// A line with a drawing of its own in the image column: <paramref name="paint"/> gets the
+    /// square to draw in. With <paramref name="current"/> the line stands for the state that is
+    /// set now: it is framed like a chosen tile and its text stays readable, though the line is
+    /// switched off because there is nothing to pick on it.
+    /// </summary>
+    public static void Picture(ToolStripMenuItem it, Action<Graphics, RectangleF> paint, bool current = false)
+    {
+        var look = Looks.GetOrCreateValue(it);
+        look.Picture = paint;
+        look.Current = current;
+        it.Image ??= Blank;
+        it.Invalidate();
+    }
+
     /// <summary>The meaning of a line's text: secondary, a warning, good news.</summary>
     public static void Tone(ToolStripItem it, MenuTone tone)
     {
@@ -129,6 +146,7 @@ public static class ThemedMenu
 
     private static Color TextColor(ToolStripItem it)
     {
+        if (Looks.TryGetValue(it, out var mark) && mark.Current) return Theme.Text;
         if (!it.Enabled) return Theme.Faint;
         return (Looks.TryGetValue(it, out var l) ? l.Tone : MenuTone.Normal) switch
         {
@@ -158,15 +176,20 @@ public static class ThemedMenu
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             var it = e.Item;
-            if (!it.Enabled || !(it.Selected || it.Pressed)) return;
+            bool current = Looks.TryGetValue(it, out var look) && look.Current;
+            if (!current && (!it.Enabled || !(it.Selected || it.Pressed))) return;
             var g = e.Graphics;
             var old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             int inset = Math.Max(2, it.Height / 10);
-            var r = new RectangleF(inset, 0.5f, it.Width - 2 * inset - 1, it.Height - 1);
+            var r = new RectangleF(inset, current ? 1.5f : 0.5f, it.Width - 2 * inset - 1, it.Height - (current ? 3 : 1));
             using (var path = Theme.RoundRect(r, Math.Max(2f, it.Height / 6f)))
             using (var b = new SolidBrush(Theme.AccentSoft))
+            {
                 g.FillPath(b, path);
+                // the line of the state set now: the same frame as a chosen tile
+                if (current) { using var edge = new Pen(Theme.Accent, Math.Max(1.4f, it.Height / 22f)); g.DrawPath(edge, path); }
+            }
             g.SmoothingMode = old;
         }
 
@@ -203,7 +226,7 @@ public static class ThemedMenu
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
             // a line with a colour chip shows its tick as a ring around the chip (drawn with the chip)
-            if (Looks.TryGetValue(e.Item, out var l) && (l.Swatch != null || l.Dot != null)) return;
+            if (Looks.TryGetValue(e.Item, out var l) && (l.Swatch != null || l.Dot != null || l.Picture != null)) return;
             var r = e.ImageRectangle;
             float s = Math.Min(r.Width, r.Height) * 0.5f;
             float cx = r.Left + r.Width / 2f, cy = e.Item.Height / 2f;   // the middle of the line, where the text sits
@@ -217,7 +240,7 @@ public static class ThemedMenu
 
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
         {
-            if (!Looks.TryGetValue(e.Item, out var l) || (l.Swatch == null && l.Dot == null))
+            if (!Looks.TryGetValue(e.Item, out var l) || (l.Swatch == null && l.Dot == null && l.Picture == null))
             {
                 base.OnRenderItemImage(e);
                 return;
@@ -228,7 +251,19 @@ public static class ThemedMenu
             var g = e.Graphics;
             var old = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (l.Swatch is Color chip)
+            if (l.Picture != null)
+            {
+                // The line's own drawing, centred on the text. Its left edge keeps clear of the
+                // frame a "current" line gets: the image column's place comes from Windows Forms'
+                // own paddings, which do not follow every scale the way the line's height does.
+                // Moved right for that, it gives up half of the move in size, so it does not
+                // close in on the text either.
+                float s = box * 0.94f, left = cx - s / 2;
+                float clear = Math.Max(2, e.Item.Height / 10) + Math.Max(4f, e.Item.Height / 7f);
+                if (left < clear) { s -= (clear - left) / 2; left = clear; }
+                l.Picture(g, new RectangleF(left, cy - s / 2, s, s));
+            }
+            else if (l.Swatch is Color chip)
             {
                 float s = box * 0.62f;
                 var cr = new RectangleF(cx - s / 2, cy - s / 2, s, s);

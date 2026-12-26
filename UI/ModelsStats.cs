@@ -7,7 +7,7 @@ namespace GhostDeck;
 /// </summary>
 internal sealed class ModelsStats
 {
-    public int Total, Tested, Experimental, G1, G2, Curve, CurveVerified, Rpm, SuperBattery, Apex, Backup, CreditedModels;
+    public int Total, Tested, Experimental, G1, G2, Curve, CurveVerified, Rpm, SuperBattery, Apex, Backup, GpuSwitch, CreditedModels;
     public readonly List<(string Name, int Models, string Url)> People = new();
     public readonly List<(string Name, int Tested, int Total)> Series = new();
     public readonly List<(DeviceProfile Model, string Reason)> Candidates = new();
@@ -46,6 +46,7 @@ internal sealed class ModelsStats
             if (HasSuperBattery(d)) s.SuperBattery++;
             if (d.FourthMode != null) s.Apex++;
             if (Devices.BlockPathOf(d) != null) s.Backup++;
+            if (Devices.GpuSwitchConfirmedFor(d)) s.GpuSwitch++;   // the graphics mode switch, confirmed by an owner's full test
             if (d.Credit.Length > 0) s.CreditedModels++;
             foreach (var login in Logins(d.Credit))
                 people[login] = people.TryGetValue(login, out var p) ? (p.n + 1, p.url) : (1, d.CreditUrl);

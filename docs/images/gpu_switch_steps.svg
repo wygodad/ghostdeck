@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 1098" width="980" height="1098" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1098" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">One switch, step by step</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">What GhostDeck does between the click on "Switch and shut down" and the card after the next start.</text>
+  <rect x="40" y="92" width="900" height="228" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="60" y="119" fill="#dbe4f0" font-size="12" font-weight="600">NOTHING IS WRITTEN YET</text>
+  <rect x="56" y="132" width="868" height="92" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="76" y="158" fill="#dbe4f0" font-size="15" font-weight="600">1. The checks</text>
+  <text x="76" y="180" fill="#8d98ab" font-size="13">the three-mode switch is reported, the mode is offered, no earlier change is waiting,</text>
+  <text x="76" y="200" fill="#8d98ab" font-size="13">the power adapter is connected, the method interface answers and has no request taken already</text>
+  <rect x="56" y="234" width="868" height="72" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="76" y="260" fill="#dbe4f0" font-size="15" font-weight="600">2. A journal on the disk</text>
+  <text x="76" y="282" fill="#8d98ab" font-size="13">what is about to be done, step by step, so that the next start can tell what became of it</text>
+  <rect x="40" y="334" width="900" height="228" rx="10" fill="#101827" stroke="#46c8ff"/>
+  <text x="60" y="361" fill="#46c8ff" font-size="12" font-weight="600">CAN STILL BE PUT BACK</text>
+  <rect x="56" y="374" width="868" height="92" rx="10" fill="#10283a" stroke="#26314a"/>
+  <text x="76" y="400" fill="#dbe4f0" font-size="15" font-weight="600">3. The firmware setting</text>
+  <text x="76" y="422" fill="#8d98ab" font-size="13">two bits of one byte of the firmware variable get the mode asked for; every other bit stays as it was;</text>
+  <text x="76" y="442" fill="#8d98ab" font-size="13">the variable is read back and compared</text>
+  <rect x="56" y="476" width="868" height="72" rx="10" fill="#10283a" stroke="#26314a"/>
+  <text x="76" y="502" fill="#dbe4f0" font-size="15" font-weight="600">4. One more look, straight before the signal</text>
+  <text x="76" y="524" fill="#8d98ab" font-size="13">the variable and the firmware's state; a change made by another program in between stops the switch</text>
+  <rect x="40" y="576" width="900" height="208" rx="10" fill="#101827" stroke="#d9a13b"/>
+  <text x="60" y="603" fill="#d9a13b" font-size="12" font-weight="600">THE POINT OF NO RETURN</text>
+  <rect x="56" y="616" width="868" height="72" rx="10" fill="#3a2b10" stroke="#26314a"/>
+  <text x="76" y="642" fill="#dbe4f0" font-size="15" font-weight="600">5. The signal to the controller, sent once</text>
+  <text x="76" y="664" fill="#8d98ab" font-size="13">the request bit of controller register 0xD1; the firmware takes the request and confirms it within 5 seconds</text>
+  <rect x="56" y="698" width="868" height="72" rx="10" fill="#3a2b10" stroke="#26314a"/>
+  <text x="76" y="724" fill="#dbe4f0" font-size="15" font-weight="600">6. The wake-up request, then a full shutdown</text>
+  <text x="76" y="746" fill="#8d98ab" font-size="13">register 0xBE gets the value 2, and Windows is shut down at once (not restarted)</text>
+  <rect x="40" y="798" width="900" height="126" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="60" y="825" fill="#dbe4f0" font-size="12" font-weight="600">THE LAPTOP, SWITCHED OFF</text>
+  <rect x="56" y="838" width="868" height="72" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="76" y="864" fill="#dbe4f0" font-size="15" font-weight="600">7. The firmware changes the mode and starts the laptop</text>
+  <text x="76" y="886" fill="#8d98ab" font-size="13">the laptop switches on by itself and starts twice; on the development laptop the whole change took under two minutes</text>
+  <rect x="40" y="938" width="900" height="126" rx="10" fill="#101827" stroke="#3fb950"/>
+  <text x="60" y="965" fill="#3fb950" font-size="12" font-weight="600">THE NEXT START OF GHOSTDECK</text>
+  <rect x="56" y="978" width="868" height="72" rx="10" fill="#12351f" stroke="#26314a"/>
+  <text x="76" y="1004" fill="#dbe4f0" font-size="15" font-weight="600">8. The result</text>
+  <text x="76" y="1026" fill="#8d98ab" font-size="13">the mode is read from the laptop: a card says "It worked", or what happened instead; the history gets its entry</text>
+</svg>

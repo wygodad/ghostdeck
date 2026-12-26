@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace GhostDeck;
 
-public enum CliKind { Profile, Cycle, FanBoost, Overlay, Curve, Panic, Status, Help, Kbd, Webcam, Scene, FnSwap, Brightness, WinLock, Refresh, Charge, Travel, Diag, HdrSwitch, Touchpad, Mic, Turbo, DumpModels, VerifyModels, DumpSupportedMd, Crosshair, TrueColor, StatsDemo, WmiDescription }
+public enum CliKind { Profile, Cycle, FanBoost, Overlay, Curve, Panic, Status, Help, Kbd, Webcam, Scene, FnSwap, Brightness, WinLock, Refresh, Charge, Travel, Diag, HdrSwitch, Touchpad, Mic, Turbo, DumpModels, VerifyModels, DumpSupportedMd, Crosshair, TrueColor, StatsDemo, WmiDescription, GpuMode }
 
 public sealed record CliCommand(CliKind Kind, string Arg = "", string Arg2 = "");
 
@@ -96,6 +96,8 @@ public static class Cli
           GhostDeck.exe --mic <on|off>          unmute/mute the default Windows recording device (works on any machine)
           GhostDeck.exe --turbo <on|off|status>   CPU turbo boost via the Windows power plan (works on any machine)
           GhostDeck.exe --truecolor <srgb|gamer|movie|antiblue|office|adobergb|displayp3|status>   MSI True Color profile (experimental; enable it under Settings -> System first; status works always)
+          GhostDeck.exe --gpu-mode status       the graphics mode switch as JSON: the mode now, the one asked for, the modes offered
+                                                (read only; nothing switches from the command line)
           GhostDeck.exe --winlock <on|off>      block both Windows keys (starts the app if it is not running)
           GhostDeck.exe --scene "<name>"        apply a saved scene (starts the app if it is not running)
           GhostDeck.exe --panic                 safe state: Fan Boost off, Balanced, fans auto
@@ -207,6 +209,9 @@ public static class Cli
                 if (Arg1().Equals("status", StringComparison.OrdinalIgnoreCase)) return new CliCommand(CliKind.TrueColor, "status");
                 return TrueColor.Parse(Arg1()) is { } tcId ? new CliCommand(CliKind.TrueColor, tcId.ToString()) : null;
             }
+            case "--gpu-mode":
+                // only a look: a switch ends with a shutdown and has a card with a question, so it stays in the window
+                return Arg1().Equals("status", StringComparison.OrdinalIgnoreCase) ? new CliCommand(CliKind.GpuMode, "status") : null;
             case "--panic": return new CliCommand(CliKind.Panic);
             case "--status": return new CliCommand(CliKind.Status);
             case "--help" or "-h" or "/?": return new CliCommand(CliKind.Help);
@@ -276,6 +281,8 @@ public static class Cli
         // True Color is a window message to MSI's own application: no EC, no administrator, so the
         // one-shot runs right here without the UAC round trip the EC commands need.
         if (cmd.Kind == CliKind.TrueColor) return RunTrueColorOneShot(cmd);
+        // the firmware variable is read with a privilege only an administrator's process has
+        if (cmd.Kind == CliKind.GpuMode) return Elevated(args) ?? RunGpuModeOneShot();
         return Elevated(args) ?? RunOneShot(cmd, args);
     }
 
@@ -359,6 +366,14 @@ public static class Cli
     /// needs the switch under Settings -> System (read from the settings file) and goes through the
     /// same TrueColor.Set as the app, the tray and the scenes.
     /// </summary>
+    private static int RunGpuModeOneShot()
+    {
+        var settings = AppSettings.Load();
+        string fw = Ec.ProbeFirmwareWithOwn().Firmware;
+        Console.WriteLine(GpuSwitchInfo.StatusJson(GpuSwitchInfo.Read(false), settings.GpuSwitchOnFor(fw), GpuConsent.BoardConfirmed(fw)));
+        return 0;
+    }
+
     private static int RunTrueColorOneShot(CliCommand cmd)
     {
         var settings = AppSettings.Load();

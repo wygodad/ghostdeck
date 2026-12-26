@@ -137,7 +137,8 @@ internal sealed class ModelsListView : ModelsView
     private static (string Key, string Label)[] Chips() => new[]
     {
         ("t", Lang.T("mdl_fl_tested")), ("e", Lang.T("mdl_fl_exp")), ("g1", "G1"), ("g2", "G2"),
-        ("c", Lang.T("mdl_fl_curve")), ("r", Lang.T("mdl_fl_rpm")), ("a", Lang.T("mdl_f_apex")), ("n", Lang.T("mdl_fl_new")),
+        ("c", Lang.T("mdl_fl_curve")), ("r", Lang.T("mdl_fl_rpm")), ("a", Lang.T("mdl_f_apex")), ("gpu", GpuSwitchInfo.TitleMux),
+        ("n", Lang.T("mdl_fl_new")),
     };
 
     private int Toolbar(Graphics? g, int width, int y)
@@ -175,6 +176,7 @@ internal sealed class ModelsListView : ModelsView
             (Lang.T("mdl_d_testedon"), ModelHistory.Date(m.TestedOn) is { } t ? ModelsStats.Day(t) : Dash),
             (Lang.T("mdl_f_apex"), m.FourthMode != null ? Lang.T("mdl_d_known") + " (" + m.FourthMode.Name + ")" : Lang.T("mdl_d_none")),
             (Lang.T("mdl_f_backup"), Devices.BlockPathOf(m) != null ? Lang.T("mdl_d_backup_yes") : Lang.T("mdl_d_none")),
+            (GpuSwitchInfo.TitleMux, Lang.T(Devices.GpuSwitchConfirmedFor(m) ? "mdl_d_gpu_yes" : "mdl_d_gpu_no")),
         };
         int labelW = lines.Select(l => l.Label).Append(Lang.T("mdl_d_people")).Max(l => ModelsText.NaturalW(l, ModelsPage.FSmall)) + S(16);
         int vx = x + labelW, vw = w - labelW;

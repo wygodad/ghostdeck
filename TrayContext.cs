@@ -224,6 +224,7 @@ public sealed partial class TrayContext : ApplicationContext
         _poll.Start();
 
         ShowState();
+        CheckGpuSwitchAfterStart();
         if (_firmwareChanged) ShowFirmwareDialog();
         else if (Ec.OnBackupPath && !Writable) PromptBackupTest();
         else if (_telemetryOnly && !_simulate && EcBlocks.LayoutKnown()) PromptBlocksReport();
@@ -329,6 +330,8 @@ public sealed partial class TrayContext : ApplicationContext
                         resp = ExecuteTrueColorCli(tcCmd);
                         if (ui != null) { string r2 = resp; ui.Post(_ => LinkRefusalCard(line, r2), null); }
                     }
+                    // the graphics mode is a read of the firmware (a moment of its own): on this thread too
+                    else if (Cli.Parse(line.Split('\t')) is { Kind: CliKind.GpuMode }) resp = GpuModeCli();
                     else if (ui == null) resp = ExecuteCli(line);
                     else
                     {
@@ -470,6 +473,8 @@ public sealed partial class TrayContext : ApplicationContext
                 }
                 case CliKind.TrueColor:
                     return ExecuteTrueColorCli(cmd);   // normally taken before the UI post (StartCliServer)
+                case CliKind.GpuMode:
+                    return GpuModeCli();               // likewise
                 case CliKind.Brightness:
                 {
                     // Windows-level (WMI), independent of EC writability.
@@ -666,6 +671,82 @@ public sealed partial class TrayContext : ApplicationContext
             dlg.Activate();
         };
         t.Start();
+    }
+
+    // A graphics mode switch ends with a shutdown, so its result is known only at the next start:
+    // the journal of the switch is still on the disk then. One read of the laptop, off the
+    // window's thread, says what became of it; the history gets its entry and a card tells the
+    // owner. Nothing here writes to the laptop.
+    private void CheckGpuSwitchAfterStart()
+    {
+        if (_simulate) return;
+        // Any read can be the one that settles a switch: this check, the window prepared in the
+        // background, the Settings card opened an hour later after a read that failed at the
+        // start. Whoever settles keeps the result and says so, and the card is shown from here.
+        GpuSwitchApp.Kept += () => _ui?.Post(_ => ShowKeptGpuSwitchResult(), null);
+        if (!GpuSwitchApp.JournalOnDisk) return;
+        var t = new System.Windows.Forms.Timer { Interval = 3000 };
+        t.Tick += (_, _) =>
+        {
+            t.Stop();
+            t.Dispose();
+            var ui = SynchronizationContext.Current;
+            if (ui == null) return;
+            string firmware = _firmware, bios = EcBlocks.BiosVersion(), app = AppVersion();
+            Task.Run(() =>
+            {
+                // The switch may have been settled already by a read made for the window prepared in
+                // the background (it comes sooner than this check). Whoever settled kept the result:
+                // the card is shown from what was kept, never from who happened to be first.
+                try { GpuSwitchApp.Run(firmware, bios, app, f => f.Settle()); }
+                catch { }
+                ui.Post(_ => ShowKeptGpuSwitchResult(), null);
+            });
+        };
+        t.Start();
+    }
+
+    // On the window's thread. The kept result is handed out once, so the card is shown once
+    // however many times this is called.
+    private void ShowKeptGpuSwitchResult()
+    {
+        if (GpuSwitchApp.TakeSettled() is { } settled) ShowGpuSwitchResult(settled.Report, settled.Progress, settled.LastOne);
+    }
+
+    // lastOne: this switch was the last direction of the laptop's own full test. That card is
+    // shown even with "do not show again" ticked: it says what has just been unlocked.
+    private void ShowGpuSwitchResult(GpuStartReport report, GpuProgress? progress, bool lastOne)
+    {
+        GpuSwitchHub.Refresh();   // the history has a new entry: the bar and the widget may have just been unlocked
+        if (report.Kind is GpuStartKind.Nothing or GpuStartKind.CannotRead or GpuStartKind.InterruptedNothing or GpuStartKind.StayOpen) return;
+        // hidden only when it is known that this was not the last direction: without the count
+        // (the modes could not be read) nobody can tell, and the card is shown
+        if (report.Kind == GpuStartKind.Applied && _settings.GpuSwitchResultCardOff && !lastOne && progress != null) return;
+        var card = new GpuSwitchResultForm(report, GpuConsent.BoardConfirmed(_firmware), OpenGpuSwitchReport, dontShow =>
+        {
+            if (!dontShow || _settings.GpuSwitchResultCardOff) return;
+            _settings.GpuSwitchResultCardOff = true;
+            _settings.Save();
+        }, progress, lastOne);
+        card.Show();
+        card.Activate();
+    }
+
+    // The filled-in report opens in the browser; the owner reads it and sends it.
+    private void OpenGpuSwitchReport()
+    {
+        string firmware = _firmware, bios = EcBlocks.BiosVersion(), app = AppVersion(), model = Smbios.ProductName();
+        Task.Run(() =>
+        {
+            try
+            {
+                string url = GpuSwitchApp.Run(firmware, bios, app, f => GpuSwitchApp.ReportUrl(model, firmware, bios, app, f.Status(), f.History()));
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+            }
+            catch { }
+        });
+        _settings.GpuSwitchReportUtc = DateTime.UtcNow;
+        _settings.Save();
     }
 
     private void AcknowledgeFirmware()
@@ -3065,6 +3146,11 @@ public sealed partial class TrayContext : ApplicationContext
         ChangeLog.Add(source, string.Format(Lang.T("tc_log_failed"), TrueColor.Name(id) ?? id.ToString()), TrueColorReason(r, detail));
 
     /// <summary>The in-app CLI / link path: runs on the pipe thread (StartCliServer), answers "<code>|<text>".</summary>
+    // --gpu-mode status: the same read as the Settings card, as one line of JSON. Nothing is written.
+    private string GpuModeCli() =>
+        "0|" + GpuSwitchInfo.StatusJson(GpuSwitchInfo.Read(_simulate, _firmware, EcBlocks.BiosVersion(), AppVersion(), settle: false),
+                                        _settings.GpuSwitchOnFor(_firmware), GpuConsent.BoardConfirmed(_firmware));
+
     private string ExecuteTrueColorCli(CliCommand cmd)
     {
         if (cmd.Arg == "status") return "0|" + Cli.TrueColorStatusJson(_settings);
@@ -3715,6 +3801,8 @@ public sealed partial class TrayContext : ApplicationContext
         ApplyCrosshairSettings = ApplyCrosshairSettings,
         SetTrueColor = id => ApplyTrueColor(id, ChangeSource.Panel, manual: true),
         OwnSchema = OwnSchemaInfo,
+        GpuSwitch = () => GpuSwitchInfo.Read(_simulate, _firmware, EcBlocks.BiosVersion(), AppVersion()),
+        GpuSwitchLook = () => GpuSwitchInfo.Read(_simulate, _firmware, EcBlocks.BiosVersion(), AppVersion(), settle: false),
         OwnSchemaAdd = AskOwnSchemaFromSettings,
         OwnSchemaRemove = RemoveOwnSchema,
         SetFpsViewer = on => { _statusWantsFps = on; UpdateFpsActive(); },
@@ -3736,7 +3824,9 @@ public sealed partial class TrayContext : ApplicationContext
     private MainForm EnsureMain()
     {
         if (_main is { IsDisposed: false }) return _main;
-        _main = new MainForm(BuildDeps());
+        var deps = BuildDeps();
+        GpuSwitchHub.Attach(deps);   // the Scenarios bar and the Dashboard widget show the graphics mode from here
+        _main = new MainForm(deps);
         _main.FormClosed += (_, _) => _main = null;   // real close = app exit; user close only hides
         return _main;
     }
@@ -4792,6 +4882,8 @@ public sealed partial class TrayContext : ApplicationContext
             ApplyRefreshForPower(power);
             if (AutoWritable && _settings.AutoSwitchEnabled) ApplyForPower(power, osd: true);
             _lastPower = power;
+            // a graphics mode switch starts on the power adapter only: the card, the bar and the widget follow
+            if (GpuSwitchHub.Last != null) GpuSwitchHub.Refresh();
         }
 
         CheckDiskWeek();       // a week is over -> the disks' summary card, when it is turned on

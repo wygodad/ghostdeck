@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 716" width="1120" height="716" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="716" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">Which laptops get what</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">There is no list of models to be on. GhostDeck asks the laptop three things, in this order.</text>
+  <rect x="40" y="100" width="440" height="72" rx="10" fill="#10283a" stroke="#46c8ff"/>
+  <text x="60" y="126" fill="#dbe4f0" font-size="15" font-weight="600">1. Does it have MSI's newer control interface?</text>
+  <text x="60" y="148" fill="#8d98ab" font-size="13">Newer laptops do. Older ones, like a GS75 from 2019, do not.</text>
+  <line x1="480" y1="136" x2="596" y2="136" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="530" y="127" fill="#d9a13b" font-size="12" font-weight="600">NO</text>
+  <rect x="600" y="92" width="480" height="88" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="620" y="118" fill="#dbe4f0" font-size="15" font-weight="600">No switching</text>
+  <text x="620" y="140" fill="#8d98ab" font-size="13">The card says GhostDeck knows no graphics switch here.</text>
+  <text x="620" y="160" fill="#8d98ab" font-size="13">Nothing can be turned on, nothing is written.</text>
+  <line x1="260.0" y1="172" x2="260.0" y2="252" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="272.0" y="217.0" fill="#3fb950" font-size="12" font-weight="600">YES</text>
+  <rect x="40" y="254" width="440" height="72" rx="10" fill="#10283a" stroke="#46c8ff"/>
+  <text x="60" y="280" fill="#dbe4f0" font-size="15" font-weight="600">2. Does it report the three-mode switch?</text>
+  <text x="60" y="302" fill="#8d98ab" font-size="13">The laptop itself says which modes it offers.</text>
+  <path d="M480 290 H580 V246 H596" fill="none" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M580 290 V334 H596" fill="none" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="530" y="281" fill="#d9a13b" font-size="12" font-weight="600">NO</text>
+  <rect x="600" y="208" width="480" height="76" rx="10" fill="#3a2b10" stroke="#d9a13b"/>
+  <text x="620" y="234" fill="#dbe4f0" font-size="15" font-weight="600">An older two-mode switch: shown only</text>
+  <text x="620" y="256" fill="#8d98ab" font-size="13">The card shows the mode. GhostDeck does not change it.</text>
+  <rect x="600" y="296" width="480" height="76" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="620" y="322" fill="#dbe4f0" font-size="15" font-weight="600">No switch reported</text>
+  <text x="620" y="344" fill="#8d98ab" font-size="13">The card says so. Nothing can be turned on.</text>
+  <line x1="260.0" y1="326" x2="260.0" y2="406" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="272.0" y="371.0" fill="#3fb950" font-size="12" font-weight="600">YES</text>
+  <rect x="40" y="408" width="440" height="72" rx="10" fill="#10283a" stroke="#46c8ff"/>
+  <text x="60" y="434" fill="#dbe4f0" font-size="15" font-weight="600">3. Is the model on the confirmed list?</text>
+  <text x="60" y="456" fill="#8d98ab" font-size="13">Models from which an owner reported the full test.</text>
+  <line x1="480" y1="444" x2="596" y2="444" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="530" y="435" fill="#d9a13b" font-size="12" font-weight="600">NO</text>
+  <rect x="600" y="384" width="480" height="140" rx="10" fill="#3a2b10" stroke="#d9a13b"/>
+  <text x="620" y="410" fill="#dbe4f0" font-size="15" font-weight="600">Switching, with one more box to tick</text>
+  <text x="620" y="432" fill="#8d98ab" font-size="13">The consent adds: 'Nobody has confirmed the switch</text>
+  <text x="620" y="452" fill="#8d98ab" font-size="13">on this model yet. I may be the first.'</text>
+  <text x="620" y="472" fill="#8d98ab" font-size="13">Switching from the Settings card. The bar and the widget</text>
+  <text x="620" y="492" fill="#8d98ab" font-size="13">open after your own full test: every direction.</text>
+  <path d="M840.0 524 V552 H540 V598 H484" fill="none" stroke="#3fb950" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="852.0" y="544" fill="#3fb950" font-size="12">a report of the full test adds the model</text>
+  <line x1="260.0" y1="480" x2="260.0" y2="560" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="272.0" y="525.0" fill="#3fb950" font-size="12" font-weight="600">YES</text>
+  <rect x="40" y="562" width="440" height="114" rx="10" fill="#12351f" stroke="#3fb950"/>
+  <text x="60" y="588" fill="#dbe4f0" font-size="15" font-weight="600">Full switching</text>
+  <text x="60" y="610" fill="#8d98ab" font-size="13">After the consent, from the start: the card under</text>
+  <text x="60" y="630" fill="#8d98ab" font-size="13">Settings, the bar on the Scenarios tab</text>
+  <text x="60" y="650" fill="#8d98ab" font-size="13">and the Dashboard widget.</text>
+  <rect x="600" y="580" width="480" height="96" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="620" y="606" fill="#dbe4f0" font-size="15" font-weight="600">The list travels in the signed model database</text>
+  <text x="620" y="628" fill="#8d98ab" font-size="13">GhostDeck fetches the database once a day, so a model</text>
+  <text x="620" y="648" fill="#8d98ab" font-size="13">is added, or taken off again, without a new release.</text>
+</svg>

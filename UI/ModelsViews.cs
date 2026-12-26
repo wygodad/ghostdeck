@@ -487,6 +487,7 @@ internal sealed class ModelsStartView : ModelsView
         };
         if (d.FourthMode != null) feats.Add((Lang.T("mdl_f_apex"), true, Theme.Green));
         if (Devices.BlockPathOf(d) != null) feats.Add((Lang.T("mdl_f_backup"), true, Theme.Green));
+        if (Devices.GpuSwitchConfirmedFor(d)) feats.Add((GpuSwitchInfo.TitleMux, true, Theme.Green));
         int fx = ix;
         foreach (var (name, on, col) in feats)
         {
@@ -747,7 +748,7 @@ internal sealed class ModelsFeaturesView : ModelsView
     private static string[] Cols() => new[]
     {
         Lang.T("mdl_f_profiles"), Lang.T("mdl_f_curve"), Lang.T("mdl_f_rpm"), Lang.T("mdl_f_sb"),
-        Lang.T("mdl_f_apex"), Lang.T("mdl_f_backup"),
+        Lang.T("mdl_f_apex"), Lang.T("mdl_f_backup"), GpuSwitchInfo.TitleMux,
     };
 
     protected override int Render(Graphics? g, int width, Rectangle clip)
@@ -760,9 +761,10 @@ internal sealed class ModelsFeaturesView : ModelsView
         {
             (s.Total, Lang.T("mdl_f_profiles")), (s.Curve, Lang.T("mdl_f_curve")), (s.CurveVerified, Lang.T("mdl_f_curve_ok")),
             (s.SuperBattery, Lang.T("mdl_f_sb")), (s.Rpm, Lang.T("mdl_f_rpm")), (s.Apex, Lang.T("mdl_f_apex")),
-            (s.Backup, Lang.T("mdl_f_backup")),
+            (s.Backup, Lang.T("mdl_f_backup")), (s.GpuSwitch, GpuSwitchInfo.TitleMux),
         };
-        int cols = w >= S(900) ? 7 : w >= S(560) ? 4 : 2;
+        // eight tiles: one row where each keeps a readable width, else two rows of four, else pairs
+        int cols = w >= S(1040) ? tiles.Length : w >= S(560) ? 4 : 2;
         int tw = (w - gap * (cols - 1)) / cols;
         for (int i = 0; i < tiles.Length; i += cols)
         {
@@ -791,7 +793,7 @@ internal sealed class ModelsFeaturesView : ModelsView
         }
         y += S(8);
 
-        // matrix: model name (wraps) + six dot columns
+        // matrix: model name (wraps) + one dot column per feature
         var rows = P.Rows;
         var heads = Cols();
         // dot columns as wide as their longest WORD (headers wrap onto two lines), the name gets the rest
@@ -843,6 +845,7 @@ internal sealed class ModelsFeaturesView : ModelsView
                     ModelsStats.HasSuperBattery(m) ? 1 : 0,
                     m.FourthMode != null ? 1 : 0,
                     Devices.BlockPathOf(m) != null ? 1 : 0,
+                    Devices.GpuSwitchConfirmedFor(m) ? 1 : 0,
                 };
                 int hx = x + S(18) + nameW, ds = S(12);
                 int cyDot = ry + rowPad + lineH / 2;

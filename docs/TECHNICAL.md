@@ -771,6 +771,14 @@ description of the method interface the app can add its own class definitions to
 repository, with the user's consent (§19.11, §93). The calls that then reach the controller are
 the same ones, through the same Windows driver.
 
+The graphics mode switch (§95, v1.51) is named here for a different reason. It writes what the
+vendor's software writes for the same switch, so it stays inside the rule, but it reaches
+further than anything else in the app: one firmware setting (a UEFI variable, two bits of it)
+and two controller registers, followed by a shutdown. Unlike a profile, the result does not go
+away with a restart, and once the signal has been sent a change cannot be taken back, only
+switched again. It is experimental, off by default and behind a consent with a recovery bundle;
+every address is listed in [GPU-SWITCH.md](GPU-SWITCH.md) §6 and named in the FAQ.
+
 ### 19.10 GhostDeck installs nothing, with one exception: a newer .NET runtime at update time
 
 GhostDeck is a single executable. It installs no drivers, services, scheduled helpers or third-party software, and it does not ask the user to install anything. Since v1.35.0 it is built framework-dependent (about 2.5 MB instead of about 160 MB with the runtime inside), so it relies on the Microsoft .NET Desktop Runtime that is usually already present because other programs brought it.
@@ -2559,6 +2567,12 @@ data drives EC writes, so "signed but nonsensical" is rejected like a bad signat
 failure = silent fallback to the compiled tables plus an errors.log line; a bad download
 can never break the app. Every map lookup (`Devices.All`, kbd backlight, webcam,
 fn/win swap) transparently prefers the override.
+
+The list of boards with a confirmed graphics mode switch (`maps.gpuSwitch`, §95) travels the
+same way, with one difference. A database published before the list existed has no such map,
+and the list compiled into the app then stays in force. The parser keeps "no map" apart from
+"an empty map", so such a file still round-trips byte for byte, and an empty map is the way to
+take every board off the list without a release. Versions from before 1.51 skip the map.
 
 **Updates run on their own cadence** (§59), separate from the release check, and a valid
 newer database is applied **while the app runs**. The Settings → System → Updates card shows
@@ -6583,3 +6597,131 @@ group and both flags, so a laptop whose panel is missing from the list can be re
 
 Not measured: whether the setting survives a restart or sleep by itself, and the difference in
 pixel response time.
+
+## 95. Graphics mode switch (experimental, v1.51)
+
+Settings → *Experimental* → *Graphics mode (MUX)* changes the laptop's graphics mode (Hybrid,
+Dedicated card only, Integrated card only: the vendor's *GPU Switch*, the MUX) without the
+vendor's software. Off by default, behind a consent, never automatic.
+
+This section is a summary. The whole record has its own document,
+**[GPU-SWITCH.md](GPU-SWITCH.md)**: the three modes, which laptops get what, the consent and the
+recovery bundle, every address that is written, what stops a switch and what happens when one
+fails, the history, the reports and the confirmed list, the status command, the sources.
+
+![One switch, step by step, with the point of no return marked](images/gpu_switch_steps.svg)
+
+- **What is written:** bits 0-1 of byte 5 of the UEFI variable `MsiDCVarData` (vendor GUID
+  `DD96BAAF-145E-4F56-B1CF-193256298E99`) get the mode asked for, read-modify-write, the rest of
+  the variable, its length and its attributes as read; controller register `0xD1` gets its
+  request bits (`01` in bits 0-1, the other six as read a moment earlier); register `0xBE` gets
+  `0x02`, which makes the laptop switch itself on; then `shutdown.exe /f /s /t 0`. This is the
+  sequence the vendor's software uses for the same switch. Nothing is flashed.
+- **What is read:** byte 5 of the variable (bits 2-3 the mode the laptop started in, bit 4 the
+  three-mode switch, bit 5 *Integrated only* offered, bit 6 set = *Dedicated only* not offered),
+  `Get_AP(0)` data byte 1 (what register `0xD1` holds; bit 1 = a request is taken), and
+  `Get_Device(1)` for the older two-mode switch, which is shown and never written.
+- **How:** the variable through `GetFirmwareEnvironmentVariableExW` /
+  `SetFirmwareEnvironmentVariableExW` with `SeSystemEnvironmentPrivilege`; the registers through
+  the method interface (§62) on an instance that reports version 2 or later. No driver.
+- **Which laptops:** no model list decides. The three-mode bit in the laptop's own variable
+  does; without it the card only shows. A list of confirmed boards (`Devices.GpuSwitchConfirmedOn`,
+  `maps.gpuSwitch` in the signed database, §54) changes two things: the consent drops the
+  *"I may be the first"* box, and the Scenarios bar and the Dashboard widget are offered from
+  the start.
+- **The full test:** on a board that is not on the list, the bar and the widget open once that
+  laptop has been through every direction between the modes it offers (six with three modes,
+  two with two), each with the laptop back in the picked mode (`GpuHistory.Progress`,
+  `GpuSwitchHub.Unlocked`, `Convenient`). The Settings card draws the progress as a bar with a
+  part per direction, the card after a start counts along, and a widget that is on the
+  Dashboard already says how far the test has got. A report of a full test is what puts a
+  board on the list; the list compiled into the app holds the project's own laptop (`17S1IMS1`),
+  which went the same way.
+- **On the Models tab** a confirmed switch is one more feature computed from the database
+  (`Devices.GpuSwitchConfirmedFor`): a chip on the detected model's card, a filter and a detail
+  line in the list, a tile and a column under Features.
+- **Consent** (`GpuConsent`, `Forms/GpuConsentForm.cs`): the safety guide opened, a recovery
+  bundle created (the variable as read, the same in the form Linux writes, checksums, the guide,
+  a restore script), four boxes, a fifth when the system drive is or may be encrypted, a sixth on
+  an unconfirmed board, and a typed phrase. The consent carries a version: a later change of
+  what is agreed to asks again. It is stored per machine, together with the board it was given
+  on and a mark of the Windows installation (`GpuSwitchConsentBoard`, `GpuSwitchConsentMachine`,
+  `GpuConsent.MachineMark`, `AppSettings.GpuSwitchOnFor`), counts only where both match, and is
+  not taken over on import. The bundle is not created while a change of mode is waiting.
+- **Before anything is written** (`GpuSwitchService.SwitchCore`): no open journal, the variable
+  readable and long enough, the three-mode bit, known mode values, the mode offered, nothing
+  already asked for, the power adapter connected, the method interface answering, no request
+  already taken. A refusal ends with a card that says why. On battery a mode can still be picked
+  (`GpuStatus.CanPick`): the question says that the adapter is missing and does not let the
+  switch start, while the status command reports `ready: false`.
+- **Other programs:** Windows has no lock on a firmware variable that programs could share. The
+  variable is read again straight before the write and the write is built from that read, it is
+  read back after the write and read once more straight before the signal, which is sent only
+  when the variable still holds exactly what was written. A request another program put there in
+  the meantime is never written over (`PutBackResult.Foreign`): the switch is then over and its
+  journal goes. The laptop's "request taken" mark seen before the signal (another program's
+  signal) stops the switch with nothing sent and nothing put back (`GpuResult.OtherSignal`).
+- **A journal** (`gpu-switch-journal.json`) is written before the first write and before every
+  further write, the signal, the wake-up request and the shutdown (a step that cannot be saved is
+  not made), so a start after the shutdown, or after something else, can tell what became of
+  the switch.
+- **Before the signal** a failure puts the earlier request back into the variable and reads it
+  back, unless the variable no longer holds what GhostDeck wrote.
+- **The signal is the point of no return.** It is sent once. From there on nothing is put back
+  and nothing is sent again: the laptop has the request in its own settings memory, and changing
+  the variable afterwards does not take it out. Every step after it is in the journal before it
+  is made, and each way of stopping has its own result and its own sentence
+  (`GpuResult.PossiblyArmed`, `ArmedNotReady`, `ArmedVarChanged`, `ArmedVarUnread`,
+  `ArmedJournalFailed`, `ArmedWakeUnconfirmed`, `ArmedShutdownFailed`). The reason is kept in the
+  journal (`GpuJournal.Stop`), so the Settings card and the card at the next start repeat it,
+  from one place (`GpuSwitchInfo.StopText`: the reason and the mode that switch asked for). The laptop is not shut down unless it
+  confirmed the wake-up request, and the shutdown command's exit code is checked.
+- **Withdrawing** is *Stay in the current mode* (`GpuSwitchService.Stay`): the request for the
+  mode the laptop is in, signalled once, with no wake-up request and no shutdown. It keeps a
+  journal of its own kind (`GpuJournalKind.Stay`), sends a signal only when a request is in the
+  variable or the laptop shows one taken, and counts as confirmed only on the laptop's own
+  answer to the signal or on a "taken" mark that was not there before. A mark left standing by
+  the earlier request is not proof. The short way (the variable alone) is taken only for a
+  switch of ours that stopped before its signal, with its own request still in the variable and
+  no request shown as taken. The mode the laptop is in has to be one it offers. After the
+  laptop's answer the variable is read once more, and a confirmed withdrawal whose journal could
+  not be removed is never sent again (`GpuSwitchService.StayHolds`); neither is one whose last
+  read did not come back (`GpuStop.StayUnread`: the next look reads and closes it). The flow settles a finished
+  switch before it withdraws (`GpuSwitchFlow.Stay`), so a journal is never the only copy of a
+  result.
+- **After a start** (`TrayContext.CheckGpuSwitchAfterStart`, only when a journal is on the disk):
+  one read off the window thread (`GpuSwitchFlow.Settle`), the history gets its entry
+  (`gpu-switch-history.json`) before the journal is removed, and a card says *It worked*, or
+  that the change waits, was not applied, stopped early, or that the laptop reports something
+  else. Whichever read settles the journal first, the result is kept for the card
+  (`GpuSwitchApp.TakeSettled`). A variable that cannot be read at that moment decides nothing.
+  The status command and the report page read without settling (`GpuSwitchInfo.Read(settle:
+  false)`) and leave a damaged history file in place (`GpuHistoryFile(look: true)`). The card is
+  shown by whichever read settles (`GpuSwitchApp.Kept`), not only by the check at the start, and
+  once per result (`GpuSettled.Key`: a journal that stays is settled again by every read).
+- **The firmware of the test:** the history keeps the EC firmware and BIOS of every switch;
+  the card and the report name the versions the confirmed directions were made on
+  (`GpuHistory.TestedOn`), and after an update the card says the test was made earlier.
+- **Three entries, one path:** the Settings card, the Scenarios bar and the Dashboard widget
+  `core.gpuMode` all call `GpuSwitchHub.Pick`, which shows the same question and runs the same
+  switch under the EC lock.
+- **Reports:** *Send a report* opens the form `gpu-switch-report.yml` in the browser with the
+  model, the versions and every direction's result filled in. The app sends nothing itself. The
+  button is usable once the laptop's full test is complete.
+- **The diagnostic package** leaves out the recovery bundle's folder and checksum
+  (`Diagnostics.CleanSettings`): the path can hold a Windows account name.
+- **Never:** a switch from a scene, a schedule, a shortcut, a link or the command line
+  (`--gpu-mode status` only reads); a switch on battery; a write on the older switch; any other
+  bit of the variable; a shutdown without the laptop's confirmation that it will switch itself
+  on; a write over another program's request.
+- **Built to be run without a laptop:** the variable, the method interface, the power state and
+  the journal are ports (`Core/GpuSwitch/GpuSwitchPorts.cs`), so every refusal, every failure
+  before and after the signal and every outcome after a start is exercised against stand-ins.
+- **Measured:** Raider GE78 HX 13V, EC firmware `17S1IMS1.114`, 26 December 2026: Hybrid to
+  Integrated card only, the laptop back in Windows with the mode confirmed under two minutes
+  after the click. 26-27 December 2026: the full test, all six directions, each with the laptop
+  back in the picked mode; in *Dedicated card only* a display on a USB-C port stayed dark.
+- **Code:** `Core/GpuSwitch/`; `UI/GpuSwitchHub.cs`, `UI/SettingsGpuSwitch.cs`,
+  `UI/Controls/GpuModeStrip.cs`, `UI/Controls/GpuModeBar.cs`,
+  `UI/Dash/Widgets/GpuModeWidget.cs`; `Forms/GpuConsentForm.cs`, `Forms/GpuGuideForm.cs`,
+  `Forms/GpuSwitchCards.cs`.

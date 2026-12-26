@@ -451,6 +451,8 @@ public class GhostCardForm : Form
     protected virtual bool Acknowledge() { _onAck(); return true; }
     /// <summary>Runs the accent action as if its button was pressed (for hosted text fields: Enter).</summary>
     protected void TriggerAck() => Ack();
+    /// <summary>The colour of the accent button; a card whose action asks for care makes it amber.</summary>
+    protected virtual Color AckColor => Cyan;
     /// <summary>An optional third button on the LEFT of the button row (e.g. Delete); empty = none.</summary>
     protected virtual string AuxLabel => "";
     protected virtual Color AuxColor => SoftRed;
@@ -729,7 +731,7 @@ public class GhostCardForm : Form
             var sz = g.MeasureString(text, btnF);
             g.DrawString(text, btnF, tb, rc.X + (rc.Width - sz.Width) / 2f, rc.Y + (rc.Height - sz.Height) / 2f);
         }
-        Button(0, xAck, wAck, ackTxt, Cyan);
+        Button(0, xAck, wAck, ackTxt, AckColor);
         if (wLater > 0) Button(1, xLater, wLater, laterTxt, null);
         else _btn[1] = Rectangle.Empty;
         string auxTxt = AuxLabel;

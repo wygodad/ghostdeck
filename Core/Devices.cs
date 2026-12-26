@@ -206,6 +206,7 @@ public static class Devices
     internal static IReadOnlyDictionary<string, byte> KbdBacklightRef => KbdBacklightMap;
     internal static IReadOnlyCollection<string> NoWebcamCtrlRef => NoWebcamCtrl;
     internal static IReadOnlyDictionary<string, (byte Addr, bool Invert)> FnWinSwapRef => FnWinSwapMap;
+    internal static IReadOnlyCollection<string> GpuSwitchRef => GpuSwitchConfirmed;
 
     // Generic recipe set from documented msi-ec shift_mode + fan_mode (+ optional super_battery).
     // Used for EXPERIMENTAL models. Note: does NOT include our tested model's undocumented
@@ -313,6 +314,35 @@ public static class Devices
     private static readonly HashSet<string> NoWebcamCtrl = new(StringComparer.OrdinalIgnoreCase)
         { "159KIMS1", "15H5EMS1", "13P5EMS1", "15A2EMS1" };   // 15A2EMS1: owner-tested, 0x2E moves but the camera stays on (#237)
 
+    // Boards on which an owner ran GhostDeck's graphics mode switch (Core/GpuSwitch) and the laptop
+    // came back in the mode that was picked, by firmware prefix. A board that is not here still
+    // gets the switch when its firmware reports it: the consent then says that nobody has
+    // confirmed it on this model yet, and the Scenarios bar and the Dashboard widget stay away
+    // until it is. The list is a part of the signed database, so a board is added (or taken off
+    // again) without a release.
+    // A board gets here when an owner's report shows every direction between the modes the laptop
+    // offers, each with the laptop coming back in the mode that was picked (the "full test";
+    // GpuHistory.Progress). Until then the owner unlocks the bar and the widget on the laptop
+    // itself by going through that same test.
+    private static readonly HashSet<string> GpuSwitchConfirmed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "17S1IMS1",   // Raider GE78 HX 13V, the project's own laptop: all six directions, 26-27 December 2026 (EC .114, BIOS E17S1IMS.114)
+    };
+
+    /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
+    public static bool GpuSwitchConfirmedFor(DeviceProfile d)
+    {
+        var list = _override?.GpuSwitch ?? GpuSwitchConfirmed;
+        return d.FirmwarePrefixes.Any(list.Contains);
+    }
+
+    /// <summary>
+    /// Whether the graphics mode switch is confirmed on this firmware. A downloaded database
+    /// that carries the list decides; one from before the list existed leaves the compiled one in force.
+    /// </summary>
+    public static bool GpuSwitchConfirmedOn(string? firmware) =>
+        !string.IsNullOrEmpty(firmware) && (_override?.GpuSwitch ?? GpuSwitchConfirmed).Contains(FwPrefix(firmware));
+
     /// <summary>(#27) Whether the EC webcam switch is expected to exist on this firmware.</summary>
     public static bool WebcamSupported(string firmware) =>
         !string.IsNullOrEmpty(firmware) && !(_override?.NoWebcamCtrl ?? NoWebcamCtrl).Contains(FwPrefix(firmware));
@@ -396,6 +426,9 @@ public static class Devices
     // The EC prefix of a firmware string. On the backup WMI path the string carries the BIOS
     // version it was derived from - "16W2EMS1 (BIOS E16W2IMS.105)" - so the part after the
     // first space goes before the dot is looked for (issue #230).
+    /// <summary>The board a firmware string belongs to: its prefix, "17S1IMS1" of "17S1IMS1.114".</summary>
+    public static string BoardOf(string? firmware) => FwPrefix(firmware ?? "");
+
     private static string FwPrefix(string firmware)
     {
         if (string.IsNullOrEmpty(firmware)) return "";

@@ -1105,6 +1105,12 @@ public sealed class ReportPage : ThemedPage
                 sb.AppendLine();
             }
         }
+        // what the laptop reports about its graphics switch (read only)
+        if ((D.GpuSwitchLook ?? D.GpuSwitch) is { } gpu)
+        {
+            sb.AppendLine();
+            try { sb.Append(GpuSwitchInfo.Report(gpu())); } catch { }
+        }
         return sb.ToString();
     }
 

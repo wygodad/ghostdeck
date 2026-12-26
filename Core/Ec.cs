@@ -50,6 +50,13 @@ public static class Ec
     // background thread cannot block a UI-thread read for a second.
     private static readonly object _wmiLock = new();
 
+    /// <summary>
+    /// Runs <paramref name="body"/> while no other EC call of this process is in flight. For the
+    /// graphics mode switch (Core/GpuSwitch), which talks to the same firmware interface through
+    /// a session of its own and must not interleave with the calls made here.
+    /// </summary>
+    public static T Hold<T>(Func<T> body) { lock (_wmiLock) return body(); }
+
     // Which pair of classes the session talks through. The vendor's (MSI_ACPI and Package_32,
     // from the description their software brings) is the rule. On a Windows that has no such
     // description the same firmware interface is reached through GhostDeck's own description of

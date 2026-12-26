@@ -50,6 +50,8 @@ internal static class DashRegistry
         new DashWidgetDef("core.toggles",     "dash_w_toggles",   Sz((2, 1), (4, 1)), Always, (d, o) => new TogglesWidget(d, o)) { StyleColorKey = "color" },
         new DashWidgetDef("core.memory",      "dash_w_memory",    Sz((2, 1), (2, 2)), Always, (d, o) => new MemoryWidget(d, o)) { StyleColorKey = "color" },
         new DashWidgetDef("core.chargeLimit", "dash_w_charge",    Sz((2, 1)),         Always, (d, o) => new ChargeLimitWidget(d, o)) { StyleColorKey = "color" },
+        // the graphics mode switch: only on a laptop it was confirmed on, with switching turned on (GpuSwitchHub)
+        new DashWidgetDef("core.gpuMode",     "dash_w_gpu",       Sz((4, 1), (2, 1)), _ => GpuSwitchHub.Convenient, (d, o) => new GpuModeWidget(d, o)) { Listed = _ => GpuSwitchHub.Convenient },
         // (1.45) the charts of the Status tab's History view: the last minutes from the history the app keeps in memory anyway
         new DashWidgetDef("core.histTemps",   "dash_w_hist_temps", Sz((4, 2), (2, 2)), Always, (d, o) => new HistoryWidget(d, o, HistoryWidget.Kind.Temps)) { StyleColorKey = "cpuc" },
         new DashWidgetDef("core.histFans",    "dash_w_hist_fans",  Sz((4, 2), (2, 2)), Always, (d, o) => new HistoryWidget(d, o, HistoryWidget.Kind.FanTarget)) { StyleColorKey = "cpuc" },
