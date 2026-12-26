@@ -72,6 +72,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   text. It stayed for up to 15 seconds.
 - **The overlay opens also when the laptop does not answer at that moment.** It then shows dashes and fills in with the
   next reading.
+- **The Windows power card (Settings → Power) fits its lists and buttons again when the page's scroll bar appears or goes.**
+  The right end of the power mode buttons could be cut off until the next refresh.
 
 ### Changed
 - **The diagnostic package leaves out the games and the paths**: `settings.json` in the package says how many games there

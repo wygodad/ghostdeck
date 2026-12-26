@@ -300,17 +300,17 @@ public sealed class WinPowerBody : Control
     private void Relayout(bool notify)
     {
         if (_inLayout || Width <= 0) return;
+        bool changed = false;
         _inLayout = true;
         try
         {
             int h = Flow(null);
-            if (h != Height)
-            {
-                Height = h;
-                if (notify) ContentHeightChanged?.Invoke();
-            }
+            if (h != Height) { Height = h; changed = true; }
         }
         finally { _inLayout = false; }
+        // Only now: the page answers with a layout of its own, which may give this card another width
+        // (its scroll bar came or went), and that width has to be laid out for, not turned away.
+        if (changed && notify) ContentHeightChanged?.Invoke();
     }
 
     protected override void OnSizeChanged(EventArgs e)
