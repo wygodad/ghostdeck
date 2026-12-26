@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 612" width="980" height="612" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8d98ab"/>
+    </marker>
+    <marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#46c8ff"/>
+    </marker>
+  </defs>
+  <rect width="980" height="612" fill="#0e1420"/>
+  <text x="40" y="44" fill="#dbe4f0" font-size="22" font-weight="600">Put back at the start: on trial until the laptop answers</text>
+  <text x="40" y="68" fill="#8d98ab" font-size="14">Only classes that this start put back are on trial. Classes that were in Windows before the start stay.</text>
+  <rect x="280" y="96" width="420" height="84" rx="10" fill="#151d2c" stroke="#46c8ff"/>
+  <text x="490.0" y="122" fill="#dbe4f0" font-size="15" font-weight="600" text-anchor="middle">The classes are put back, with no card</text>
+  <text x="490.0" y="144" fill="#8d98ab" font-size="13" text-anchor="middle">the trial is written into the settings,</text>
+  <text x="490.0" y="164" fill="#8d98ab" font-size="13" text-anchor="middle">then comes a real read through the classes</text>
+  <path d="M490,180 L490,204" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <path d="M183,204 L797,204" fill="none" stroke="#8d98ab" stroke-width="1.5"/>
+  <line x1="183" y1="204" x2="183" y2="228" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="490" y1="204" x2="490" y2="228" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="797" y1="204" x2="797" y2="228" stroke="#8d98ab" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="40" y="230" width="286" height="124" rx="10" fill="#12351f" stroke="#3fb950"/>
+  <text x="60" y="256" fill="#dbe4f0" font-size="15" font-weight="600">The laptop answers</text>
+  <text x="60" y="278" fill="#dbe4f0" font-size="13">•  the classes stay</text>
+  <text x="60" y="298" fill="#dbe4f0" font-size="13">•  a line goes into the history</text>
+  <text x="60" y="318" fill="#dbe4f0" font-size="13">•  the trial is over</text>
+  <rect x="347" y="230" width="286" height="124" rx="10" fill="#3a2b10" stroke="#d9a13b"/>
+  <text x="367" y="256" fill="#dbe4f0" font-size="15" font-weight="600">No answer yet</text>
+  <text x="367" y="278" fill="#dbe4f0" font-size="13">•  asked again, up to three times,</text>
+  <text x="367" y="298" fill="#dbe4f0" font-size="13">    ten seconds apart</text>
+  <text x="367" y="318" fill="#dbe4f0" font-size="13">•  still silent: removed again,</text>
+  <text x="367" y="338" fill="#dbe4f0" font-size="13">    the consent stays</text>
+  <rect x="654" y="230" width="286" height="124" rx="10" fill="#40191a" stroke="#f47067"/>
+  <text x="674" y="256" fill="#dbe4f0" font-size="15" font-weight="600">A refusal for good</text>
+  <text x="674" y="278" fill="#dbe4f0" font-size="13">•  removed at once, at a retry too</text>
+  <text x="674" y="298" fill="#dbe4f0" font-size="13">•  the consent: “not again”</text>
+  <text x="674" y="318" fill="#dbe4f0" font-size="13">•  the backup path is asked</text>
+  <text x="674" y="338" fill="#dbe4f0" font-size="13">    only after that</text>
+  <text x="40" y="386" fill="#8d98ab" font-size="13">The trial can also be cut short from outside:</text>
+  <rect x="40" y="398" width="440" height="102" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="60" y="424" fill="#dbe4f0" font-size="15" font-weight="600">GhostDeck is closed during the trial</text>
+  <text x="60" y="446" fill="#8d98ab" font-size="13">•  Exit, or an update installed from the app</text>
+  <text x="60" y="466" fill="#8d98ab" font-size="13">•  the classes are removed on the way out</text>
+  <text x="60" y="486" fill="#8d98ab" font-size="13">•  the consent stays, the next start tries again</text>
+  <rect x="500" y="398" width="440" height="102" rx="10" fill="#151d2c" stroke="#26314a"/>
+  <text x="520" y="424" fill="#dbe4f0" font-size="15" font-weight="600">Windows signs out or shuts down</text>
+  <text x="520" y="446" fill="#8d98ab" font-size="13">•  the app is ended and can remove nothing</text>
+  <text x="520" y="466" fill="#8d98ab" font-size="13">•  the next start reads the note in the settings</text>
+  <text x="520" y="486" fill="#8d98ab" font-size="13">•  and settles the trial by the same three rules</text>
+  <rect x="40" y="524" width="900" height="64" rx="10" fill="#101827" stroke="#26314a"/>
+  <text x="60" y="550" fill="#dbe4f0" font-size="13">“Removed” means that Windows is asked to delete the classes: when it refuses, the change history says that instead.</text>
+  <text x="60" y="572" fill="#8d98ab" font-size="13">Classes added with the Add button are not put on trial: they are proven on the spot, as in the diagram above.</text>
+</svg>

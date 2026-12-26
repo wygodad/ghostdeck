@@ -250,6 +250,10 @@ After *Add* (`TrayContext.AddOwnSchema`):
    description, or a part of it, may still be in Windows, and Settings → System shows it with
    *Remove* (§8, §9).
 
+The cards that close an *Add*:
+
+![The cards after Add: the laptop answered; it answered but the model is not in the database; it did not answer and the description was taken out again; the removal could not be confirmed; the description could not be added; MSI's description is there after all](images/own_wmi_add_results.png)
+
 The same proof guards the classes put back at the start (§7). Their line in the change history
 is written once the laptop has answered through them. While it has not, because Windows is
 still coming up right after sign-in, the retry of the start asks again, up to three times, ten
@@ -274,6 +278,10 @@ trial is also written into the settings (`AppSettings.OwnSchemaTrial`, set when 
 begins and cleared when it is settled), and the next start settles it by the same rules: an
 answer keeps the classes and writes the line into the history, a refusal takes them out and
 sets the consent to "not again", and silence leaves it to the retry of that start.
+
+The whole trial in one picture:
+
+![Classes put back at the start are on trial: an answer keeps them, silence through three retries removes them and keeps the consent, a refusal for good removes them and withdraws the consent; closing GhostDeck removes them on the way out, and a Windows sign-out or shutdown leaves a note that the next start settles](images/own_wmi_trial.svg)
 
 ## 7. The rules of the start
 
@@ -348,6 +356,8 @@ other way round, the laptop can answer through the classes while the question is
 would then restart the app, which that question did not say, so it is asked again in its other
 wording before anything is removed (`RemoveAnswerStands`).
 
+![The two questions of Remove, for a description that is not in use and for one GhostDeck works through, and the card shown when the decision could not be saved](images/own_wmi_remove.png)
+
 The line in the change history is written after the removal, and says so when Windows kept a
 class.
 
@@ -373,6 +383,8 @@ incomplete or out of date, missing) and has one button, *Add* or *Remove*. "In u
 only once the laptop has answered through the classes: not for classes on trial (§6), and not
 for a set from before the start that stays silent. A laptop that works through MSI's
 description and holds none of GhostDeck's never sees this card.
+
+![The card Description of the laptop's commands under Settings → System in its four states: not added, added and in use, in Windows but not in use, incomplete or out of date](images/own_wmi_settings_card.png)
 
 **The change history** gets a line when the description is added, removed, or put back at
 start after Windows lost it. Each line is written after the fact: once the laptop has answered

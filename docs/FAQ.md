@@ -494,7 +494,11 @@ GhostDeck never installs .NET without that click, and never installs anything ot
 
 ![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
 
-Because the two definitions stay in Windows when GhostDeck's file is deleted, there is a way back: the card *Description of the laptop's commands* under **Settings → System** has a **Remove** button, and `GhostDeck.exe --wmi-description remove` does the same from a command line. What exactly is added and how it was measured: [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md). The exact text of the two definitions, with the public sources it was written from: [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md).
+Because the two definitions stay in Windows when GhostDeck's file is deleted, there is a way back: the card *Description of the laptop's commands* under **Settings → System** has a **Remove** button, and `GhostDeck.exe --wmi-description remove` does the same from a command line.
+
+![The card Description of the laptop's commands under Settings → System in its four states: not added, added and in use, in Windows but not in use, incomplete or out of date](images/own_wmi_settings_card.png)
+
+What exactly is added and how it was measured: [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md). The exact text of the two definitions, with the public sources it was written from: [OWN-WMI-DESCRIPTION.md](OWN-WMI-DESCRIPTION.md).
 
 ## Print Screen / screenshot tools do nothing while the GhostDeck window is focused
 
