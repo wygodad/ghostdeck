@@ -189,12 +189,15 @@ The text is built in memory and handed to Windows' own MOF compiler through
 
 The result (`OwnSchemaAdded`) says three things: whether both classes are in Windows now,
 whether this call put them there, and, with an error, whether taking them out again could be
-confirmed. A caller takes out again only what its own call added: classes that were in Windows
-before it stay as they were. A failed call ends in one of three ways, and the app says the one
-that is true (§6, §9):
+confirmed. A caller takes out again only what its own call added: a complete set in the current
+version that was in Windows before the call stays as it was. An older or half set is another
+matter: step 3 replaces it, so it is gone also when the adding fails afterwards. A failed call
+ends in one of three ways, and the app says which (§6, §9):
 
 - **nothing was changed**: Windows did not answer a look, or a class of the name is not
-  GhostDeck's. The message claims nothing about what is in Windows;
+  GhostDeck's. The message claims nothing about what is in Windows. One case makes this
+  message inexact: a call that first removed an older or half set of GhostDeck's and then
+  failed says "nothing was changed" too, although that leftover is gone;
 - **added and taken out again**: nothing of the description is left;
 - **not confirmed**: the removal could not be confirmed, so something of the description may
   still be in Windows, and the message says where to look.
@@ -248,8 +251,10 @@ After *Add* (`TrayContext.AddOwnSchema`):
 The same proof guards the classes put back at the start (§7). Their line in the change history
 is written once the laptop has answered through them. While it has not, because Windows is
 still coming up right after sign-in, the retry of the start asks again, up to three times, ten
-seconds apart. If the laptop stays silent to the end, the classes this start put back are
-removed again and the history has both lines. Three more rules of that trial
+seconds apart (three is the limit for the whole start, whatever the retries were for). If the
+laptop stays silent to the end, the app removes the classes this start put back, and the
+history has both lines. "Removes" means that the app asks Windows to delete them: when Windows
+refuses, the history says that instead. Three more rules of that trial
 (`TrayContext.EndOwnTrial`, `EndOwnTrialForExit`):
 
 - a refusal for good that comes only at a retry ends the trial at once: the classes are
@@ -257,9 +262,15 @@ removed again and the history has both lines. Three more rules of that trial
   away;
 - the data blocks of the backup path are asked only after that, so their answer is never
   taken for a proof of these classes;
-- when GhostDeck is closed during the trial, the classes this start put back are removed on
-  the way out. The consent stays, and the next start tries again. Classes that were in Windows
-  before this start are not on trial and stay.
+- when GhostDeck is closed during the trial (*Exit*, or an update installed from the app), the
+  classes this start put back are removed on the way out. The consent stays, and the next
+  start tries again. Classes that were in Windows before this start are not on trial and stay.
+
+**A known gap.** When Windows is signed out or shut down during the trial, the app does not
+get to remove anything: it is ended by Windows without its ordinary way out. The pair then
+stays in Windows unproven, and the next start finds it and uses it if the laptop answers
+through it. The window for this is the few tens of seconds of the trial, on a machine where
+the owner agreed to the description earlier.
 
 ## 7. The rules of the start
 
@@ -267,7 +278,7 @@ removed again and the history has both lines. Three more rules of that trial
 state of GhostDeck's own classes, the stored consent, and whether the firmware names
 Micro-Star as the maker (`Smbios.IsMsi`, SMBIOS "System Manufacturer").
 
-![What GhostDeck decides at start: nothing is added unless MSI's class is missing, no class of GhostDeck's name is there, the laptop is an MSI one, and the owner has agreed on this machine](images/own_wmi_start_decision.svg)
+![What GhostDeck decides at start: nothing is added unless MSI's class is missing, no complete set of GhostDeck's own classes is there and no foreign class of their name, the laptop is an MSI one, and the owner has agreed on this machine](images/own_wmi_start_decision.svg)
 
 The same as a table:
 
@@ -348,12 +359,15 @@ from the card or from a command line (§9).
 where it has something to say (`OwnSchemaView.Show`): GhostDeck's classes are in Windows, or
 they could be added. It names the state in one sentence (in use, present but not in use,
 incomplete or out of date, missing) and has one button, *Add* or *Remove*. Classes on trial
-(§6) count as "not in use" until the laptop has answered through them. A laptop that works
+(§6) count as "not in use" until the laptop has answered through them. A set that was in
+Windows before the start is not on trial: where the laptop stays silent through it, the card
+still names it "in use", because it is the way to the laptop the app has chosen. A laptop that works
 through MSI's description and holds none of GhostDeck's never sees this card.
 
 **The change history** gets a line when the description is added, removed, or put back at
 start after Windows lost it. Each line is written after the fact: once the laptop has answered
-through the classes, or once they are gone.
+through the classes, or once they are gone. Classes that were put back at a start and removed
+again without an answer leave both lines, since Windows was changed twice.
 
 **The diagnostic package**: `wmi-interface.txt` names the classes in use and the state of
 GhostDeck's own.

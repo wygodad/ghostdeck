@@ -6247,8 +6247,11 @@ a reading that covers only a part of them counts as no reading (`Microphone.Stat
 is left out of the list, which cannot be told from an unplugged one by the list alone, so `Hdr.States` reports such a
 gap, and a display that is missing from a list with a gap counts as not put back.
 
-The scene goes by the devices read before the game (`GameReturn.MicKnown`, `HdrKnown`) and does not ask Windows a
-second time, so a second answer cannot differ from the first.
+The first reading that succeeds decides which devices the scene switches. With the way back on, that is the reading
+made before the game (`GameReturn.MicKnown`, `HdrKnown`): the list is not asked for a second time, so a second answer
+cannot differ from the first. Each switch still asks the device itself (`Hdr.SetEach` reads the present list again,
+`Microphone.SetEach` asks the one device whether it is muted). Where there was no reading before the game, a scene
+that came on without the way back asks once more at its own step.
 
 The camera follows the same rule: it goes back only when the scene switched it. When the controller did not answer at
 the scene's step, refused the write, or the hard block held the camera off, the camera is taken off the list, so a
@@ -6260,7 +6263,8 @@ came on whole then, yet it noted the microphones, the displays and the camera it
 scene's own step did read them, what that step switched goes back as well. Where they could not be read at either
 moment, a game's scene leaves the microphones alone when it is to switch them on, and says so: nothing would know
 which ones to switch off again after the game. "Off" is still asked of every microphone at once, as in a scene run by
-hand.
+hand, where the state of the ordinary one can be read. Such a muting cannot be put back: the microphones stay muted
+after the game, and the message shown then does not name them.
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
@@ -6436,8 +6440,11 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
 - **Proof:** right after adding, a real `Get_EC` through the new classes. No firmware string
   means the classes this step added are removed again; where that cannot be confirmed, the
   card says so. The line in the change history is written once the laptop has answered.
-  Classes put back at a start are on trial until then: a refusal, three silent retries or
-  closing the app takes them out again (`EndOwnTrial`, `EndOwnTrialForExit`).
+  Classes put back at a start are on trial until then: after a refusal, three silent retries
+  (the limit of the whole start) or an ordinary closing of the app, the app asks Windows to
+  delete them again (`EndOwnTrial`, `EndOwnTrialForExit`). A sign-out or shutdown of Windows
+  during the trial ends the app without that step, and the pair stays unproven until the next
+  start.
 - **Way back:** *Remove* on the card under Settings → System, and `--wmi-description remove`
   ([CLI.md](CLI.md)). The refusal is stored in the settings before anything is removed, so a
   removed description is not put back at the next start.
