@@ -41,6 +41,16 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **A monitor for the crosshair** (roadmap #120): Settings → Gaming → *Crosshair* has a *Monitor* list of its own, the
   main monitor by default. It no longer follows the overlay's saved place, so the overlay can sit on a second monitor
   while the crosshair stays over the game.
+- **OverDrive switch for the built-in screen** - Settings → Power → *Display*, on laptops whose controller and screen both
+  have the function. OverDrive makes the pixels change colour faster, so moving things leave less of a blurry trail; the "?"
+  next to the switch explains it, including the thin edge that fast movement can get on some screens. GhostDeck changes
+  nothing until you move the switch; after that your choice is set again when it starts and after sleep, or as soon as
+  the laptop's screen comes on when the lid was closed. The diagnostic
+  package now names the built-in screen's model ([TECHNICAL.md §94](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
+- **Fn and Windows key swap on 22 more firmware versions** - on models where it is not on record which side each key is on,
+  Settings → System → *Keyboard layout* now has one button, *Swap Fn and Windows*. Press it again to swap them back. From a
+  command line: `--fnswap toggle` ([TECHNICAL.md §47](docs/TECHNICAL.md)). On every model the swap is now read back, and a
+  laptop that did not take it is reported instead of a success.
 
 ### Fixed
 - **The gaming overlay stays on the monitor you left it on** - its place was saved, but every time the overlay was shown
@@ -114,16 +124,6 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **GE76 Raider 10UE on the backup WMI path** (`17K2EMS1`, model database 20270202, [#471](../../issues/471), thanks
   @nxxxzsorteo-cell) - the data-block layout from the owner's report, whose four scenarios match the recipes; profile
   switching unlocks once the path test passes. The fan speed is shown in percent only, because the rpm slots read 0 there.
-- **OverDrive switch for the built-in screen** - Settings → Power → *Display*, on laptops whose controller and screen both
-  have the function. OverDrive makes the pixels change colour faster, so moving things leave less of a blurry trail; the "?"
-  next to the switch explains it, including the thin edge that fast movement can get on some screens. GhostDeck changes
-  nothing until you move the switch; after that your choice is set again when it starts and after sleep, or as soon as
-  the laptop's screen comes on when the lid was closed. The diagnostic
-  package now names the built-in screen's model ([TECHNICAL.md §94](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).
-- **Fn and Windows key swap on 22 more firmware versions** - on models where it is not on record which side each key is on,
-  Settings → System → *Keyboard layout* now has one button, *Swap Fn and Windows*. Press it again to swap them back. From a
-  command line: `--fnswap toggle` ([TECHNICAL.md §47](docs/TECHNICAL.md)). On every model the swap is now read back, and a
-  laptop that did not take it is reported instead of a success.
 - **17 more models marked as single-fan** (model database 20270201) - MSI Center lists them with one fan, and on the five
   whose captures show a turning fan only one tachometer reads. The Fan curve page now shows one graph for them instead of two and
   writes table 1, as MSI Center does. Table 2 stays as it was, so the fan can be louder than the curve shows; a note above
