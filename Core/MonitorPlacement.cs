@@ -28,6 +28,34 @@ public static class MonitorPlacement
     /// <summary>Preview tool only: these monitors instead of the connected ones. Null in the application.</summary>
     public static IReadOnlyList<MonitorSpot>? Override { get; set; }
 
+    /// <summary>
+    /// A window brought back onto a screen: no larger than that screen's working area, and in its
+    /// middle. A window taller than the screen, only centred, would have its title bar above the
+    /// top edge, out of reach again.
+    /// </summary>
+    public static Rectangle CentredOn(Rectangle window, Rectangle workingArea)
+    {
+        int w = Math.Min(window.Width, workingArea.Width), h = Math.Min(window.Height, workingArea.Height);
+        return new Rectangle(workingArea.X + (workingArea.Width - w) / 2, workingArea.Y + (workingArea.Height - h) / 2, w, h);
+    }
+
+    /// <summary>
+    /// Whether a saved window position can still be reached: enough of the window's top strip,
+    /// where its title bar is, has to lie on some screen to be grabbed with the mouse. A window
+    /// that only touches a screen with its border does not count: that is what is left of it
+    /// after the second monitor it stood on has moved to the other side of the laptop.
+    /// </summary>
+    public static bool Reachable(Rectangle window, IEnumerable<Rectangle> workingAreas, int grab, int bar)
+    {
+        var strip = new Rectangle(window.X, window.Y, window.Width, bar);
+        foreach (var area in workingAreas)
+        {
+            var part = Rectangle.Intersect(area, strip);
+            if (part.Width >= grab && part.Height * 2 >= bar) return true;
+        }
+        return false;
+    }
+
     /// <summary>The monitors changed (SystemEvents.DisplaySettingsChanged): read their identities again.</summary>
     public static void Forget() => _ids = null;
 

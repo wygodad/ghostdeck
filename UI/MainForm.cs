@@ -98,7 +98,7 @@ public sealed class MainForm : Form
         {
             StartPosition = FormStartPosition.Manual;
             var r = new Rectangle(s.WinX, s.WinY, s.WinW, s.WinH);
-            if (!IsVisibleOnAnyScreen(r)) r.Location = new Point(wa.X + (wa.Width - r.Width) / 2, wa.Y + (wa.Height - r.Height) / 2);
+            if (!IsVisibleOnAnyScreen(r)) r = MonitorPlacement.CentredOn(r, wa);   // onto the main screen and no larger than it
             Bounds = r;
             WindowState = s.WinMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
         }
@@ -110,8 +110,13 @@ public sealed class MainForm : Form
         }
     }
 
-    private static bool IsVisibleOnAnyScreen(Rectangle r) =>
-        Screen.AllScreens.Any(sc => sc.WorkingArea.IntersectsWith(r));
+    // The saved position is kept only while the title bar can still be grabbed on some screen;
+    // touching a screen with a few pixels of the border is not enough (MonitorPlacement.Reachable).
+    private bool IsVisibleOnAnyScreen(Rectangle r)
+    {
+        float k = Dpi.Of(this) / 96f;
+        return MonitorPlacement.Reachable(r, Screen.AllScreens.Select(sc => sc.WorkingArea), (int)(120 * k), (int)(32 * k));
+    }
 
     private void SaveBounds()
     {

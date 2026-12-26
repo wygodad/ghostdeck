@@ -57,6 +57,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   laptop that did not take it is reported instead of a success.
 
 ### Fixed
+- **The main window no longer opens where it cannot be reached** - its saved place was kept as long as the window touched
+  any screen, even with a few pixels of its border. After a second monitor moved to the other side of the laptop the window
+  opened almost entirely off the screen. The saved place is now kept only while the title bar can be grabbed on some screen;
+  otherwise the window opens in the middle of the main one.
 - **The gaming overlay stays on the monitor you left it on** - its place was saved, but every time the overlay was shown
   or one of its settings changed it was pushed back onto the main monitor. A monitor to the left of or above the main one
   was not remembered at all. On monitors with different scaling the panel is now also measured at the scale of the
