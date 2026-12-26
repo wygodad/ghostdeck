@@ -343,7 +343,10 @@ cannot be written, nothing is removed and a card says why. After that:
 
 Which of the two it is, is looked at when the owner confirms, not when the question came up
 (`RemoveOwnSchemaNow`): the retry of the start goes on behind an open question, and a trial
-that ended by itself in the meantime leaves nothing to remove and nothing to write twice.
+that ended by itself in the meantime leaves nothing to remove and nothing to write twice. The
+other way round, the laptop can answer through the classes while the question is open. Removing
+would then restart the app, which that question did not say, so it is asked again in its other
+wording before anything is removed (`RemoveAnswerStands`).
 
 The line in the change history is written after the removal, and says so when Windows kept a
 class.

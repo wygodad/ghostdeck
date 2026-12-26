@@ -6288,7 +6288,9 @@ moment, a game's scene leaves the microphones alone when it is to switch them on
 which ones to switch off again after the game. "Off" is still asked of every microphone at once, as in a scene run by
 hand, where the state of the ordinary one can be read. Such a muting cannot be put back: a microphone that was on stays
 muted after the game, and the end of the game names it like any other step that did not go back
-(`GameReturn.MicMutedForAll`).
+(`GameReturn.MicMutedForAll`). It does so whenever the scene muted them at once, also when the one that could be read
+was muted already: the mute went to every device, and the one for calls may have been on. Nothing is switched on
+blindly.
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not

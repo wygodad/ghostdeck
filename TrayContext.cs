@@ -1238,13 +1238,29 @@ public sealed partial class TrayContext : ApplicationContext
     /// </summary>
     private void RemoveOwnSchema()
     {
-        bool go = false;
-        // "reaches the laptop through it" is said only where the laptop has answered through it
-        using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), Lang.T(OwnInUse ? "own_remove_q_inuse" : "own_remove_q"),
-                   Lang.T("own_remove"), Lang.T("gen_cancel"), () => go = true))
-            ask.ShowDialog(_main is { IsDisposed: false, Visible: true } ? _main : null);
-        if (go) RemoveOwnSchemaNow();
+        // The question says what removing means: at once and nothing else changes, or the app
+        // restarts. The retry of the start goes on behind an open question, and the laptop can
+        // answer through the classes meanwhile, which turns the first into the second. So the
+        // question is asked again until the answer was given to the question that holds.
+        while (true)
+        {
+            bool inUse = OwnInUse, go = false;
+            // "reaches the laptop through it" is said only where the laptop has answered through it
+            using (var ask = new GhostCardForm("//WMI", Lang.T("own_title"), Lang.T(inUse ? "own_remove_q_inuse" : "own_remove_q"),
+                       Lang.T("own_remove"), Lang.T("gen_cancel"), () => go = true))
+                ask.ShowDialog(_main is { IsDisposed: false, Visible: true } ? _main : null);
+            if (!go) return;
+            if (RemoveAnswerStands(inUse)) break;
+        }
+        RemoveOwnSchemaNow();
     }
+
+    /// <summary>
+    /// Was "Remove" confirmed for what removing means now? False = the laptop has answered through
+    /// the classes while the question was open: removing now restarts the app, which the question
+    /// did not say.
+    /// </summary>
+    private bool RemoveAnswerStands(bool askedInUse) => OwnInUse == askedInUse;
 
     /// <summary>
     /// The owner has said "Remove". The question can stay open for a while, and the retry of the
@@ -2303,9 +2319,11 @@ public sealed partial class TrayContext : ApplicationContext
                     else if (!mc || state == 0)
                     {
                         SetMicState(mc, source, osd: false);
-                        // A game's scene that muted a microphone which was on, for all devices at
-                        // once: there is no way back for it, and the end of the game says so.
-                        if (took != null && !mc && state == 1 && _opError == null) took.MicMutedForAll = true;
+                        // A game's scene that muted all microphones at once: there is no way back
+                        // for it, and the end of the game says so. Also when the one that could be
+                        // read was muted already: the mute went to every device, and another one
+                        // (the one for calls) may have been on.
+                        if (took != null && !mc && _opError == null) took.MicMutedForAll = true;
                     }
                 }
             });
