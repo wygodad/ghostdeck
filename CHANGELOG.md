@@ -13,7 +13,8 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   present GhostDeck uses it and adds nothing. After *Add* the app makes a real read through the new classes: if the laptop
   answers it works from that moment, with no restart, and if not the definitions are removed again. A card under Settings →
   System shows the state and has *Remove*; `--wmi-description <status|add|remove>` does the same from a command line. Measured
-  on the development machine next to MSI's classes: all 256 EC registers read the same through both. Not measured on a Windows
+  on the development machine next to MSI's classes: of 256 EC registers read through both, 254 were identical and the other two
+  are live values that also changed between two reads through MSI's classes. Not measured on a Windows
   that never had MSI's description, which is why every machine is proven by a real read before anything is kept
   ([OWN-WMI-DESCRIPTION.md](docs/OWN-WMI-DESCRIPTION.md), [MSI-WMI-SCHEMA.md](docs/MSI-WMI-SCHEMA.md),
   [TECHNICAL.md §19.11 and §93](docs/TECHNICAL.md), [FAQ](docs/FAQ.md)).

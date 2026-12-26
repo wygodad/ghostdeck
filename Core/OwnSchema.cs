@@ -15,6 +15,15 @@ public enum OwnSchemaState
 public enum OwnSchemaStep { None, Use, AddQuietly, Ask }
 
 /// <summary>
+/// What <see cref="OwnSchema.Add"/> did. <paramref name="Error"/> null = both classes are in Windows
+/// in this version. <paramref name="Created"/> = this call put them there (false: they were there
+/// already, or it failed), so a caller takes out again only what its own call added.
+/// <paramref name="Left"/> comes with an error: what could not be taken out again, so something of
+/// ours may still be in Windows; null = nothing of this call is left.
+/// </summary>
+public readonly record struct OwnSchemaAdded(string? Error, bool Created, string? Left);
+
+/// <summary>
 /// GhostDeck's own description of the laptop's method interface, for a Windows that has none.
 ///
 /// The interface lives in the firmware and is carried by Windows' own driver (wmiacpi.sys), but
@@ -129,73 +138,133 @@ public static class OwnSchema
         };
     }
 
+    /// <summary>
+    /// Stores the owner's "no" in the settings file, before anything is removed: with the earlier
+    /// consent still on disk, a start that finds the classes gone would put them back without
+    /// asking. False = the file was not written; the consent in memory is as it was, and the
+    /// caller removes nothing.
+    /// </summary>
+    public static bool Decline(AppSettings settings)
+    {
+        int was = settings.OwnSchemaConsent;
+        settings.OwnSchemaConsent = ConsentDeclined;
+        if (settings.TrySave()) return true;
+        settings.OwnSchemaConsent = was;
+        return false;
+    }
+
     private enum One { Missing, Current, Older, Foreign }
+
+    // Classes that exist only in a test, so that it never changes this Windows: what a class's
+    // Description says (null = no such class), the compiler, the delete. Never assigned by the app.
+    private static (Func<string, string?> Description, Func<string, string?> Compile, Action<string> Delete)? _madeUp = null;
 
     private static One Look(string className)
     {
-        try
+        string? desc = null;
+        if (_madeUp is { } test)
         {
-            using var cls = new ManagementClass(Ns, className, null);
-            cls.Get();
-            string? desc = null;
-            foreach (QualifierData q in cls.Qualifiers)
-                if (string.Equals(q.Name, "Description", StringComparison.OrdinalIgnoreCase)) desc = q.Value as string;
-            if (desc == null || !desc.StartsWith(Marker, StringComparison.Ordinal)) return One.Foreign;
-            return desc.StartsWith(Version, StringComparison.Ordinal) ? One.Current : One.Older;
+            if ((desc = test.Description(className)) == null) return One.Missing;
         }
-        catch (ManagementException ex) when (ex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.NotFound)
+        else
         {
-            return One.Missing;
+            try
+            {
+                using var cls = new ManagementClass(Ns, className, null);
+                cls.Get();
+                foreach (QualifierData q in cls.Qualifiers)
+                    if (string.Equals(q.Name, "Description", StringComparison.OrdinalIgnoreCase)) desc = q.Value as string;
+            }
+            catch (ManagementException ex) when (ex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.NotFound)
+            {
+                return One.Missing;
+            }
         }
+        if (desc == null || !desc.StartsWith(Marker, StringComparison.Ordinal)) return One.Foreign;
+        return desc.StartsWith(Version, StringComparison.Ordinal) ? One.Current : One.Older;
     }
 
-    /// <summary>Are our classes in Windows? Throws what WMI throws when it cannot be asked.</summary>
-    public static OwnSchemaState State()
+    private static bool Ours(One c) => c is One.Current or One.Older;
+
+    private static OwnSchemaState StateOf(One a, One p)
     {
-        One a = Look(AcpiClass), p = Look(PackageClass);
         if (a == One.Foreign || p == One.Foreign) return OwnSchemaState.Foreign;
         return a == One.Current && p == One.Current ? OwnSchemaState.Present : OwnSchemaState.Missing;
     }
 
+    /// <summary>Are our classes in Windows? Throws what WMI throws when it cannot be asked.</summary>
+    public static OwnSchemaState State() => StateOf(Look(AcpiClass), Look(PackageClass));
+
     /// <summary>The same, null when WMI could not be asked.</summary>
-    public static OwnSchemaState? TryState()
+    public static OwnSchemaState? TryState() => TryLook()?.State;
+
+    /// <summary>
+    /// The state, and whether anything of ours is in Windows at all: a half or an older set counts
+    /// as <see cref="OwnSchemaState.Missing"/> (Add replaces it), yet it is there and can be
+    /// removed. Null when WMI could not be asked.
+    /// </summary>
+    public static (OwnSchemaState State, bool Ours)? TryLook()
     {
-        try { return State(); }
+        try
+        {
+            One a = Look(AcpiClass), p = Look(PackageClass);
+            return (StateOf(a, p), Ours(a) || Ours(p));
+        }
+        catch (Exception ex) when (IsWmiFailure(ex)) { return null; }
+    }
+
+    /// <summary>
+    /// Is the vendor's class of the method interface in Windows? Asked of the class itself, not of
+    /// a call through it: a call can end "not found" for another reason, and nothing of ours is
+    /// added on that word alone. Null = Windows could not be asked. With the test switch the answer
+    /// is no, as on the Windows it stands for.
+    /// </summary>
+    public static bool? VendorDescribed()
+    {
+        if (OnlyOwn) return false;
+        try
+        {
+            if (_madeUp is { } test) return test.Description("MSI_ACPI") != null;
+            using var cls = new ManagementClass(Ns, "MSI_ACPI", null);
+            cls.Get();
+            return true;
+        }
+        catch (ManagementException ex) when (ex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.NotFound) { return false; }
         catch (Exception ex) when (IsWmiFailure(ex)) { return null; }
     }
 
     /// <summary>
     /// Adds the two classes (administrator). A set of ours that is older or half there is taken
-    /// out first; a class of our name that is not ours stops it. Null = added and seen in
-    /// Windows, else what went wrong. On failure nothing of ours is left behind.
+    /// out first; a class of our name that is not ours stops it. On failure what this call put
+    /// into Windows is taken out again, and the result says when that could not be confirmed.
     /// </summary>
-    public static string? Add()
+    public static OwnSchemaAdded Add()
     {
+        bool touched = false;   // from here on Windows may hold something this call has to answer for
         try
         {
             One a = Look(AcpiClass), p = Look(PackageClass);
             if (a == One.Foreign || p == One.Foreign)
-                return $"a class named {(a == One.Foreign ? AcpiClass : PackageClass)} is already in Windows and is not GhostDeck's";
-            if (a == One.Current && p == One.Current) return null;
-            if (a != One.Missing || p != One.Missing)
-            {
-                if (Remove() is { } left) return left;
-            }
+                return new($"a class named {(a == One.Foreign ? AcpiClass : PackageClass)} is already in Windows and is not GhostDeck's", false, null);
+            if (a == One.Current && p == One.Current) return new(null, false, null);
+            touched = true;
+            if ((a != One.Missing || p != One.Missing) && Remove() is { } old) return new(old, false, old);
             string? err = Compile(MofText());
             if (err == null && (Look(AcpiClass) != One.Current || Look(PackageClass) != One.Current))
                 err = "the classes did not appear in Windows after the compiler accepted them";
-            if (err != null) Remove();
-            return err;
+            return err == null ? new(null, true, null) : new(err, false, Remove());
         }
         catch (Exception ex) when (IsWmiFailure(ex))
         {
-            return ex.GetType().Name + ": " + ex.Message;
+            // also a look that fails right after the compiler has run: the classes may be there
+            return new(ex.GetType().Name + ": " + ex.Message, false, touched ? Remove() : null);
         }
     }
 
     /// <summary>
     /// Removes our classes, the method class first. A class of the same name without our marker
-    /// is left alone. Null = none of ours is left, else what went wrong.
+    /// is left alone. Null = none of ours is left, else what went wrong: then one of them may
+    /// still be there.
     /// </summary>
     public static string? Remove()
     {
@@ -204,7 +273,9 @@ public static class OwnSchema
         {
             try
             {
-                if (Look(name) is One.Current or One.Older)
+                if (!Ours(Look(name))) continue;
+                if (_madeUp is { } test) test.Delete(name);
+                else
                 {
                     using var cls = new ManagementClass(Ns, name, null);
                     cls.Delete();
@@ -290,6 +361,7 @@ public static class OwnSchema
 
     private static string? Compile(string mof, bool checkOnly = false)
     {
+        if (_madeUp is { } test && !checkOnly) return test.Compile(mof);
         object? com = null;
         try
         {

@@ -57,7 +57,15 @@ internal static class Program
         // the app starts again without them.
         if (OwnSchema.RemoveAtExit)
         {
-            if (OwnSchema.Remove() is { } err) AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
+            // the history line comes after the fact, and says so when Windows kept them
+            string? err = OwnSchema.Remove();
+            try
+            {
+                if (err == null) ChangeLog.Add(ChangeSource.Panel, Lang.T("own_log_removed"));
+                else ChangeLog.Add(ChangeSource.Panel, Lang.T("own_remove_failed"), err);
+            }
+            catch { }   // a page that listened to the history is gone with the tray
+            if (err != null) AppLifecycle.Report(new InvalidOperationException("own WMI description: " + err), "own-schema-remove");
             try
             {
                 // Started a moment later, through cmd: while this process is alive its "show your

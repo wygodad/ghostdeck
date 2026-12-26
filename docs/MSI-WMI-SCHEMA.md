@@ -117,17 +117,20 @@ as registered with the system until they are deleted.
 - It is offered only on a laptop whose firmware names Micro-Star as the maker, and only when
   Windows has no description of the interface at all. Where MSI's schema is present,
   GhostDeck uses it and adds nothing.
-- Never without a click: a card asks at start, and the *Add* button under Settings → System
-  asks the same question.
+- Never without your word: a card asks at start, the *Add* button under Settings → System
+  asks the same question, and the command `GhostDeck.exe --wmi-description add` is the same
+  word, typed.
 - It is kept only when it works. Right after adding, GhostDeck reads the controller's
   firmware string through the new classes. If the laptop does not answer, the definitions
   are removed again and the card says so; installing MSI Center once remains the way then.
 - It can be removed at any time: *Remove* on the card *Description of the laptop's commands*
   under Settings → System, or `GhostDeck.exe --wmi-description remove`. The two definitions
   stay in Windows when GhostDeck's file is deleted, which is why the way back does not depend
-  on one copy of the program.
+  on one copy of the program. GhostDeck stores your refusal before it removes anything, so a
+  removed description is not put back at the next start.
 - Once you have agreed on a machine, definitions that Windows later loses (a repaired WMI
   repository, a reset) are added again at the next start, with a line in the change history.
+  *Remove* ends that.
 
 ![The card that asks before GhostDeck adds its own description of the laptop's commands](images/own_wmi_ask.png)
 

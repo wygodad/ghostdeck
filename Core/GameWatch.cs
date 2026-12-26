@@ -236,6 +236,12 @@ public sealed class GameWatch : IDisposable
         list.RemoveAll(p => which(p));
     }
 
+    /// <summary>A game from the list runs now. True already when one game has just handed over to the next.</summary>
+    public bool GameOn
+    {
+        get { lock (_gate) return _active != null; }
+    }
+
     /// <summary>A program of the game that runs now, by its name (the FPS counter asks: did the game end, or only the measuring?).</summary>
     public bool Runs(string process)
     {

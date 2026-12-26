@@ -6242,7 +6242,17 @@ What goes back is what the scene **changed**. A switch that already was as the s
 (`GameReturn.Back`), so a change made by hand during the game stays. Microphones and HDR displays are remembered one by
 one, by the identity Windows gives them: the scene switches those that differ, and only the ones that took the change
 are switched back. One that was unplugged meanwhile is skipped, one that is there and refuses is named. A reading that
-covers only a part of them counts as no reading (`Microphone.States`, `Hdr.States` return null).
+covers only a part of them counts as no reading (`Microphone.States`, `Hdr.States` return null). A display that is
+connected and does not say how its HDR is cannot be told from an unplugged one by the list alone; `Hdr.States` reports
+such a gap, and a display that is missing from a list with a gap counts as not put back.
+
+The camera follows the same rule: it goes back only when the scene switched it. When the controller did not answer at
+the scene's step, refused the write, or the hard block held the camera off, the camera is taken off the list, so a
+camera switched off by hand during the game is not switched on after it (`ApplyScene`, the `webcam` step).
+
+The same holds when *After the game, go back* is off at the start of the game and switched on while it runs. The scene
+came on whole then, yet it noted the microphones, the displays and the camera it really switched (`ApplyScene`'s
+`note`), and only those go back.
 
 After the game `PutBack` returns the settings by the same paths as a scene: every write goes through the usual guards
 (the model's tier, the firmware guard for automatic writes), and each step runs on its own, so one that fails does not
@@ -6285,7 +6295,9 @@ after a game waits for its answer, and closing the app waits up to 5 seconds.
 
 **The report after a game** can be ready before the game is over: a scene that switches the overlay off also ends the
 measuring, when nothing else asked for it. While `GameWatch.Runs` says that the program is still open, the report is
-kept and shown at the end of the game; it covers the time that was measured.
+kept and shown at the end of the game; it covers the time that was measured. When another game from the list has
+taken over by then (the next game, or the same one under a new choice of scene), the report waits for the end of that
+one too (`GameWatch.GameOn`).
 
 **After sleep.** *Restore the profile after sleep* sets the profile 6 seconds after waking up, unless one was set in the
 meantime by hand, by the end of a game or by anything else (`_profileSets`).
@@ -6404,13 +6416,19 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
   the qualifiers. Nothing is taken from the vendor's `msiapcfg.dll`.
 - **How:** `IMofCompiler::CompileBuffer`, from memory. No file, no registry value, no driver,
   no service.
-- **When:** only when the probe through the vendor's classes ends in `ClassMissing`, on a
-  laptop whose firmware names Micro-Star as the maker, after a click on the consent card
-  (`OwnSchema.Decide`).
+- **When:** only when the probe through the vendor's classes ends in `ClassMissing` and the
+  vendor's class itself is not in Windows, on a laptop whose firmware names Micro-Star as the
+  maker, after the owner agreed: a click on the consent card, or the command
+  `--wmi-description add` (`OwnSchema.Decide`, `OwnSchema.VendorDescribed`). Classes the owner
+  agreed to earlier and Windows has lost since are put back at the start without a card. The
+  same rules run from the retry of the start (`ProbeAgain`), for a Windows that was not ready
+  at sign-in.
 - **Proof:** right after adding, a real `Get_EC` through the new classes. No firmware string
-  means the classes are removed again.
+  means the classes this step added are removed again; where that cannot be confirmed, the
+  card says so. The line in the change history is written once the laptop has answered.
 - **Way back:** *Remove* on the card under Settings → System, and `--wmi-description remove`
-  ([CLI.md](CLI.md)).
+  ([CLI.md](CLI.md)). The refusal is stored in the settings before anything is removed, so a
+  removed description is not put back at the next start.
 - **Scope:** the method interface only. A laptop on the backup path (§81) talks through the
   vendor's data-block classes, which this description does not cover.
 - **Measured:** GE78HX, 2026-12-24, next to the vendor's classes: `Get_EC` identical, 254 of
@@ -6418,5 +6436,5 @@ in [MSI-WMI-SCHEMA.md](MSI-WMI-SCHEMA.md); the rules of consent are §19.11.
   classes untouched. Not measured: a Windows that never had the vendor's description, which
   is why each machine is proven by the read above.
 - **Code:** `Core/OwnSchema.cs`; `Ec.UseOwnClasses` and `Ec.ProbeFirmwareWithOwn`;
-  `TrayContext.StartOwnSchema`, `AddOwnSchema`, `RemoveOwnSchema`; `Cli.RunWmiDescription`;
-  the test switch `--own-wmi-only`.
+  `TrayContext.StartOwnSchema`, `ProbeAgain`, `AddOwnSchema`, `RemoveOwnSchema`;
+  `Cli.RunWmiDescription`; the test switch `--own-wmi-only`.

@@ -116,6 +116,9 @@ public static class Ec
     // laptop's one, so everything above the single byte (retries, refusals, a profile, a curve, Fan
     // Boost) runs as it is without touching the hardware. Never assigned by the app.
     private static (Func<byte, byte> Read, Action<byte, byte> Write)? _madeUp = null;
+    // The same for the probe of the start: what the firmware answers through the vendor's classes
+    // (false) or GhostDeck's own (true). Never assigned by the app.
+    private static Func<bool, FirmwareProbe>? _madeUpProbe = null;
 
     private static void DropLocked()
     {
@@ -533,6 +536,7 @@ public static class Ec
     /// </summary>
     public static FirmwareProbe ProbeFirmware()
     {
+        if (_madeUpProbe is { } test) return test(_own);
         // MSIPS_BLOCKS_FILE replay: the saved dump stands in for a machine whose method
         // interface refuses the call, so the probe answers the way that machine does.
         if (EcBlocks.Replaying) return new FirmwareProbe(FirmwareProbeStatus.NotSupported, "", null);

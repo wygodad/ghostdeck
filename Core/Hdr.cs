@@ -60,12 +60,14 @@ public static class Hdr
     [DllImport("user32.dll")] private static extern int DisplayConfigGetDeviceInfo(ref GetAdvancedColor info);
     [DllImport("user32.dll")] private static extern int DisplayConfigSetDeviceInfo(ref SetAdvancedColor info);
 
-    private static List<(LUID Adapter, uint Id, bool Supported, bool Enabled)> Paths() => TryPaths() ?? new();
+    private static List<(LUID Adapter, uint Id, bool Supported, bool Enabled)> Paths() => TryPaths(out _) ?? new();
 
     // null = Windows did not say which displays there are. A single display that does not answer about
     // its HDR is left out of the list: nothing is known about it, so nothing is written to it either.
-    private static List<(LUID Adapter, uint Id, bool Supported, bool Enabled)>? TryPaths()
+    // gaps says that there was such a display, so "not in the list" need not mean "unplugged".
+    private static List<(LUID Adapter, uint Id, bool Supported, bool Enabled)>? TryPaths(out bool gaps)
     {
+        gaps = false;
         var list = new List<(LUID, uint, bool, bool)>();
         try
         {
@@ -86,7 +88,7 @@ public static class Hdr
                         Id = paths[i].Target.Id,
                     },
                 };
-                if (DisplayConfigGetDeviceInfo(ref q) != 0) continue;
+                if (DisplayConfigGetDeviceInfo(ref q) != 0) { gaps = true; continue; }
                 list.Add((q.Header.AdapterId, q.Header.Id, (q.Value & 1) != 0, (q.Value & 2) != 0));
             }
         }
@@ -135,11 +137,15 @@ public static class Hdr
     public readonly record struct Screen(uint AdapterLow, int AdapterHigh, uint Id, bool On);
 
     /// <summary>The HDR-capable displays connected now. Empty = none; null = Windows did not say.</summary>
-    public static List<Screen>? States()
+    public static List<Screen>? States() => States(out _);
+
+    /// <param name="gaps">A connected display did not say how its HDR is, and so is not in the list.</param>
+    public static List<Screen>? States(out bool gaps)
     {
-        if (_madeUp is { } test) return test.States();
+        gaps = false;
+        if (_madeUp is { } test) { gaps = _madeUpGaps?.Invoke() ?? false; return test.States(); }
         if (Sim) return new() { new Screen(0, 0, 0, _simState) };
-        return TryPaths()?.Where(p => p.Supported).Select(p => new Screen(p.Adapter.LowPart, p.Adapter.HighPart, p.Id, p.Enabled)).ToList();
+        return TryPaths(out gaps)?.Where(p => p.Supported).Select(p => new Screen(p.Adapter.LowPart, p.Adapter.HighPart, p.Id, p.Enabled)).ToList();
     }
 
     /// <summary>What has to be written so that each display is as wanted. One that is not connected now is left out.</summary>
@@ -148,15 +154,17 @@ public static class Hdr
 
     /// <summary>
     /// Switches each of these displays to its own state, and no other one. Returns the ones that took
-    /// it; <paramref name="all"/> is false when a display refused, or when Windows did not say which
-    /// displays there are and nothing was written.
+    /// it; <paramref name="all"/> is false when a display refused, when Windows did not say which
+    /// displays there are and nothing was written, or when a wanted display is missing from a list
+    /// in which one display did not answer: it may be that one, connected and left as it is.
     /// </summary>
     public static List<Screen> SetEach(IReadOnlyList<Screen> wanted, out bool all)
     {
         var done = new List<Screen>();
         all = true;
         if (wanted.Count == 0) return done;
-        if (States() is not { } now) { all = false; return done; }
+        if (States(out bool gaps) is not { } now) { all = false; return done; }
+        if (gaps && wanted.Any(w => !now.Any(n => n.AdapterLow == w.AdapterLow && n.AdapterHigh == w.AdapterHigh && n.Id == w.Id))) all = false;
         foreach (var s in Changes(wanted, now))
         {
             bool took = _madeUp is { } test ? test.Set(s) : Sim || SetOne(new LUID { LowPart = s.AdapterLow, HighPart = s.AdapterHigh }, s.Id, s.On);
@@ -167,6 +175,7 @@ public static class Hdr
         return done;
     }
 
-    // Displays that exist only in a test.
+    // Displays that exist only in a test; the second one says that one of them did not answer.
     private static (Func<List<Screen>?> States, Func<Screen, bool> Set)? _madeUp = null;
+    private static Func<bool>? _madeUpGaps = null;
 }

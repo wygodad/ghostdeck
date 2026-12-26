@@ -4460,6 +4460,60 @@ public static class Lang
             "Laptop ini tidak merespons melalui deskripsi milik GhostDeck, jadi deskripsi itu dicabut lagi dan tidak ada yang tersisa di Windows. Memasang MSI Center sekali tetap menjadi cara untuk mendapatkan deskripsi dari pabrikan.",
             "Questo laptop non ha risposto tramite la descrizione propria di GhostDeck, quindi è stata tolta di nuovo e in Windows non ne è rimasto nulla. Installare MSI Center una volta resta il modo per avere la descrizione del produttore."
             };
+        // the add failed and something of ours is, or may be, still in Windows; {0} = the path "Settings → System"
+        m["own_add_failed_left"] = new[] {
+            "This laptop did not answer through GhostDeck's own description. The description, or a part of it, is still in Windows: you can remove it under {0}. Installing MSI Center once is still the way to get the vendor's description.",
+            "Ten laptop nie odpowiedział przez własny opis GhostDecka. Opis albo jego część nadal jest w Windows: usuniesz go w {0}. Pozostaje jednorazowa instalacja MSI Center, która doda opis producenta.",
+            "Dieser Laptop hat über die eigene Beschreibung von GhostDeck nicht geantwortet. Die Beschreibung oder ein Teil davon ist noch in Windows: Unter {0} lässt sie sich entfernen. Die einmalige Installation von MSI Center bleibt der Weg zur Beschreibung des Herstellers.",
+            "Cet ordinateur n'a pas répondu avec la description de GhostDeck. La description, ou une partie, est encore dans Windows : vous pouvez la supprimer dans {0}. Installer MSI Center une fois reste le moyen d'obtenir la description du fabricant.",
+            "Este portátil no respondió mediante la descripción propia de GhostDeck. La descripción, o una parte de ella, sigue en Windows: puedes quitarla en {0}. Instalar MSI Center una vez sigue siendo la forma de obtener la descripción del fabricante.",
+            "这台笔记本没有通过 GhostDeck 自己的描述作出响应。该描述或其中一部分仍在 Windows 中，可在 {0} 中移除。安装一次 MSI Center 仍是获得厂商描述的办法。",
+            "Este notebook não respondeu pela descrição própria do GhostDeck. A descrição, ou parte dela, ainda está no Windows: você pode removê-la em {0}. Instalar o MSI Center uma vez continua sendo a forma de obter a descrição do fabricante.",
+            "Ноутбук не ответил через собственное описание GhostDeck. Описание или его часть всё ещё в Windows: удалить его можно в {0}. Получить описание производителя по-прежнему можно, один раз установив MSI Center.",
+            "このノートPCは GhostDeck 独自の定義では応答しませんでした。定義またはその一部がまだ Windows に残っています。{0} から削除できます。メーカーの定義を入れるには、これまでどおり MSI Center を一度インストールしてください。",
+            "이 노트북은 GhostDeck 자체 설명으로는 응답하지 않았습니다. 설명 또는 그 일부가 아직 Windows에 남아 있으며 {0}에서 제거할 수 있습니다. 제조사 설명을 얻으려면 지금처럼 MSI Center를 한 번 설치하면 됩니다.",
+            "這台筆電沒有透過 GhostDeck 自己的描述作出回應。該描述或其中一部分仍在 Windows 中，可在 {0} 中移除。安裝一次 MSI Center 仍是取得廠商描述的方法。",
+            "Bu dizüstü, GhostDeck'in kendi tanımı üzerinden yanıt vermedi. Tanım ya da bir bölümü hâlâ Windows'ta: {0} bölümünden kaldırabilirsiniz. Üreticinin tanımını almak için MSI Center'ı bir kez kurmak hâlâ geçerli yoldur.",
+            "Laptop này không phản hồi qua mô tả riêng của GhostDeck. Mô tả, hoặc một phần của nó, vẫn còn trong Windows: bạn có thể gỡ trong {0}. Cài MSI Center một lần vẫn là cách để có mô tả của nhà sản xuất.",
+            "Laptop ini tidak merespons melalui deskripsi milik GhostDeck. Deskripsi itu, atau sebagian darinya, masih ada di Windows: Anda dapat menghapusnya di {0}. Memasang MSI Center sekali tetap menjadi cara untuk mendapatkan deskripsi dari pabrikan.",
+            "Questo laptop non ha risposto tramite la descrizione propria di GhostDeck. La descrizione, o una sua parte, è ancora in Windows: puoi rimuoverla in {0}. Installare MSI Center una volta resta il modo per avere la descrizione del produttore."
+            };
+        // "Add" pressed, and the vendor's description has appeared in Windows since the start
+        m["own_not_needed"] = new[] {
+            "Windows has the description from MSI's software now, so GhostDeck's own is not needed. Nothing was added.",
+            "Windows ma już opis z oprogramowania MSI, więc własny opis GhostDecka nie jest potrzebny. Nic nie zostało dodane.",
+            "Windows hat jetzt die Beschreibung aus der MSI-Software, die eigene von GhostDeck wird also nicht benötigt. Es wurde nichts hinzugefügt.",
+            "Windows dispose maintenant de la description du logiciel MSI ; celle de GhostDeck n'est donc pas nécessaire. Rien n'a été ajouté.",
+            "Windows ya tiene la descripción del software de MSI, así que la propia de GhostDeck no hace falta. No se añadió nada.",
+            "Windows 现在已有 MSI 软件带来的描述，因此不需要 GhostDeck 自己的描述。未添加任何内容。",
+            "O Windows agora tem a descrição do software da MSI, então a própria do GhostDeck não é necessária. Nada foi adicionado.",
+            "В Windows теперь есть описание из программ MSI, поэтому собственное описание GhostDeck не требуется. Ничего не добавлено.",
+            "Windows に MSI のソフトウェアによる定義が入ったため、GhostDeck 独自の定義は不要です。何も追加していません。",
+            "이제 Windows에 MSI 소프트웨어의 설명이 있으므로 GhostDeck 자체 설명은 필요하지 않습니다. 아무것도 추가하지 않았습니다.",
+            "Windows 現在已有 MSI 軟體帶來的描述，因此不需要 GhostDeck 自己的描述。未加入任何內容。",
+            "Windows'ta artık MSI yazılımından gelen tanım var, bu yüzden GhostDeck'in kendi tanımı gerekli değil. Hiçbir şey eklenmedi.",
+            "Windows hiện đã có mô tả từ phần mềm của MSI, nên không cần mô tả riêng của GhostDeck. Không có gì được thêm.",
+            "Windows kini memiliki deskripsi dari perangkat lunak MSI, jadi deskripsi milik GhostDeck tidak diperlukan. Tidak ada yang ditambahkan.",
+            "Ora Windows ha la descrizione del software MSI, quindi quella propria di GhostDeck non serve. Non è stato aggiunto nulla."
+            };
+        // "Remove" pressed, and the settings file could not be written: nothing is removed
+        m["own_remove_unsaved"] = new[] {
+            "Nothing was removed. GhostDeck could not save its settings, and without that it would add the description again at its next start. Try again in a moment.",
+            "Nic nie zostało usunięte. GhostDeck nie mógł zapisać ustawień, a bez tego przy następnym uruchomieniu dodałby opis ponownie. Spróbuj jeszcze raz za chwilę.",
+            "Es wurde nichts entfernt. GhostDeck konnte seine Einstellungen nicht speichern und würde die Beschreibung sonst beim nächsten Start wieder hinzufügen. Versuche es gleich noch einmal.",
+            "Rien n'a été supprimé. GhostDeck n'a pas pu enregistrer ses paramètres et, sans cela, il ajouterait de nouveau la description au prochain démarrage. Réessayez dans un instant.",
+            "No se quitó nada. GhostDeck no pudo guardar su configuración y, sin eso, volvería a añadir la descripción en el próximo inicio. Inténtalo de nuevo en un momento.",
+            "未移除任何内容。GhostDeck 无法保存设置，否则下次启动时会再次添加该描述。请稍后重试。",
+            "Nada foi removido. O GhostDeck não conseguiu salvar as configurações e, sem isso, adicionaria a descrição de novo na próxima inicialização. Tente novamente em instantes.",
+            "Ничего не удалено. GhostDeck не смог сохранить настройки, а без этого при следующем запуске он снова добавил бы описание. Повторите попытку чуть позже.",
+            "何も削除していません。GhostDeck が設定を保存できなかったため、このままでは次回の起動時に定義をもう一度追加してしまいます。少し待ってからやり直してください。",
+            "아무것도 제거하지 않았습니다. GhostDeck가 설정을 저장하지 못했으며, 이 상태로는 다음에 시작할 때 설명을 다시 추가하게 됩니다. 잠시 후 다시 시도하세요.",
+            "未移除任何內容。GhostDeck 無法儲存設定，否則下次啟動時會再次加入該描述。請稍後再試。",
+            "Hiçbir şey kaldırılmadı. GhostDeck ayarlarını kaydedemedi; bu olmadan bir sonraki başlangıçta tanımı yeniden eklerdi. Birazdan tekrar deneyin.",
+            "Chưa gỡ gì cả. GhostDeck không lưu được cài đặt, và nếu vậy lần khởi động sau nó sẽ thêm lại mô tả. Hãy thử lại sau giây lát.",
+            "Tidak ada yang dihapus. GhostDeck tidak dapat menyimpan pengaturannya, dan tanpa itu deskripsi akan ditambahkan lagi saat dimulai berikutnya. Coba lagi sebentar lagi.",
+            "Non è stato rimosso nulla. GhostDeck non è riuscito a salvare le impostazioni e, senza questo, al prossimo avvio aggiungerebbe di nuovo la descrizione. Riprova tra un momento."
+            };
         m["own_remove_q"] = new[] {
             "Remove GhostDeck's own description from Windows? GhostDeck is not using it now, so nothing else changes.",
             "Usunąć z Windows własny opis GhostDecka? GhostDeck teraz z niego nie korzysta, więc nic poza tym się nie zmieni.",
@@ -4529,6 +4583,23 @@ public static class Lang
             "Mô tả lệnh riêng của GhostDeck có trong Windows, nhưng hiện GhostDeck đang dùng mô tả từ phần mềm của MSI. Mô tả riêng không cần thiết và có thể gỡ bỏ.",
             "Deskripsi perintah milik GhostDeck ada di Windows, tetapi saat ini GhostDeck memakai deskripsi dari perangkat lunak MSI. Deskripsi miliknya tidak diperlukan dan dapat dihapus.",
             "La descrizione dei comandi propria di GhostDeck è presente in Windows, ma ora GhostDeck usa quella del software MSI. La propria non serve e si può rimuovere."
+            };
+        m["own_state_partial"] = new[] {
+            "A part of GhostDeck's own description of the laptop's commands is still in Windows. GhostDeck is not using it, and it can be removed.",
+            "W Windows została część własnego opisu poleceń laptopa od GhostDecka. GhostDeck z niej nie korzysta i można ją usunąć.",
+            "Ein Teil der eigenen Beschreibung der Laptop-Befehle von GhostDeck ist noch in Windows. GhostDeck verwendet ihn nicht, und er kann entfernt werden.",
+            "Une partie de la description des commandes propre à GhostDeck est encore dans Windows. GhostDeck ne l'utilise pas et elle peut être supprimée.",
+            "Una parte de la descripción de los comandos propia de GhostDeck sigue en Windows. GhostDeck no la usa y se puede quitar.",
+            "Windows 中仍留有 GhostDeck 自己的笔记本命令描述的一部分。GhostDeck 没有使用它，可以移除。",
+            "Uma parte da descrição dos comandos própria do GhostDeck ainda está no Windows. O GhostDeck não a usa e ela pode ser removida.",
+            "В Windows осталась часть собственного описания команд ноутбука от GhostDeck. GhostDeck ею не пользуется, её можно удалить.",
+            "GhostDeck 独自のコマンド定義の一部がまだ Windows に残っています。GhostDeck は使っていないので削除できます。",
+            "Windows에 GhostDeck 자체 명령 설명의 일부가 아직 남아 있습니다. GhostDeck는 이를 사용하지 않으므로 제거해도 됩니다.",
+            "Windows 中仍留有 GhostDeck 自己的筆電指令描述的一部分。GhostDeck 沒有使用它，可以移除。",
+            "GhostDeck'in kendi komut tanımının bir bölümü hâlâ Windows'ta duruyor. GhostDeck onu kullanmıyor ve kaldırılabilir.",
+            "Một phần mô tả lệnh riêng của GhostDeck vẫn còn trong Windows. GhostDeck không dùng nó và có thể gỡ bỏ.",
+            "Sebagian deskripsi perintah milik GhostDeck masih ada di Windows. GhostDeck tidak memakainya dan bagian itu dapat dihapus.",
+            "Una parte della descrizione dei comandi propria di GhostDeck è ancora in Windows. GhostDeck non la usa e si può rimuovere."
             };
         m["own_state_missing"] = new[] {
             "Windows has no description of this laptop's commands, so GhostDeck cannot control it. GhostDeck can add a description of its own: two WMI classes in Windows. No driver, no service and no MSI file is installed.",

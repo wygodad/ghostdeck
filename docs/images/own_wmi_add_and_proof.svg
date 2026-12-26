@@ -38,8 +38,8 @@
   <text x="60" y="350" fill="#dbe4f0" font-size="13">•  GhostDeck works at once, with no restart of anything</text>
   <rect x="500" y="262" width="440" height="112" rx="10" fill="#40191a" stroke="#f47067"/>
   <text x="520" y="288" fill="#dbe4f0" font-size="15" font-weight="600">No answer: the description is removed again</text>
-  <text x="520" y="310" fill="#dbe4f0" font-size="13">•  Windows is left exactly as it was</text>
-  <text x="520" y="330" fill="#dbe4f0" font-size="13">•  a card says so, with the reason</text>
+  <text x="520" y="310" fill="#dbe4f0" font-size="13">•  what this step added is taken out again</text>
+  <text x="520" y="330" fill="#dbe4f0" font-size="13">•  a card gives the reason, and says if something is left</text>
   <text x="520" y="350" fill="#dbe4f0" font-size="13">•  installing MSI Center once remains the way</text>
   <rect x="40" y="398" width="900" height="64" rx="10" fill="#101827" stroke="#26314a"/>
   <text x="60" y="424" fill="#dbe4f0" font-size="13">Why the proof: a Windows that never had MSI's description could not be measured in advance,</text>

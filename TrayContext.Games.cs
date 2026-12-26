@@ -76,10 +76,13 @@ public sealed partial class TrayContext
         if (Current(rule).ReturnAfter) ApplyScene(_gameReturn.Scene.Clone(), ChangeSource.Game, skipped, _gameReturn);
         else
         {
-            ApplyScene(scene, ChangeSource.Game);
-            // the way back can still be switched on during the game: then these are the ones that go back
-            if (scene.Hdr is { } hdr) _gameReturn.Hdr.RemoveAll(d => d.On == hdr);
-            if (scene.Mic is { } mic) _gameReturn.Mic = Microphone.Targets(_gameReturn.Mic, mic);
+            // The way back can still be switched on during the game. The scene notes the displays,
+            // the microphones and the camera it really switched, and only those go back then: one
+            // that Windows or the controller refused was never the scene's, and stays as the user
+            // has it by the end of the game.
+            _gameReturn.Hdr = new();
+            _gameReturn.Mic = new();
+            ApplyScene(scene, ChangeSource.Game, note: _gameReturn);
         }
         _gameReturn.ProfileAfter = _current;
     }
@@ -113,8 +116,10 @@ public sealed partial class TrayContext
             _gameReturn = null;
             if (Current(rule).ReturnAfter) { _returnDue = (back, rule); RunGameSteps(); }   // otherwise it stays as the scene left it
         }
-        // a report whose measuring ended with the overlay, while the game went on
-        if (_heldReport is { } report) { _heldReport = null; ShowSessionReport(report); }
+        // A report whose measuring ended with the overlay, while the game went on. It still waits when
+        // another game from the list has taken over by now (the next game, or this one under a new
+        // choice): a window over a running game helps nobody.
+        if (_heldReport is { } report && _games?.GameOn != true) { _heldReport = null; ShowSessionReport(report); }
     }
 
     // GhostDeck closes while the game runs, or before a test let the way back through: there is nobody

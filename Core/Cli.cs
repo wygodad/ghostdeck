@@ -291,18 +291,7 @@ public static class Cli
     {
         if (cmd.Arg == "status")
         {
-            string vendor;
-            try
-            {
-                using var cls = new System.Management.ManagementClass(@"root\wmi", "MSI_ACPI", null);
-                cls.Get();
-                vendor = "present";
-            }
-            catch (System.Management.ManagementException ex) when (ex.ErrorCode is System.Management.ManagementStatus.InvalidClass or System.Management.ManagementStatus.NotFound)
-            {
-                vendor = "missing";
-            }
-            catch (Exception ex) { vendor = "unknown (" + ex.Message + ")"; }
+            string vendor = OwnSchema.VendorDescribed() switch { true => "present", false => "missing", _ => "unknown (Windows could not be asked)" };
             Console.WriteLine("vendor's description (MSI_ACPI): " + vendor);
             Console.WriteLine("GhostDeck's own description: " + (OwnSchema.TryState()?.ToString().ToLowerInvariant() ?? "unknown")
                               + "  [" + OwnSchema.Describe() + "]");
@@ -318,37 +307,44 @@ public static class Cli
         ChangeLog.Load();
         if (cmd.Arg == "remove")
         {
-            if (OwnSchema.Remove() is { } left) { Console.WriteLine("not removed: " + left); return 1; }
-            settings.OwnSchemaConsent = OwnSchema.ConsentDeclined;
-            settings.Save();
+            // the refusal first: with the earlier consent still in the file, the next start of the
+            // app would find the classes gone and put them back without asking
+            if (!OwnSchema.Decline(settings))
+            {
+                Console.WriteLine("not removed: the settings file could not be written, and with the earlier consent still in it GhostDeck would add the description again at its next start");
+                return 1;
+            }
+            if (OwnSchema.Remove() is { } left) { Console.WriteLine("not removed, a part of it may still be in Windows: " + left); return 1; }
             ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands removed from Windows");
             Console.WriteLine("removed: GhostDeck's own description is not in Windows");
             return 0;
         }
         if (!Smbios.IsMsi()) { Console.WriteLine("not added: the firmware does not name Micro-Star as the maker of this computer"); return 1; }
-        var probe = Ec.ProbeFirmware();
-        if (probe.Status != FirmwareProbeStatus.ClassMissing)
+        // asked of the class itself: a call through it can fail for other reasons, and those say nothing about the description
+        switch (OwnSchema.VendorDescribed())
         {
-            Console.WriteLine($"not added: the vendor's description is in Windows (probe: {probe.Status}), nothing of GhostDeck's is needed");
-            return 1;
+            case true: Console.WriteLine("not added: the vendor's description is in Windows, nothing of GhostDeck's is needed"); return 1;
+            case null: Console.WriteLine("not added: Windows could not be asked whether the vendor's description is there, try again in a moment"); return 1;
         }
-        string? err = OwnSchema.Add();
-        var own = err == null ? Ec.ThroughOwnClasses() : null;
+        var added = OwnSchema.Add();
+        var own = added.Error == null ? Ec.ThroughOwnClasses() : null;
         if (own is { Status: FirmwareProbeStatus.Success } ok)
         {
             settings.OwnSchemaConsent = OwnSchema.ConsentGiven;
             settings.Save();
-            ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands added to Windows");
-            Console.WriteLine("added: the laptop answers through GhostDeck's own description (" + ok.Firmware + ")");
+            if (added.Created) ChangeLog.Add(ChangeSource.Cli, "GhostDeck's own description of the laptop's commands added to Windows");
+            Console.WriteLine((added.Created ? "added" : "already there") + ": the laptop answers through GhostDeck's own description (" + ok.Firmware + ")");
             return 0;
         }
-        if (err == null)
+        string err = added.Error ?? (added.Created ? "the laptop did not answer through the added classes" : "the laptop did not answer through the classes that were in Windows already");
+        string? still = added.Left;
+        if (added.Error == null)
         {
+            // only what this command put there goes: a description that was there before it stays as it was
             Ec.UseOwnClasses(false);
-            OwnSchema.Remove();
-            err = "the laptop did not answer through the added classes";
+            still = added.Created ? OwnSchema.Remove() : "it was there before this command and is left as it was";
         }
-        Console.WriteLine("not added, nothing of it is left in Windows: " + err);
+        Console.WriteLine(still == null ? "not added, nothing of it is left in Windows: " + err : "not added: " + err + "; still in Windows: " + still);
         return 1;
     }
 
