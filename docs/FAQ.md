@@ -59,6 +59,7 @@ The names depend on the app, its version and sometimes the model. This is how th
 | **Super Battery** | Super Battery | ECO-Silent | Super Battery |
 
 - **ECO-Silent is the old Super Battery**, the lowest-power mode, despite "Silent" in its name. It is not the classic Silent that GhostDeck brings back.
+- **Newer MSI Center versions still have Silent on some laptops.** In the reports, laptops with an Intel processor up to the 11th generation show the classic Silent also in MSI Center 2.0.61-2.0.76. Nearly all newer Intel and AMD laptops show ECO-Silent instead.
 - **MSI AI Engine** is not one of the four, so do not use it for a capture.
 - Some models show an **Apex** switch inside the top scenario - see [What is the APEX switch](#what-is-the-apex-switch-on-my-extreme-tile-why-dont-i-see-it).
 - If your app has only three of the four, capture the ones it has and say in your report which one is missing.

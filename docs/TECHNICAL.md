@@ -2874,9 +2874,11 @@ turns on: **does Silent do anything on this board?** The form asks the owner to 
 options it offers are "seen in HWiNFO64, or clearly quieter by ear". That is an impression, and
 impressions are what several reports have come back with.
 
-On recent machines it is worse than an impression, it is unobtainable. MSI Center 2.0.7x ships no
-Silent scenario at all (§11 of the model-report notes), so a reporter on that version cannot produce
-a capture of the state our Silent recipe writes, and neither can we ask them to. `2631EMS1` is the
+On recent machines it is worse than an impression, it is unobtainable. On laptops with a 12th-generation
+or newer Intel processor, or an AMD one, MSI Center 2.0.7x shows no Silent scenario in nearly every
+report (§11 of the model-report notes; captures with a real Silent there: #82, #171, #343). A reporter
+with such a laptop on that version usually cannot produce a capture of the state our Silent recipe
+writes, and neither can we ask them to. `2631EMS1` is the
 first entry added under exactly those conditions: five dumps, `0xD4` never once reading the Silent
 fan value, and no msi-ec entry to fall back on.
 
