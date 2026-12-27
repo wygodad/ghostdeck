@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270204,
+  "dataVersion": 20270205,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -6278,6 +6278,10 @@
         "verified": true,
         "singleFan": false
       },
+      "fourthMode": {
+        "name": "Apex",
+        "shiftValue": "0xC5"
+      },
       "credit": "warenbe",
       "creditUrl": "https://github.com/wygodad/ghostdeck/issues/360",
       "creditIssues": {
@@ -8168,7 +8172,8 @@
       "13P5EMS1",
       "159KIMS1",
       "15A2EMS1",
-      "15H5EMS1"
+      "15H5EMS1",
+      "15M1IMS2"
     ],
     "fnWinSwap": {
       "13P3EMS1": {

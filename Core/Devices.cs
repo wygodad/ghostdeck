@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270204;
+    public const int DataVersion = 20270205;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -312,7 +312,11 @@ public static class Devices
     // (#27) msi-ec documents the webcam switch (0x2E) and webcam block (0x2F) identically on
     // every conf; only these boards are annotated as having no hardware webcam control at all.
     private static readonly HashSet<string> NoWebcamCtrl = new(StringComparer.OrdinalIgnoreCase)
-        { "159KIMS1", "15H5EMS1", "13P5EMS1", "15A2EMS1" };   // 15A2EMS1: owner-tested, 0x2E moves but the camera stays on (#237)
+    {
+        "159KIMS1", "15H5EMS1", "13P5EMS1",
+        "15A2EMS1",   // owner-tested, 0x2E moves but the camera stays on (#237)
+        "15M1IMS2",   // owner-tested, neither the switch nor the block reaches the camera (#104)
+    };
 
     // Boards on which an owner ran GhostDeck's graphics mode switch (Core/GpuSwitch) and the laptop
     // came back in the mode that was picked, by firmware prefix. A board that is not here still
@@ -983,6 +987,11 @@ public static class Devices
         //   (#236; the owner reports turbo was likely off in the first run) does respond:
         //   Extreme +25% (4153 vs 3315 MHz at 98 C), clear of the run's 7% drift; Silent 94%
         //   sits inside the drift, on a slower CPU fan (2960 vs 3568 rpm).
+        //   Super Battery with 0xC2 + 0xEB=0F CONFIRMED on hardware (issue #104, dodi6161, 27 Dec
+        //   2026): the owner reports the processor held to about 15 W in it.
+        //   Camera (issue #104, the same owner, Vector 16 HX A13V): 0x2F reads as a block that is
+        //   on (bit 1 clear, 59 in both owners' dumps, with 0x2E = 09) while the camera works, and
+        //   with the block lifted the switch does not turn the camera off - listed in NoWebcamCtrl.
         new() { Name = "MSI Raider GE68 HX 14VIG, Vector 16 HX A13V", FirmwarePrefixes = new[] { "15M1IMS2" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "dodi6161, alinayzIr", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/104",
@@ -1829,6 +1838,13 @@ public static class Devices
         // of 13, so without an entry the fingerprint (EcBlocks.LayoutKnown) does not match. The
         // tachometer slots MSI_AP[2..5] read 0 in all four captures with the fan duty at 58-67 % and
         // 48 %, so no tachometer is on record here and the path test skips its fan-curve step.
+        //   Path test PASSED on 27 Dec 2026 (issue #471, app 1.51.0, Dragon Center services
+        //   running): every profile read back as written right after the write and after the hold,
+        //   Super Battery's C2 / 0D included, the original state confirmed afterwards, Super Battery
+        //   21 % of Extreme's work (986 vs 4173 MHz). Experimental until the two checks the test
+        //   cannot make (Silent by ear, stable switching). The owner has fitted custom fans and
+        //   gives that as the reason for the missing rpm: a report from a laptop with the original
+        //   fans will show whether MSI_AP[2..5] hold the tachometers here as elsewhere.
         new() { Name = "MSI GE76 Raider 10UE / 10UG", FirmwarePrefixes = new[] { "17K2EMS1" }, Tier = Tier.Experimental,
                 ShiftMode = 0xF2, FanMode = 0xF4, ChargeCtrl = 0xEF, Recipes = StdRecipes(0xF2, 0xF4, null),
                 BlockPath = DragonEraBlocks with { CpuRpm = null, GpuRpm = null },   // block report in issue #471
@@ -2195,8 +2211,12 @@ public static class Devices
         //   drift, every phase's bytes read back intact) shows Silent capping the board: 84 W
         //   vs 105 W, 3645 vs 4027 MHz, 90 % of Balanced's work on fans at 1680 vs 3370 rpm;
         //   Extreme 107 % at 136 W with the fans at ~3985 rpm.
+        //   Apex (issue #360 follow-up, 27 Dec 2026, app 1.51.0): the owner's MSI Center has the
+        //   switch, and the diagnostic package saved with it on reads 0xD2 = C5 with 0xD4 = 0D,
+        //   recorded in FourthMode. 0xD9 read 01 there, bit 4 clear - observation only.
         new() { Name = "MSI Raider A16 HX B8WH", FirmwarePrefixes = new[] { "265KIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, null),
+                FourthMode = new FourthModeSpec("Apex", 0xC5),
                 Credit = "warenbe", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/360",
                 CreditIssues = Issues("warenbe:360,361") },
 
