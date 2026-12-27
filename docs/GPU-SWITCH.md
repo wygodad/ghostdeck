@@ -428,6 +428,7 @@ The list today:
 | Raider GE78 HX 13V | `17S1IMS1` | all six directions, 26-27 December 2026 (EC `.114`, BIOS `E17S1IMS.114`) | the project's own laptop |
 | Vector 16 HX A13V, Raider GE68 HX 14VIG | `15M1IMS2` | all six directions, 27 December 2026, on a Vector 16 HX A13VHG (EC `.112`, BIOS `E15M1IMS.915`) | @dodi6161 ([#473](https://github.com/wygodad/ghostdeck/issues/473)) |
 | Vector GP68 HX 13V | `15M1IMS1` | all six directions, 27 December 2026, on a Vector GP68HX 13VH (EC `.114`, BIOS `E15M1IMS.311`) | @mara-zhu ([#474](https://github.com/wygodad/ghostdeck/issues/474)) |
+| Sword 16 HX B13V / B14V | `15P2EMS1` | all six directions, 27 December 2026, on a Sword 16 HX B13VFKG (EC `.110`, BIOS `E15P2IMS.110`) | @skandy121 ([#472](https://github.com/wygodad/ghostdeck/issues/472)) |
 
 **On the Models tab** the confirmed switch is a feature like the others: a chip on your laptop's
 card, a filter in the list (*Graphics mode (MUX)*), a line in a model's details, and a tile and a

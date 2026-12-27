@@ -12,9 +12,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - **GE76 Raider 10UE: backup path test passed** (`17K2EMS1`, [#471](../../issues/471), thanks @nxxxzsorteo-cell): every profile
   read back as written and Super Battery held the processor to 21 % of Extreme's work.
-- **Graphics mode switch confirmed on two more boards** (model database 20270204): Vector 16 HX A13V / Raider GE68 HX 14VIG
-  (`15M1IMS2`, [#473](../../issues/473), thanks @dodi6161) and Vector GP68 HX 13V (`15M1IMS1`, [#474](../../issues/474),
-  thanks @mara-zhu). Both owners took the switch through all six directions with GhostDeck 1.51.0. On these boards the
+- **Graphics mode switch confirmed on three more boards** (model databases 20270204 and 20270206): Vector 16 HX A13V /
+  Raider GE68 HX 14VIG (`15M1IMS2`, [#473](../../issues/473), thanks @dodi6161), Vector GP68 HX 13V (`15M1IMS1`,
+  [#474](../../issues/474), thanks @mara-zhu) and Sword 16 HX B13V / B14V (`15P2EMS1`, [#472](../../issues/472), thanks
+  @skandy121). Each owner took the switch through all six directions with GhostDeck 1.51.0. On these boards the
   consent no longer has the *I may be the first* box, and the bar on the Scenarios tab and the Dashboard widget are there
   without a test of one's own. The list reaches the app with the model database, so no update is needed.
 

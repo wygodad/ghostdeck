@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270205;
+    public const int DataVersion = 20270206;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -333,6 +333,7 @@ public static class Devices
         "17S1IMS1",   // Raider GE78 HX 13V, the project's own laptop: all six directions, 26-27 December 2026 (EC .114, BIOS E17S1IMS.114)
         "15M1IMS2",   // Vector 16 HX A13V / Raider GE68 HX 14VIG, issue #473 (dodi6161, Vector 16 HX A13VHG): all six directions, 27 December 2026 (EC .112, BIOS E15M1IMS.915)
         "15M1IMS1",   // Vector GP68 HX 13V, issue #474 (mara-zhu, Vector GP68HX 13VH): all six directions, 27 December 2026 (EC .114, BIOS E15M1IMS.311)
+        "15P2EMS1",   // Sword 16 HX B13V / B14V, issue #472 (skandy121, Sword 16 HX B13VFKG): all six directions, 27 December 2026 (EC .110, BIOS E15P2IMS.110)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -546,7 +547,7 @@ public static class Devices
         new() { Name = "MSI Sword 16 HX B13V / B14V", FirmwarePrefixes = new[] { "15P2EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "skandy121, Allsoon", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/6",
-                CreditIssues = Issues("skandy121:6,8,92,93; Allsoon:307") },
+                CreditIssues = Issues("skandy121:6,8,92,93,472; Allsoon:307") },
 
         // Raider GE67 HX 12U (1545IMS1) — owner per-scenario snapshot (issue #14) matches StdRecipes 1:1:
         // shift 0xD2 C1/C1/C4/C2, fan 0xD4 1D/0D/0D/0D, super-batt 0xEB=0F only in Super Battery. Owner
