@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+### Changed
+- **Graphics mode switch confirmed on two more boards** (model database 20270204): Vector 16 HX A13V / Raider GE68 HX 14VIG
+  (`15M1IMS2`, [#473](../../issues/473), thanks @dodi6161) and Vector GP68 HX 13V (`15M1IMS1`, [#474](../../issues/474),
+  thanks @mara-zhu). Both owners took the switch through all six directions with GhostDeck 1.51.0. On these boards the
+  consent no longer has the *I may be the first* box, and the bar on the Scenarios tab and the Dashboard widget are there
+  without a test of one's own. The list reaches the app with the model database, so no update is needed.
+
 ## [1.51.0] - 2026-12-27
 ### Added
 - **Graphics mode switch, experimental** ([#70](https://github.com/wygodad/ghostdeck/issues/70),

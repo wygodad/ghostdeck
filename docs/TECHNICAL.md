@@ -6636,7 +6636,8 @@ fails, the history, the reports and the confirmed list, the status command, the 
   part per direction, the card after a start counts along, and a widget that is on the
   Dashboard already says how far the test has got. A report of a full test is what puts a
   board on the list; the list compiled into the app holds the project's own laptop (`17S1IMS1`),
-  which went the same way.
+  which went the same way, and the boards owners have reported since (the table in
+  [GPU-SWITCH.md](GPU-SWITCH.md), section 8).
 - **On the Models tab** a confirmed switch is one more feature computed from the database
   (`Devices.GpuSwitchConfirmedFor`): a chip on the detected model's card, a filter and a detail
   line in the list, a tile and a column under Features.

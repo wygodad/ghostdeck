@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270203;
+    public const int DataVersion = 20270204;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -327,6 +327,8 @@ public static class Devices
     private static readonly HashSet<string> GpuSwitchConfirmed = new(StringComparer.OrdinalIgnoreCase)
     {
         "17S1IMS1",   // Raider GE78 HX 13V, the project's own laptop: all six directions, 26-27 December 2026 (EC .114, BIOS E17S1IMS.114)
+        "15M1IMS2",   // Vector 16 HX A13V / Raider GE68 HX 14VIG, issue #473 (dodi6161, Vector 16 HX A13VHG): all six directions, 27 December 2026 (EC .112, BIOS E15M1IMS.915)
+        "15M1IMS1",   // Vector GP68 HX 13V, issue #474 (mara-zhu, Vector GP68HX 13VH): all six directions, 27 December 2026 (EC .114, BIOS E15M1IMS.311)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -924,7 +926,7 @@ public static class Devices
         new() { Name = "MSI Vector GP68 HX 13V",            FirmwarePrefixes = new[] { "15M1IMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "Fanilo-Nantenaina, mara-zhu", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/131",
-                CreditIssues = Issues("Fanilo-Nantenaina:131; mara-zhu:262,263,264") },
+                CreditIssues = Issues("Fanilo-Nantenaina:131; mara-zhu:262,263,264,474") },
 
         // Vector A16 HX A8WIG (15MMIMS1) - first owner report of the MS-15MM AMD board (issue
         // #130, MSI Center 2.0.48, wizard run on a machine the app did not recognise). Snapshot =
@@ -984,7 +986,7 @@ public static class Devices
         new() { Name = "MSI Raider GE68 HX 14VIG, Vector 16 HX A13V", FirmwarePrefixes = new[] { "15M1IMS2" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "dodi6161, alinayzIr", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/104",
-                CreditIssues = Issues("dodi6161:104,105,138; alinayzIr:234,236") },
+                CreditIssues = Issues("dodi6161:104,105,138,473; alinayzIr:234,236") },
         // Raider GE68 HX 14VGG (15M2IMS2) - owner-verified by measurement (issues #244 + #245,
         // firmware .112, MSI Center 2.0.74). The capture confirmed three recipes - eco C2 with
         // 0xEB=0F behind that version's "Silent" tile, Balanced C1/0D, Extreme C4/0D (the version
