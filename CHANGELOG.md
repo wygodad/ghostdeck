@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [1.51.0] - 2026-12-27
 ### Added
 - **Graphics mode switch, experimental** ([#70](https://github.com/wygodad/ghostdeck/issues/70),
   [discussion #88](https://github.com/wygodad/ghostdeck/discussions/88)): Hybrid, Dedicated card only or Integrated card only,
