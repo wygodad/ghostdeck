@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270206,
+  "dataVersion": 20270207,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -6748,6 +6748,56 @@
       }
     },
     {
+      "name": "MSI Vector 16 HX AI A2XWGG",
+      "prefixes": [
+        "15M4EMS1"
+      ],
+      "tier": "Experimental",
+      "cpuRpmAddr16": "0xC8",
+      "gpuRpmAddr16": "0xCA",
+      "fanCurve": {
+        "advancedModeValue": "0x8D",
+        "cpuTempBase": "0x69",
+        "cpuSpeedBase": "0x72",
+        "gpuTempBase": "0x81",
+        "gpuSpeedBase": "0x8A",
+        "points": 6,
+        "verified": true,
+        "singleFan": false
+      },
+      "credit": "josebot1195-ux",
+      "creditUrl": "https://github.com/wygodad/ghostdeck/issues/477",
+      "creditIssues": {
+        "josebot1195-ux": [
+          477,
+          478
+        ]
+      },
+      "added": "2026-12-27",
+      "recipes": {
+        "Silent": [
+          "0xD2=0xC1",
+          "0xD4=0x1D",
+          "0xEB=0x00"
+        ],
+        "Balanced": [
+          "0xD2=0xC1",
+          "0xD4=0x0D",
+          "0xEB=0x00"
+        ],
+        "Extreme": [
+          "0xD2=0xC4",
+          "0xD4=0x0D",
+          "0xEB=0x00"
+        ],
+        "SuperBattery": [
+          "0xD2=0xC2",
+          "0xD4=0x0D",
+          "0xEB=0x0F"
+        ]
+      }
+    },
+    {
       "name": "MSI Prestige 14 A10SC",
       "prefixes": [
         "14C1EMS1"
@@ -8174,7 +8224,8 @@
       "159KIMS1",
       "15A2EMS1",
       "15H5EMS1",
-      "15M1IMS2"
+      "15M1IMS2",
+      "17S1IMS2"
     ],
     "fnWinSwap": {
       "13P3EMS1": {

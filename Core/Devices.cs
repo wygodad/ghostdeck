@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270206;
+    public const int DataVersion = 20270207;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -316,6 +316,7 @@ public static class Devices
         "159KIMS1", "15H5EMS1", "13P5EMS1",
         "15A2EMS1",   // owner-tested, 0x2E moves but the camera stays on (#237)
         "15M1IMS2",   // owner-tested, neither the switch nor the block reaches the camera (#104)
+        "17S1IMS2",   // owner-tested, the same: the camera works with the switch off and with the block on (#470)
     };
 
     // Boards on which an owner ran GhostDeck's graphics mode switch (Core/GpuSwitch) and the laptop
@@ -1115,6 +1116,8 @@ public static class Devices
         //   for this firmware too): Silent, Balanced and Extreme match the recipes 1:1. The Super
         //   Battery column holds MSI Center's Manual mode (shift C6, 0x50/0x51 = 4B/4B = both CPU
         //   limits at 75 W), so eco stays as captured in #102: C2 + 0xEB=0F.
+        //   Camera (issue #470, the same owner): the block showed as on although he never set it, and
+        //   neither the block nor the switch has any effect on the camera - listed in NoWebcamCtrl.
         new() { Name = "MSI Raider GE78 HX 14VHG, Vector 17 HX A14VHG", FirmwarePrefixes = new[] { "17S1IMS2" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "OrbNRG, Switchering", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/102",
@@ -2446,6 +2449,19 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/428",
                 CreditIssues = Issues("AiM-lab-owl:428,430") },
+
+        // Vector 16 HX AI A2XWGG (15M4EMS1) - NEW prefix; added from one owner's reports (issues
+        // #477/#478, josebot1195-ux, firmware .107, MSI Center 2.0.48 with the real Silent tile, app
+        // 1.51.0). The per-scenario capture matches StdRecipes 1:1: shift 0xD2 C1/C1/C4/C2, fan 0xD4
+        // 1D/0D/0D/0D, 0xEB 00/00/00/0F; 0x34 = 01 throughout, 0xD6 = 03 in Extreme and 05 elsewhere.
+        // Fan curve VERIFIED (#478): the test curve sits byte for byte at 0x72 and 0x8A. RPM: both
+        // tachs are alive and follow the fan duty (0xC9 / 0xCB: 9E/9D = ~3040 rpm on the factory curve,
+        // D9/E7 = ~2210/2080 rpm on the slower test curve). The hardware checks in the report predate
+        // write support for this board - Experimental until a power test or a check made with the app.
+        new() { Name = "MSI Vector 16 HX AI A2XWGG", FirmwarePrefixes = new[] { "15M4EMS1" }, Tier = Tier.Experimental,
+                CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
+                Credit = "josebot1195-ux", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/477",
+                CreditIssues = Issues("josebot1195-ux:477,478") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,

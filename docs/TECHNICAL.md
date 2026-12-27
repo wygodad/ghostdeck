@@ -2297,9 +2297,9 @@ msi-ec documents the webcam registers identically on **every** conf: `0x2E` bit 
 switch the Fn camera key flips (bit set = camera present on the USB bus), `0x2F` bit 1 is a
 lock above that switch with **inverted** semantics (bit set = switching allowed, bit clear =
 camera stays off and both the Fn key and the soft switch are inert). Three boards are
-annotated there as lacking the control (`159KIMS1`, `15H5EMS1`, `13P5EMS1`), and on two more their
-owners found that the registers do not reach the camera: `15A2EMS1` (#237) and `15M1IMS2` (#104,
-where `0x2F` reads as a block that is on while the camera works). These five are
+annotated there as lacking the control (`159KIMS1`, `15H5EMS1`, `13P5EMS1`), and on three more their
+owners found that the registers do not reach the camera: `15A2EMS1` (#237), `15M1IMS2` (#104) and
+`17S1IMS2` (#470); on the last two `0x2F` reads as a block that is on while the camera works. These six are
 `Devices.NoWebcamCtrl`, and the app shows neither the switch nor the block on them; everything
 else, including boards outside msi-ec, is assumed to have the control.
 

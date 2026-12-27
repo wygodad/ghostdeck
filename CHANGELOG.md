@@ -8,6 +8,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Apex switch on the Raider A16 HX B8WH** (`265KIMS1`, model database 20270205, [#360](../../issues/360), thanks @warenbe):
   the owner's capture with Apex on in MSI Center shows the value, so the Extreme tile gets its APEX switch, off until you
   turn it on, and Apex turned on in MSI Center shows as Extreme instead of Balanced.
+- **New model: Vector 16 HX AI A2XWGG** (`15M4EMS1`, model database 20270207, [#477](../../issues/477),
+  [#478](../../issues/478), thanks @josebot1195-ux): the owner's capture with all four scenarios switched matches the
+  standard recipes, and the curve report puts both fan curves at the usual addresses. Fan speed is read from both
+  fans. The entry is experimental until a power test.
 
 ### Changed
 - **GE76 Raider 10UE: backup path test passed** (`17K2EMS1`, [#471](../../issues/471), thanks @nxxxzsorteo-cell): every profile
@@ -23,6 +27,9 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
 - **Vector 16 HX A13V / Raider GE68 HX 14VIG: the camera switch and *Hard camera block* are gone** (`15M1IMS2`, model
   database 20270205, [#104](../../issues/104), thanks @dodi6161). They do not reach the camera on this board, and the block
   showed as on although nobody had turned it on.
+- **Raider GE78 HX 14VHG / Vector 17 HX A14VHG: the camera switch and *Hard camera block* are gone** (`17S1IMS2`, model
+  database 20270207, [#470](../../issues/470), thanks @Switchering), for the same reason: the owner's test shows that
+  neither has any effect on the camera.
 
 ## [1.51.0] - 2026-12-27
 ### Added
