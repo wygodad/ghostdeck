@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270208;
+    public const int DataVersion = 20270209;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -337,6 +337,7 @@ public static class Devices
         "15P2EMS1",   // Sword 16 HX B13V / B14V, issue #472 (skandy121, Sword 16 HX B13VFKG): all six directions, 27 December 2026 (EC .110, BIOS E15P2IMS.110)
         "15P3EMS1",   // Pulse 16 AI C1VGKG / C1VFKG, issue #475 (TingKaiChang-fify, Pulse 16 AI C1VFKG): all six directions, 27 December 2026 (EC .104, BIOS E15P3IMS.106)
         "1585EMS2",   // Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK, issue #479 (VyMero, Katana 15 B12VEK): all six directions, 28 December 2026 (EC .115, BIOS E1585IMS.31A)
+        "15M4EMS1",   // Vector 16 HX AI A2XWGG, issue #481 (josebot1195-ux): all six directions, 28 December 2026 (EC .107, BIOS E15M4IMS.10C)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -2459,11 +2460,18 @@ public static class Devices
         // Fan curve VERIFIED (#478): the test curve sits byte for byte at 0x72 and 0x8A. RPM: both
         // tachs are alive and follow the fan duty (0xC9 / 0xCB: 9E/9D = ~3040 rpm on the factory curve,
         // D9/E7 = ~2210/2080 rpm on the slower test curve). The hardware checks in the report predate
-        // write support for this board - Experimental until a power test or a check made with the app.
-        new() { Name = "MSI Vector 16 HX AI A2XWGG", FirmwarePrefixes = new[] { "15M4EMS1" }, Tier = Tier.Experimental,
+        // write support for this board.
+        //   TESTED on the same owner's power test (issue #482, app 1.51.0, CPU + GPU load, on
+        //   mains): every phase read back as the recipes. Silent 45 W / ~3070 and ~3390 rpm with
+        //   95 % of Balanced's work, Balanced 55 W / ~3950 rpm, Extreme 65 W / ~5820 and ~5900 rpm
+        //   with 107 %. The run reports 29 % drift: in the closing Balanced phase the processor
+        //   fell from about 55 W to about 30 W at second 14 and stayed there (cause not known);
+        //   the first 13 seconds of that phase matched the opening Balanced, and the three
+        //   profiles were measured before the fall.
+        new() { Name = "MSI Vector 16 HX AI A2XWGG", FirmwarePrefixes = new[] { "15M4EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "josebot1195-ux", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/477",
-                CreditIssues = Issues("josebot1195-ux:477,478") },
+                CreditIssues = Issues("josebot1195-ux:477,478,481,482") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,

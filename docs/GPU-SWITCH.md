@@ -431,6 +431,7 @@ The list today:
 | Sword 16 HX B13V / B14V | `15P2EMS1` | all six directions, 27 December 2026, on a Sword 16 HX B13VFKG (EC `.110`, BIOS `E15P2IMS.110`) | @skandy121 ([#472](https://github.com/wygodad/ghostdeck/issues/472)) |
 | Pulse 16 AI C1VGKG / C1VFKG | `15P3EMS1` | all six directions, 27 December 2026, on a Pulse 16 AI C1VFKG (EC `.104`, BIOS `E15P3IMS.106`) | @TingKaiChang-fify ([#475](https://github.com/wygodad/ghostdeck/issues/475)) |
 | Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK | `1585EMS2` | all six directions, 28 December 2026, on a Katana 15 B12VEK (EC `.115`, BIOS `E1585IMS.31A`) | @VyMero ([#479](https://github.com/wygodad/ghostdeck/issues/479)) |
+| Vector 16 HX AI A2XWGG | `15M4EMS1` | all six directions, 28 December 2026 (EC `.107`, BIOS `E15M4IMS.10C`) | @josebot1195-ux ([#481](https://github.com/wygodad/ghostdeck/issues/481)) |
 
 **On the Models tab** the confirmed switch is a feature like the others: a chip on your laptop's
 card, a filter in the list (*Graphics mode (MUX)*), a line in a model's details, and a tile and a
