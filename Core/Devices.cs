@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270209;
+    public const int DataVersion = 20270210;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2471,7 +2471,7 @@ public static class Devices
         new() { Name = "MSI Vector 16 HX AI A2XWGG", FirmwarePrefixes = new[] { "15M4EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "josebot1195-ux", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/477",
-                CreditIssues = Issues("josebot1195-ux:477,478,481,482") },
+                CreditIssues = Issues("josebot1195-ux:477,478,480,481,482") },
 
         // G1 family (shift 0xF2 / fan 0xF4 / charge 0xEF) — older boards; super-batt addr unknown (null) unless noted.
         new() { Name = "MSI Prestige 14 A10SC", FirmwarePrefixes = new[] { "14C1EMS1" }, Tier = Tier.Experimental,
