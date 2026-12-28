@@ -19,12 +19,13 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   55 W with the fans at about 3070 / 3390 instead of 3950 rpm, Extreme at 65 W. The 72nd tested model.
 - **GE76 Raider 10UE: backup path test passed** (`17K2EMS1`, [#471](../../issues/471), thanks @nxxxzsorteo-cell): every profile
   read back as written and Super Battery held the processor to 21 % of Extreme's work.
-- **Graphics mode switch confirmed on six more boards** (model databases 20270204, 20270206, 20270208 and 20270209): Vector 16 HX
+- **Graphics mode switch confirmed on seven more boards** (model databases 20270204, 20270206, 20270208, 20270209 and 20270211): Vector 16 HX
   A13V / Raider GE68 HX 14VIG (`15M1IMS2`, [#473](../../issues/473), thanks @dodi6161), Vector GP68 HX 13V (`15M1IMS1`,
   [#474](../../issues/474), thanks @mara-zhu), Sword 16 HX B13V / B14V (`15P2EMS1`, [#472](../../issues/472), thanks
   @skandy121), Pulse 16 AI C1VGKG / C1VFKG (`15P3EMS1`, [#475](../../issues/475), thanks @TingKaiChang-fify),
-  Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK (`1585EMS2`, [#479](../../issues/479), thanks @VyMero) and
-  Vector 16 HX AI A2XWGG (`15M4EMS1`, [#481](../../issues/481), thanks @josebot1195-ux). Each owner
+  Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK (`1585EMS2`, [#479](../../issues/479), thanks @VyMero),
+  Vector 16 HX AI A2XWGG (`15M4EMS1`, [#481](../../issues/481), thanks @josebot1195-ux) and Vector 16 HX AI / Raider 16 HX AI
+  A2XWHG / A2XWIG (`15M3EMS1`, [#483](../../issues/483), thanks @pumpkin-bot). Each owner
   took the switch through all six directions with GhostDeck 1.51.0. On these boards the
   consent no longer has the *I may be the first* box, and the bar on the Scenarios tab and the Dashboard widget are there
   without a test of one's own. The list reaches the app with the model database, so no update is needed.

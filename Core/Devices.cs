@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270210;
+    public const int DataVersion = 20270211;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -338,6 +338,7 @@ public static class Devices
         "15P3EMS1",   // Pulse 16 AI C1VGKG / C1VFKG, issue #475 (TingKaiChang-fify, Pulse 16 AI C1VFKG): all six directions, 27 December 2026 (EC .104, BIOS E15P3IMS.106)
         "1585EMS2",   // Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK, issue #479 (VyMero, Katana 15 B12VEK): all six directions, 28 December 2026 (EC .115, BIOS E1585IMS.31A)
         "15M4EMS1",   // Vector 16 HX AI A2XWGG, issue #481 (josebot1195-ux): all six directions, 28 December 2026 (EC .107, BIOS E15M4IMS.10C)
+        "15M3EMS1",   // Vector 16 HX AI / Raider 16 HX AI A2XWHG / A2XWIG, issue #483 (pumpkin-bot, Vector 16 HX AI A2XWHG): all six directions, 28 December 2026 (EC .113, BIOS E15M3IMS.117)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -1101,7 +1102,7 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 FourthMode = new FourthModeSpec("MSI Center Extreme", 0xC5),
                 Credit = "xulu19861102-hub, mithril01, H0tSTUff, girfli, STRIEH, onrchnn, nicosergia08-cyber, denizkat0, raikohsan, pumpkin-bot", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/74",
-                CreditIssues = Issues("xulu19861102-hub:65,70,71,74,75,78; mithril01:113,114; H0tSTUff:136,137,144; girfli:207; STRIEH:213,214,215; onrchnn:254; nicosergia08-cyber:272; denizkat0:306; raikohsan:334; pumpkin-bot:335,336,337") },
+                CreditIssues = Issues("xulu19861102-hub:65,70,71,74,75,78; mithril01:113,114; H0tSTUff:136,137,144; girfli:207; STRIEH:213,214,215; onrchnn:254; nicosergia08-cyber:272; denizkat0:306; raikohsan:334; pumpkin-bot:335,336,337,483") },
         // Raider GE78 HX 14VHG (17S1IMS2) - owner-verified (issues #102/#103, MSI Center 2.0.48,
         // the last lineup with the real Silent scenario). The per-scenario capture matches
         // StdRecipes 1:1 in all four scenarios; 0x34 sat at 01 in every column of his capture,

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "dataVersion": 20270210,
+  "dataVersion": 20270211,
   "models": [
     {
       "name": "MSI Raider GE78HX 13V, Vector 17 HX A14V",
@@ -1624,7 +1624,8 @@
         "pumpkin-bot": [
           335,
           336,
-          337
+          337,
+          483
         ]
       },
       "added": "2026-06-29",
@@ -8903,6 +8904,7 @@
       "1585EMS2",
       "15M1IMS1",
       "15M1IMS2",
+      "15M3EMS1",
       "15M4EMS1",
       "15P2EMS1",
       "15P3EMS1",
