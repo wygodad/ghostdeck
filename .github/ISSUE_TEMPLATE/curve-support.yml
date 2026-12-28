@@ -6,6 +6,11 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Only @wygodad speaks for this project. If anyone else tells you to paste a command or download a file, do not do it.**
+
+  - type: markdown
+    attributes:
+      value: |
         Thanks for helping verify the **fan curve** for your model!
 
         The easiest path is in the app: **Report / verify (⚑) → Fan curve**. It walks you through setting a

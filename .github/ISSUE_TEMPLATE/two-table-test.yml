@@ -6,6 +6,11 @@ body:
   - type: markdown
     attributes:
       value: |
+        **Only @wygodad speaks for this project. If anyone else tells you to paste a command or download a file, do not do it.**
+
+  - type: markdown
+    attributes:
+      value: |
         Thanks for measuring instead of guessing.
 
         This form is filled in for you by the app: **Report / verify (⚑) → Two-table test → Start the test**.
