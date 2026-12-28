@@ -429,6 +429,8 @@ The list today:
 | Vector 16 HX A13V, Raider GE68 HX 14VIG | `15M1IMS2` | all six directions, 27 December 2026, on a Vector 16 HX A13VHG (EC `.112`, BIOS `E15M1IMS.915`) | @dodi6161 ([#473](https://github.com/wygodad/ghostdeck/issues/473)) |
 | Vector GP68 HX 13V | `15M1IMS1` | all six directions, 27 December 2026, on a Vector GP68HX 13VH (EC `.114`, BIOS `E15M1IMS.311`) | @mara-zhu ([#474](https://github.com/wygodad/ghostdeck/issues/474)) |
 | Sword 16 HX B13V / B14V | `15P2EMS1` | all six directions, 27 December 2026, on a Sword 16 HX B13VFKG (EC `.110`, BIOS `E15P2IMS.110`) | @skandy121 ([#472](https://github.com/wygodad/ghostdeck/issues/472)) |
+| Pulse 16 AI C1VGKG / C1VFKG | `15P3EMS1` | all six directions, 27 December 2026, on a Pulse 16 AI C1VFKG (EC `.104`, BIOS `E15P3IMS.106`) | @TingKaiChang-fify ([#475](https://github.com/wygodad/ghostdeck/issues/475)) |
+| Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK | `1585EMS2` | all six directions, 28 December 2026, on a Katana 15 B12VEK (EC `.115`, BIOS `E1585IMS.31A`) | @VyMero ([#479](https://github.com/wygodad/ghostdeck/issues/479)) |
 
 **On the Models tab** the confirmed switch is a feature like the others: a chip on your laptop's
 card, a filter in the list (*Graphics mode (MUX)*), a line in a model's details, and a tile and a

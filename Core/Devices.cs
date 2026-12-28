@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270207;
+    public const int DataVersion = 20270208;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -335,6 +335,8 @@ public static class Devices
         "15M1IMS2",   // Vector 16 HX A13V / Raider GE68 HX 14VIG, issue #473 (dodi6161, Vector 16 HX A13VHG): all six directions, 27 December 2026 (EC .112, BIOS E15M1IMS.915)
         "15M1IMS1",   // Vector GP68 HX 13V, issue #474 (mara-zhu, Vector GP68HX 13VH): all six directions, 27 December 2026 (EC .114, BIOS E15M1IMS.311)
         "15P2EMS1",   // Sword 16 HX B13V / B14V, issue #472 (skandy121, Sword 16 HX B13VFKG): all six directions, 27 December 2026 (EC .110, BIOS E15P2IMS.110)
+        "15P3EMS1",   // Pulse 16 AI C1VGKG / C1VFKG, issue #475 (TingKaiChang-fify, Pulse 16 AI C1VFKG): all six directions, 27 December 2026 (EC .104, BIOS E15P3IMS.106)
+        "1585EMS2",   // Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK, issue #479 (VyMero, Katana 15 B12VEK): all six directions, 28 December 2026 (EC .115, BIOS E1585IMS.31A)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -778,8 +780,8 @@ public static class Devices
         // (9D/9C = ~3044/3064 RPM in Silent, both varying per scenario and alive under load).
         new() { Name = "MSI Pulse 16 AI C1VGKG/C1VFKG", FirmwarePrefixes = new[] { "15P3EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "migecko", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/68",
-                CreditIssues = Issues("migecko:68,84,85") },
+                Credit = "migecko, TingKaiChang-fify", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/68",
+                CreditIssues = Issues("migecko:68,84,85; TingKaiChang-fify:475") },
 
         // Creator M16 B13VF / Pulse 15 B13VGK / Katana 15 B13UDXK (1585EMS1) - one board, three
         // market names, discovered via the "Actual model" report field. Promoted on paired reports:
@@ -1382,8 +1384,8 @@ public static class Devices
         new() { Name = "MSI Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK", FirmwarePrefixes = new[] { "1585EMS2" }, Tier = Tier.Experimental,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA,
                 FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
-                Credit = "rgv890", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/253",
-                CreditIssues = Issues("rgv890:184,253") },
+                Credit = "rgv890, VyMero", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/253",
+                CreditIssues = Issues("rgv890:184,253; VyMero:479") },
         // Katana 15 HX B14WEK (1587EMS1) - owner per-scenario snapshot (issue #63) matches StdRecipes
         // 1:1: shift 0xD2 C1/C1/C4/C2, fan 0xD4 1D/0D/0D/0D, super-batt 0xEB=0F only in Super Battery.
         // All three hardware checks confirmed by the owner, so Tested. Fan curve VERIFIED (issue #64)
