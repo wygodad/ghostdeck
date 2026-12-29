@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270211;
+    public const int DataVersion = 20270212;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -339,6 +339,7 @@ public static class Devices
         "1585EMS2",   // Katana 15 B12VEK / B12VFK / B12VGK / B12UDXK, issue #479 (VyMero, Katana 15 B12VEK): all six directions, 28 December 2026 (EC .115, BIOS E1585IMS.31A)
         "15M4EMS1",   // Vector 16 HX AI A2XWGG, issue #481 (josebot1195-ux): all six directions, 28 December 2026 (EC .107, BIOS E15M4IMS.10C)
         "15M3EMS1",   // Vector 16 HX AI / Raider 16 HX AI A2XWHG / A2XWIG, issue #483 (pumpkin-bot, Vector 16 HX AI A2XWHG): all six directions, 28 December 2026 (EC .113, BIOS E15M3IMS.117)
+        "183KIMS1",   // Stealth A18 AI+ A3XWHG / A3XWJG, issue #484 (D4rXiD3, Stealth A18 AI+ A3XWJG): all six directions, 29 December 2026 (EC .105, BIOS E183KAMS.107)
     };
 
     /// <summary>Whether the switch is confirmed on any of this model's boards (the Models tab).</summary>
@@ -2300,7 +2301,7 @@ public static class Devices
         new() { Name = "MSI Stealth A18 AI+ A3XWHG / A3XWJG", FirmwarePrefixes = new[] { "183KIMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, CpuRpmAddr = 0xC9, GpuRpmAddr16 = 0xCA, GpuRpmAddr = 0xCB, FanCurve = ModernCurve, Recipes = StdRecipes(0xD2, 0xD4, null),
                 Credit = "D4rXiD3", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/369",
-                CreditIssues = Issues("D4rXiD3:369,464") },
+                CreditIssues = Issues("D4rXiD3:369,464,484") },
 
         // Stealth 18 HX AI A2XW (1833EMS1) - NEW prefix, absent from msi-ec; added from one
         // owner's paired reports (issues #179/#180, an A2XWJG = Ultra 9 275HX + RTX 5090;
