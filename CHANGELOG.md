@@ -14,6 +14,10 @@ Format loosely based on [Keep a Changelog](https://keepachangelog.com/).
   fans. The entry was experimental until the owner's power test (below).
 
 ### Changed
+- **Crosshair 16 HX E14WGK is a tested model** (`2653EMS1`, model database 20270213) - @AiM-lab-owl's extended power test
+  ([#488](../../issues/488)) and hardware checks ([#486](../../issues/486)): every profile read back as written, Silent ran
+  the fans at about 2765 instead of 3985 rpm with no loss of work, Extreme did 115 % of Balanced's work. A repeat curve
+  report ([#487](../../issues/487)) confirms both fan curves again. The 73rd tested model.
 - **Vector 16 HX AI A2XWGG is a tested model** (model database 20270209) - @josebot1195-ux's power test
   ([#482](../../issues/482)): every profile read back as written, Silent ran the processor at 45 W against Balanced's
   55 W with the fans at about 3070 / 3390 instead of 3950 rpm, Extreme at 65 W. The 72nd tested model.

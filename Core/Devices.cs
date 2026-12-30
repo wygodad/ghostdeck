@@ -176,7 +176,7 @@ public static class Devices
     // generated data/models.json carries the same number (CI byte-compares a fresh dump
     // against the committed file, so the two cannot drift). A downloaded database is used
     // only when its dataVersion is strictly NEWER than this (anti-rollback, see ModelDb).
-    public const int DataVersion = 20270212;
+    public const int DataVersion = 20270213;
 
     // A signed, newer database downloaded from the repo (ModelDb.LoadOverride). Null = the
     // compiled tables below are in effect. Volatile because it is applied on the UI thread and
@@ -2387,7 +2387,7 @@ public static class Devices
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 FourthMode = new FourthModeSpec("Apex", 0xC5),
                 Credit = "SteppinStone, AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/66",
-                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205,376") },
+                CreditIssues = Issues("SteppinStone:66,67,73; AiM-lab-owl:185,186,187,188,189,205,376,489") },
 
         // Raider 16 Max HX B2WJ (2651EMS1) - NEW prefix, absent from msi-ec; added from an
         // owner's per-scenario capture (issue #221, MSI Center 2.0.71, firmware .111; retail
@@ -2448,12 +2448,18 @@ public static class Devices
         // 1D/0D/8D/0D (8D in Extreme = the vendor's Advanced fan setting), 0xEB 00/00/00/0F. Fan
         // curve VERIFIED (#430): the test curve sits byte for byte at 0x72 and 0x8A. RPM: pairs
         // 0xC8:C9 / 0xCA:CB, high byte non-zero on the second fan (01:0D, 01:2B). The hardware
-        // checks in the report predate write support for this board - Experimental until a power
-        // test or a check made with the app.
-        new() { Name = "MSI Crosshair 16 HX E14WGK", FirmwarePrefixes = new[] { "2653EMS1" }, Tier = Tier.Experimental,
+        // checks in that first report predate write support for this board.
+        //   TESTED on the same owner's extended power test (issue #488, app 1.51.0, CPU + GPU load,
+        //   on mains) and the three hardware checks made with the app (#486): every phase read back
+        //   as the recipes. Silent ~2765 rpm on both fans with 107 % of Balanced's work (47 W),
+        //   Balanced ~3985 rpm (41-44 W), Extreme ~4590 rpm with 115 % (51 W). Silent = quieter,
+        //   not slower, on this board. The Balanced phases read 100 / 98 / 110, so the two around
+        //   Extreme differ by 12 %. A second capture (#486) and a second curve report (#487) match
+        //   the first ones. Apex: 0xC5 was not seen in any capture, no FourthMode on record.
+        new() { Name = "MSI Crosshair 16 HX E14WGK", FirmwarePrefixes = new[] { "2653EMS1" }, Tier = Tier.Tested,
                 CpuRpmAddr16 = 0xC8, GpuRpmAddr16 = 0xCA, FanCurve = ModernCurveVerified, Recipes = StdRecipes(0xD2, 0xD4, 0xEB),
                 Credit = "AiM-lab-owl", CreditUrl = "https://github.com/wygodad/ghostdeck/issues/428",
-                CreditIssues = Issues("AiM-lab-owl:428,430") },
+                CreditIssues = Issues("AiM-lab-owl:428,430,486,487,488") },
 
         // Vector 16 HX AI A2XWGG (15M4EMS1) - NEW prefix; added from one owner's reports (issues
         // #477/#478, josebot1195-ux, firmware .107, MSI Center 2.0.48 with the real Silent tile, app
